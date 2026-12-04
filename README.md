@@ -28,3 +28,5 @@ API keys and other secrets must never be committed to this repository, exposed i
 The registry starts fail-closed: newly discovered providers are quarantined as `BILLING_RISK` until official evidence and human approval are recorded.
 
 - [Project roadmap and current implementation status](docs/ROADMAP_AR.md)
+
+- [Free hosting decision: Cloudflare Workers + D1](docs/HOSTING_DECISION_AR.md)

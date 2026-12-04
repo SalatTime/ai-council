@@ -30,7 +30,7 @@ function constantTimeEqual(left, right) {
   return difference === 0;
 }
 
-function disabledAdapters() {
+export function createDisabledAdapters() {
   return {
     get(adapterId) {
       if (typeof adapterId !== "string" || adapterId.length === 0) return null;
@@ -91,7 +91,7 @@ export async function handleWorkerRequest(request, env) {
     getProviderSnapshot: (providerId, windowId) =>
       repository.getSnapshot(providerId, windowId),
     secretStore: new D1SecretStore(env.DB, env),
-    adapters: disabledAdapters(),
+    adapters: createDisabledAdapters(),
     quotaLedger: ledger,
     audit,
     estimatePromptTokens: estimatePromptTokensConservatively,

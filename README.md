@@ -30,3 +30,6 @@ The registry starts fail-closed: newly discovered providers are quarantined as `
 - [Project roadmap and current implementation status](docs/ROADMAP_AR.md)
 
 - [Free hosting decision: Cloudflare Workers + D1](docs/HOSTING_DECISION_AR.md)
+
+- [Cloudflare Worker runtime scaffold and activation checklist](docs/WORKER_RUNTIME_AR.md)
+- [Cloudflare Worker configuration template](wrangler.example.toml) (placeholder only; do not deploy before free account verification)

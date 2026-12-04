@@ -124,6 +124,7 @@ test("rejects unsupported algorithms, malformed compact tokens and tampered sign
     return jwksResponse();
   });
   assert.equal(await verify(request(await signedToken({}, { alg: "none" }))), null);
+  assert.equal(await verify(request(await signedToken({}, { typ: "JWT-malicious" }))), null);
   assert.equal(await verify(request("not-a-jwt")), null);
 
   const token = await signedToken();
@@ -181,4 +182,20 @@ test("refuses to start without an explicit OIDC subject allow-list", () => {
     audience: AUDIENCE,
     jwksUrl: JWKS_URL,
   }), /allow-list/);
+});
+
+
+test("does not cache JWKS when the provider sends no-store or no-cache", async () => {
+  let fetchCalls = 0;
+  const verify = authenticator(async () => {
+    fetchCalls += 1;
+    return new Response(JSON.stringify({ keys: [publicJwk] }), {
+      status: 200,
+      headers: { "cache-control": "no-store" },
+    });
+  });
+  const token = await signedToken();
+  assert.deepEqual(await verify(request(token)), { subjectId: "user-123" });
+  assert.deepEqual(await verify(request(token)), { subjectId: "user-123" });
+  assert.equal(fetchCalls, 2);
 });

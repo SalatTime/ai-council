@@ -10,7 +10,11 @@ CREATE TABLE IF NOT EXISTS provider_controls (
     )),
   enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
   billing_verified INTEGER NOT NULL DEFAULT 0 CHECK (billing_verified IN (0, 1)),
+  official_evidence_verified INTEGER NOT NULL DEFAULT 0 CHECK (official_evidence_verified IN (0, 1)),
+  registry_evidence_valid_until_ms INTEGER,
+  human_approved INTEGER NOT NULL DEFAULT 0 CHECK (human_approved IN (0, 1)),
   trial_approved INTEGER NOT NULL DEFAULT 0 CHECK (trial_approved IN (0, 1)),
+  trial_ends_at_ms INTEGER,
   restrictions_acknowledged INTEGER NOT NULL DEFAULT 0 CHECK (restrictions_acknowledged IN (0, 1)),
   paid_path_enabled INTEGER NOT NULL DEFAULT 1 CHECK (paid_path_enabled IN (0, 1)),
   auto_recharge_enabled INTEGER NOT NULL DEFAULT 1 CHECK (auto_recharge_enabled IN (0, 1)),
@@ -73,15 +77,20 @@ BEGIN
       AND q.window_id = NEW.window_id
       AND p.enabled = 1
       AND p.billing_verified = 1
+      AND p.official_evidence_verified = 1
+      AND p.registry_evidence_valid_until_ms IS NOT NULL
+      AND p.registry_evidence_valid_until_ms > NEW.created_at_ms
+      AND p.human_approved = 1
       AND p.paid_path_enabled = 0
       AND p.auto_recharge_enabled = 0
       AND p.card_required = 0
       AND p.card_present = 0
       AND p.dispatch_hold = 0
       AND p.free_status IN ('VERIFIED_FREE', 'FREE_WITH_RESTRICTIONS', 'TRIAL_ONLY')
-      AND (p.free_status <> 'TRIAL_ONLY' OR p.trial_approved = 1)
+      AND (p.free_status <> 'TRIAL_ONLY' OR (p.trial_approved = 1 AND p.trial_ends_at_ms IS NOT NULL AND p.trial_ends_at_ms > NEW.created_at_ms))
       AND (p.free_status <> 'FREE_WITH_RESTRICTIONS' OR p.restrictions_acknowledged = 1)
       AND q.quota_state = 'available'
+      AND q.evidence_source IN ('provider_api', 'provider_dashboard', 'documented_limit_with_local_counter')
       AND q.evidence_checked_at_ms IS NOT NULL
       AND q.evidence_valid_until_ms IS NOT NULL
       AND q.evidence_checked_at_ms <= NEW.created_at_ms

@@ -367,15 +367,16 @@ function harnessCandidate() {
 
 
 test("stops after unknown outcome if provider hold cannot be confirmed", async () => {
-  const harness = makeHarness({ adapterError: new Error("possibly sent") });
-  const original = harness.handler;
-  // Rebuild the harness with a hold operation that fails.
+  const candidate = harnessCandidate();
+  let dispatchCalls = 0;
+  let unknownCalls = 0;
+  let holdCalls = 0;
   const handler = createCouncilGateway({
     authenticate: async () => ({ subjectId: "user-1" }),
-    selectCandidates: async () => [harness.candidate],
+    selectCandidates: async () => [candidate],
     getProviderSnapshot: async () => ({
-      providerId: harness.candidate.providerId, enabled: true, freeStatus: "VERIFIED_FREE",
-      freeOnlyPolicyEnabled: true, officialEvidenceVerified: true,
+      providerId: candidate.providerId, enabled: true, freeStatus: "VERIFIED_FREE",
+      freeOnlyPolicyEnabled: true, officialEvidenceVerified: true, humanApproved: true,
       registryEvidenceValidUntil: "2026-12-11T18:55:00.000Z", dispatchHold: false,
       billing: { verification: "no_paid_path_confirmed", paidPathEnabled: false,
         autoRechargeEnabled: false, cardRequired: false, cardPresent: false },
@@ -384,11 +385,15 @@ test("stops after unknown outcome if provider hold cannot be confirmed", async (
         remainingRequests: 10, remainingTokens: 50000 },
     }),
     secretStore: { getApiKey: async () => "server-only-secret-value" },
-    adapters: { get: () => ({ complete: async () => { throw new Error("possibly sent"); } }) },
+    adapters: { get: () => ({ complete: async () => {
+      dispatchCalls += 1;
+      throw new Error("possibly sent");
+    } }) },
     quotaLedger: {
       reserve: async () => ({ ok: true }), settle: async () => {},
-      releaseNotSent: async () => {}, markUnknown: async () => {},
-      holdProvider: async () => { throw new Error("D1 unavailable"); },
+      releaseNotSent: async () => {},
+      markUnknown: async () => { unknownCalls += 1; },
+      holdProvider: async () => { holdCalls += 1; throw new Error("D1 unavailable"); },
     },
     audit: { record: async () => {} },
     estimatePromptTokens: () => 10, newId: () => "reservation-fail-hold",
@@ -398,29 +403,35 @@ test("stops after unknown outcome if provider hold cannot be confirmed", async (
   const body = await response.json();
   assert.equal(response.status, 503);
   assert.equal(body.error, "PROVIDER_SAFETY_STATE_UNCONFIRMED_NO_RETRY");
-  assert.equal(harness.calls.dispatched, 0);
-  void original;
+  assert.equal(dispatchCalls, 1);
+  assert.equal(unknownCalls, 1);
+  assert.equal(holdCalls, 1);
 });
 
 test("does not continue to another provider when reservation release fails", async () => {
   const first = harnessCandidate();
   const second = { ...harnessCandidate(), providerId: "second-provider", modelId: "second/model" };
-  let dispatched = 0;
+  let dispatchCalls = 0;
+  let snapshotCalls = 0;
+  let adapterLookupCalls = 0;
   const handler = createCouncilGateway({
     authenticate: async () => ({ subjectId: "user-1" }),
     selectCandidates: async () => [first, second],
-    getProviderSnapshot: async (providerId) => ({
-      providerId, enabled: true, freeStatus: "VERIFIED_FREE", freeOnlyPolicyEnabled: true,
-      officialEvidenceVerified: true, registryEvidenceValidUntil: "2026-12-11T18:55:00.000Z",
-      dispatchHold: false,
-      billing: { verification: "no_paid_path_confirmed", paidPathEnabled: false,
-        autoRechargeEnabled: false, cardRequired: false, cardPresent: false },
-      quota: { state: "available", evidenceSource: "provider_dashboard",
-        checkedAt: "2026-12-04T18:55:00.000Z", validUntil: "2026-12-04T19:05:00.000Z",
-        remainingRequests: 10, remainingTokens: 50000 },
-    }),
+    getProviderSnapshot: async (providerId) => {
+      snapshotCalls += 1;
+      return {
+        providerId, enabled: true, freeStatus: "VERIFIED_FREE", freeOnlyPolicyEnabled: true,
+        officialEvidenceVerified: true, humanApproved: true,
+        registryEvidenceValidUntil: "2026-12-11T18:55:00.000Z", dispatchHold: false,
+        billing: { verification: "no_paid_path_confirmed", paidPathEnabled: false,
+          autoRechargeEnabled: false, cardRequired: false, cardPresent: false },
+        quota: { state: "available", evidenceSource: "provider_dashboard",
+          checkedAt: "2026-12-04T18:55:00.000Z", validUntil: "2026-12-04T19:05:00.000Z",
+          remainingRequests: 10, remainingTokens: 50000 },
+      };
+    },
     secretStore: { getApiKey: async () => "server-only-secret-value" },
-    adapters: { get: () => { throw new Error("adapter unavailable"); } },
+    adapters: { get: () => { adapterLookupCalls += 1; throw new Error("adapter unavailable"); } },
     quotaLedger: { reserve: async () => ({ ok: true }), settle: async () => {},
       releaseNotSent: async () => { throw new Error("D1 unavailable"); },
       markUnknown: async () => {}, holdProvider: async () => {} },
@@ -430,8 +441,10 @@ test("does not continue to another provider when reservation release fails", asy
   });
   const response = await handler(request({ prompt: "Hello", role: "analysis", dataClassification: "PUBLIC" }));
   assert.equal(response.status, 503);
-  assert.equal(dispatched, 0);
   assert.equal((await response.json()).error, "RESERVATION_RELEASE_FAILED_PROVIDER_SELECTION_STOPPED");
+  assert.equal(snapshotCalls, 1);
+  assert.equal(adapterLookupCalls, 1);
+  assert.equal(dispatchCalls, 0);
 });
 
 test("returns a provider hold warning without inviting a retry after completed response", async () => {

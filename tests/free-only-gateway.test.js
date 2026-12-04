@@ -1,0 +1,268 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createCouncilGateway } from "../src/free-only-gateway.js";
+
+const NOW = Date.parse("2026-12-04T19:00:00.000Z");
+
+function makeHarness(options = {}) {
+  const calls = {
+    dispatched: 0,
+    reserved: 0,
+    settled: 0,
+    released: 0,
+    unknown: 0,
+    held: 0,
+    audit: [],
+  };
+
+  const candidate = {
+    providerId: "groq-account",
+    adapterId: "openai-compatible",
+    modelId: "openai/gpt-oss-120b",
+    familyId: "openai",
+    windowId: "provider-window-2026-12-04",
+  };
+
+  const snapshot = {
+    providerId: candidate.providerId,
+    enabled: true,
+    freeStatus: "VERIFIED_FREE",
+    freeOnlyPolicyEnabled: true,
+    dispatchHold: false,
+    billing: {
+      verification: "no_paid_path_confirmed",
+      paidPathEnabled: false,
+      autoRechargeEnabled: false,
+      cardRequired: false,
+      cardPresent: false,
+    },
+    quota: {
+      state: "available",
+      evidenceSource: "provider_dashboard",
+      checkedAt: "2026-12-04T18:55:00.000Z",
+      validUntil: "2026-12-04T19:05:00.000Z",
+      remainingRequests: 10,
+      remainingTokens: 50000,
+    },
+    ...options.snapshot,
+  };
+
+  const adapter = {
+    async complete(input) {
+      calls.dispatched += 1;
+      assert.equal(input.apiKey, "server-only-secret-value");
+      assert.equal(input.maxOutputTokens, 512);
+      if (options.adapterError) throw options.adapterError;
+      return options.adapterResult || {
+        text: "Verified mock answer",
+        modelId: candidate.modelId,
+        usage: { inputTokens: 40, outputTokens: 60 },
+      };
+    },
+  };
+
+  const handler = createCouncilGateway({
+    authenticate: async () => options.unauthenticated ? null : { subjectId: "user-1" },
+    selectCandidates: async () => options.candidates || [candidate],
+    getProviderSnapshot: async () => snapshot,
+    secretStore: {
+      getApiKey: async () => "server-only-secret-value",
+    },
+    adapters: { get: () => adapter },
+    quotaLedger: {
+      reserve: async () => {
+        calls.reserved += 1;
+        return options.reserveDenied ? { ok: false } : { ok: true };
+      },
+      settle: async () => { calls.settled += 1; },
+      releaseNotSent: async () => { calls.released += 1; },
+      markUnknown: async () => { calls.unknown += 1; },
+      holdProvider: async () => { calls.held += 1; },
+    },
+    audit: {
+      record: async (entry) => { calls.audit.push(entry); },
+    },
+    estimatePromptTokens: () => 100,
+    newId: () => "reservation-123456",
+    clock: () => NOW,
+  });
+
+  return { handler, calls, candidate };
+}
+
+function request(body) {
+  return new Request("https://council.example/v1/respond", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+test("requires authentication before candidate selection or dispatch", async () => {
+  const { handler, calls } = makeHarness({ unauthenticated: true });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 401);
+  assert.equal(calls.dispatched, 0);
+  assert.equal(calls.reserved, 0);
+});
+
+test("rejects client-controlled provider, URL, and API-key fields", async () => {
+  const { handler, calls } = makeHarness();
+  const response = await handler(request({
+    prompt: "Hello",
+    role: "analysis",
+    dataClassification: "PUBLIC",
+    providerId: "other-provider",
+    apiKey: "attacker-value",
+    baseURL: "https://attacker.invalid",
+  }));
+  assert.equal(response.status, 400);
+  assert.equal(calls.dispatched, 0);
+});
+
+test("accepts a valid public request and returns actual model identity", async () => {
+  const { handler, calls, candidate } = makeHarness();
+  const response = await handler(request({
+    prompt: "Hello Council",
+    role: "analysis",
+    dataClassification: "PUBLIC",
+  }));
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.answer, "Verified mock answer");
+  assert.deepEqual(body.engine, {
+    providerId: candidate.providerId,
+    modelId: candidate.modelId,
+    familyId: candidate.familyId,
+  });
+  assert.equal(calls.dispatched, 1);
+  assert.equal(calls.reserved, 1);
+  assert.equal(calls.settled, 1);
+});
+
+test("does not dispatch when free quota is exhausted", async () => {
+  const { handler, calls } = makeHarness({
+    snapshot: { quota: { state: "exhausted" } },
+  });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 503);
+  assert.equal(calls.dispatched, 0);
+  assert.equal(calls.reserved, 0);
+});
+
+test("does not dispatch when billing evidence is unknown", async () => {
+  const { handler, calls } = makeHarness({
+    snapshot: { billing: { verification: "unknown" } },
+  });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 503);
+  assert.equal(calls.dispatched, 0);
+});
+
+test("blocks non-public data until privacy controls are implemented", async () => {
+  const { handler, calls } = makeHarness();
+  const response = await handler(request({
+    prompt: "Sensitive data",
+    role: "analysis",
+    dataClassification: "CONFIDENTIAL",
+  }));
+  assert.equal(response.status, 400);
+  assert.equal(calls.dispatched, 0);
+});
+
+test("reserves before dispatch and does not dispatch if reservation is denied", async () => {
+  const { handler, calls } = makeHarness({ reserveDenied: true });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 503);
+  assert.equal(calls.reserved, 1);
+  assert.equal(calls.dispatched, 0);
+});
+
+test("does not retry after an unknown provider outcome and places provider on hold", async () => {
+  const { handler, calls } = makeHarness({
+    adapterError: new Error("connection ended after dispatch"),
+  });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 502);
+  assert.equal(calls.dispatched, 1);
+  assert.equal(calls.unknown, 1);
+  assert.equal(calls.held, 1);
+});
+
+test("releases reservation only when adapter guarantees request was not sent", async () => {
+  const error = new Error("local validation failed");
+  error.dispatchState = "not_sent";
+  const { handler, calls } = makeHarness({ adapterError: error });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 502);
+  assert.equal(calls.released, 1);
+  assert.equal(calls.unknown, 0);
+  assert.equal(calls.dispatched, 1);
+});
+
+test("holds provider if returned model identity differs from selected model", async () => {
+  const { handler, calls } = makeHarness({
+    adapterResult: {
+      text: "Unexpected model",
+      modelId: "different-model",
+      usage: { inputTokens: 10, outputTokens: 10 },
+    },
+  });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 502);
+  assert.equal(calls.unknown, 1);
+  assert.equal(calls.held, 1);
+});
+
+test("holds provider when actual usage exceeds reserved estimate", async () => {
+  const { handler, calls } = makeHarness({
+    adapterResult: {
+      text: "Answer",
+      modelId: "openai/gpt-oss-120b",
+      usage: { inputTokens: 200, outputTokens: 900 },
+    },
+  });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(calls.settled, 1);
+  assert.equal(calls.held, 1);
+});
+
+test("rejects invalid roles and too-large prompts before dispatch", async () => {
+  const { handler, calls } = makeHarness();
+  const badRole = await handler(request({
+    prompt: "Hello", role: "root", dataClassification: "PUBLIC",
+  }));
+  assert.equal(badRole.status, 400);
+
+  const tooLarge = await handler(request({
+    prompt: "x".repeat(12_001), role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(tooLarge.status, 400);
+  assert.equal(calls.dispatched, 0);
+});
+
+test("does not reveal the server-side API key in the response", async () => {
+  const { handler } = makeHarness();
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  const raw = await response.text();
+  assert.equal(raw.includes("server-only-secret-value"), false);
+});

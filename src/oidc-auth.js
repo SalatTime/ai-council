@@ -131,7 +131,7 @@ async function loadJwks(url, fetchImpl, cache, now, forceRefresh = false) {
   return { keys, fromCache: false };
 }
 
-function tokenClaimsAreValid(claims, issuer, audience, nowSeconds) {
+function tokenClaimsAreValid(claims, issuer, audience, allowedSubjects, nowSeconds) {
   if (
     !claims ||
     typeof claims !== "object" ||
@@ -140,6 +140,7 @@ function tokenClaimsAreValid(claims, issuer, audience, nowSeconds) {
     typeof claims.sub !== "string" ||
     claims.sub.length === 0 ||
     claims.sub.length > 255 ||
+    !allowedSubjects.has(claims.sub) ||
     !Number.isFinite(claims.exp) ||
     !Number.isFinite(claims.iat)
   ) {
@@ -179,11 +180,21 @@ export function createOidcAuthenticator({
   issuer,
   audience,
   jwksUrl,
+  allowedSubjects = [],
   fetchImpl = globalThis.fetch,
   now = () => Date.now(),
   cache = moduleJwksCache,
 } = {}) {
   validJwksConfiguration(issuer, audience, jwksUrl);
+  if (
+    !Array.isArray(allowedSubjects) ||
+    allowedSubjects.length === 0 ||
+    allowedSubjects.length > 100 ||
+    allowedSubjects.some((subject) => typeof subject !== "string" || subject.length === 0 || subject.length > 255)
+  ) {
+    throw new TypeError("At least one exact OIDC subject allow-list entry is required.");
+  }
+  const subjectAllowList = new Set(allowedSubjects);
   if (typeof fetchImpl !== "function" || typeof now !== "function" || !cache) {
     throw new TypeError("Invalid OIDC authenticator dependencies.");
   }
@@ -221,15 +232,16 @@ export function createOidcAuthenticator({
     const currentTime = now();
     if (!Number.isFinite(currentTime)) throw new Error("OIDC_CLOCK_UNAVAILABLE");
     const nowSeconds = Math.floor(currentTime / 1000);
-    if (!tokenClaimsAreValid(claims, issuer, audience, nowSeconds)) return null;
+    if (!tokenClaimsAreValid(claims, issuer, audience, subjectAllowList, nowSeconds)) return null;
 
     const initial = await loadJwks(jwksUrl, fetchImpl, cache, currentTime);
-    let jwk = initial.keys.find((key) => key.kid === header.kid);
-    if (!jwk && initial.fromCache) {
+    let matchingKeys = initial.keys.filter((key) => key.kid === header.kid);
+    if (matchingKeys.length === 0 && initial.fromCache) {
       const refreshed = await loadJwks(jwksUrl, fetchImpl, cache, currentTime, true);
-      jwk = refreshed.keys.find((key) => key.kid === header.kid);
+      matchingKeys = refreshed.keys.filter((key) => key.kid === header.kid);
     }
-    if (!jwk) return null;
+    if (matchingKeys.length !== 1) return null;
+    const jwk = matchingKeys[0];
 
     try {
       const publicKey = await crypto.subtle.importKey(

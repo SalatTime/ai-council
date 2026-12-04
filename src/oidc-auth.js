@@ -50,11 +50,13 @@ function validJwksConfiguration(issuer, audience, jwksUrl) {
     issuerUrl.password ||
     issuerUrl.search ||
     issuerUrl.hash ||
+    !["", "/"].includes(issuerUrl.pathname) ||
     keysUrl.protocol !== "https:" ||
     keysUrl.username ||
     keysUrl.password ||
     keysUrl.hash ||
-    keysUrl.search
+    keysUrl.search ||
+    keysUrl.origin !== issuerUrl.origin
   ) {
     throw new TypeError("OIDC issuer and JWKS URL must use trusted HTTPS URLs.");
   }
@@ -87,7 +89,10 @@ async function loadJwks(url, fetchImpl, cache, now, forceRefresh = false) {
   } catch {
     throw new Error("OIDC_JWKS_INVALID");
   }
-  if (typeof raw !== "string" || raw.length > MAX_JWKS_BYTES) {
+  if (
+    typeof raw !== "string" ||
+    new TextEncoder().encode(raw).byteLength > MAX_JWKS_BYTES
+  ) {
     throw new Error("OIDC_JWKS_INVALID");
   }
 
@@ -155,8 +160,10 @@ function tokenClaimsAreValid(claims, issuer, audience, allowedSubjects, nowSecon
   }
 
   const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  // An access token can legitimately target multiple audiences (for example,
+  // an API and the OIDC user-info endpoint). The API must be one of them.
+  // "azp" identifies the client application, not the API audience.
   if (!audiences.includes(audience)) return false;
-  if (audiences.length > 1 && claims.azp !== audience) return false;
 
   if (
     claims.exp <= nowSeconds ||

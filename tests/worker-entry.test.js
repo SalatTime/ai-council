@@ -31,3 +31,26 @@ test("disabled provider adapters guarantee that no live request is sent", async 
   );
   assert.equal(response.status, 503);
 });
+
+
+test("rejects an invalid shared access token before querying D1", async () => {
+  let databaseTouched = false;
+  const response = await handleWorkerRequest(
+    new Request("https://council.example/v1/respond", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer wrong-token",
+      },
+      body: JSON.stringify({
+        prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+      }),
+    }),
+    {
+      DB: { prepare() { databaseTouched = true; throw new Error("must not query"); } },
+      COUNCIL_ACCESS_TOKEN: "a-valid-server-side-token-that-is-at-least-32-chars",
+    },
+  );
+  assert.equal(response.status, 401);
+  assert.equal(databaseTouched, false);
+});

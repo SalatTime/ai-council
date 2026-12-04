@@ -13,6 +13,7 @@ class QuotaMigrationTests(unittest.TestCase):
             "0002_worker_runtime.sql",
             "0003_current_quota_window.sql",
             "0004_hold_on_usage_overrun.sql",
+            "0005_reservation_lifecycle.sql",
         ):
             self.db.executescript((MIGRATION_DIR / migration).read_text(encoding="utf-8"))
         self.db.execute("""
@@ -75,6 +76,48 @@ class QuotaMigrationTests(unittest.TestCase):
             FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
         """).fetchone()
         self.assertEqual(row, (1, 250, 0, 0))
+
+    def test_settlement_requires_verified_actual_usage(self):
+        self.reserve("r-null-usage", 400)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations
+                SET status='settled', actual_tokens=NULL, settled_at_ms=?
+                WHERE reservation_id='r-null-usage'
+            """, (NOW + 1,))
+        row = self.db.execute("""
+            SELECT status FROM quota_reservations
+            WHERE reservation_id='r-null-usage'
+        """).fetchone()
+        self.assertEqual(row, ("reserved",))
+
+    def test_terminal_reservation_cannot_be_reopened_or_rewritten(self):
+        self.reserve("r-terminal", 400)
+        self.db.execute("""
+            UPDATE quota_reservations
+            SET status='settled', actual_tokens=250, settled_at_ms=?
+            WHERE reservation_id='r-terminal'
+        """, (NOW + 1,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations SET status='reserved'
+                WHERE reservation_id='r-terminal'
+            """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations SET estimated_tokens=1
+                WHERE reservation_id='r-terminal'
+            """)
+
+    def test_reserved_reservation_identity_cannot_be_rewritten(self):
+        self.reserve("r-immutable", 400)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations
+                SET provider_id='other-provider', status='settled',
+                    actual_tokens=100, settled_at_ms=?
+                WHERE reservation_id='r-immutable'
+            """, (NOW + 1,))
 
     def test_overrun_records_actual_usage_and_atomically_holds_provider(self):
         self.reserve("r-overrun", 400)

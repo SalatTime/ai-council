@@ -277,12 +277,12 @@ class QuotaMigrationTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.reserve("expired-trial", 100)
 
-    def test_card_present_blocks_request(self):
-        self.db.execute("""
-            UPDATE provider_controls SET card_present=1 WHERE provider_id='p1'
-        """)
+    def test_card_present_is_rejected_at_database_boundary(self):
         with self.assertRaises(sqlite3.IntegrityError):
-            self.reserve("card-present", 100)
+            self.db.execute("""
+                UPDATE provider_controls SET card_present=1 WHERE provider_id='p1'
+            """)
+        self.reserve("card-absent", 100)
 
 
 if __name__ == "__main__":

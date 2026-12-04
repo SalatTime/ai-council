@@ -229,6 +229,9 @@ export function createOidcAuthenticator({
       header.alg !== "RS256" ||
       typeof header.kid !== "string" ||
       header.kid.length === 0 ||
+      (header.typ !== undefined &&
+        (typeof header.typ !== "string" ||
+          !["jwt", "at+jwt"].includes(header.typ.toLowerCase()))) ||
       Object.keys(header).some((key) => !["alg", "typ", "kid"].includes(key))
     ) {
       return null;

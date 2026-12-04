@@ -1,0 +1,15 @@
+# Copy to wrangler.toml only after the user has verified Cloudflare Workers Free.
+# Replace the database_id only after creating ONE D1 database on the Free plan.
+# Never add billing, Paid plan settings, or API key values here.
+name = "ai-council"
+main = "worker/index.js"
+compatibility_date = "2026-12-04"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ai-council"
+database_id = "REPLACE_AFTER_FREE_D1_CREATION"
+migrations_dir = "migrations"
+
+[observability]
+enabled = false

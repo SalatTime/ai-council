@@ -26,5 +26,5 @@ jobs:
         run: npm run check
       - name: Run Node tests
         run: npm test
-      - name: Run SQLite migration tests
+      - name: Run all SQLite migrations and quota tests
         run: python3 tests/test_quota_migration.py

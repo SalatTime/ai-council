@@ -1,5 +1,35 @@
 import { checkDispatchEligibility } from "./free-only-guard.js";
 
+const MAX_PROVIDER_REQUEST_TIMEOUT_MS = 60_000;
+
+async function invokeAdapterWithTimeout(adapter, input, timeoutMs) {
+  const controller = new AbortController();
+  let timeoutId;
+  const timeout = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      const error = new Error("PROVIDER_REQUEST_TIMEOUT");
+      error.dispatchState = "unknown";
+      // Reject first so the timeout remains the winning outcome even when an
+      // adapter's abort listener rejects synchronously.
+      reject(error);
+      controller.abort();
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => adapter.complete({
+        ...input,
+        signal: controller.signal,
+        timeoutMs,
+      })),
+      timeout,
+    ]);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_PROMPT_CHARS = 12_000;
 const MAX_OUTPUT_TOKENS = 512;
@@ -124,6 +154,12 @@ export function createCouncilGateway(deps) {
   }
 
   const clock = typeof deps.clock === "function" ? deps.clock : () => Date.now();
+  const providerRequestTimeoutMs = deps.providerRequestTimeoutMs ?? MAX_PROVIDER_REQUEST_TIMEOUT_MS;
+  if (!Number.isSafeInteger(providerRequestTimeoutMs) ||
+      providerRequestTimeoutMs < 1 ||
+      providerRequestTimeoutMs > MAX_PROVIDER_REQUEST_TIMEOUT_MS) {
+    throw new TypeError("Provider request timeout must be between 1 and 60000 milliseconds.");
+  }
 
   return async function handleCouncilRequest(request) {
     const url = new URL(request.url);
@@ -280,13 +316,13 @@ export function createCouncilGateway(deps) {
 
       let result;
       try {
-        result = await adapter.complete({
+        result = await invokeAdapterWithTimeout(adapter, {
           apiKey,
           modelId: candidate.modelId,
           prompt: validation.value.prompt,
           role: validation.value.role,
           maxOutputTokens: MAX_OUTPUT_TOKENS,
-        });
+        }, providerRequestTimeoutMs);
       } catch (error) {
         const definitelyNotSent = error && error.dispatchState === "not_sent";
         if (definitelyNotSent) {

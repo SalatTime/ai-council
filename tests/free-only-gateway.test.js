@@ -16,6 +16,8 @@ function makeHarness(options = {}) {
     audit: [],
     reservationInput: null,
     settlementInput: null,
+    adapterSignal: null,
+    adapterTimeoutMs: null,
   };
 
   const candidate = {
@@ -56,6 +58,9 @@ function makeHarness(options = {}) {
   const adapter = {
     async complete(input) {
       calls.dispatched += 1;
+      calls.adapterSignal = input.signal;
+      calls.adapterTimeoutMs = input.timeoutMs;
+      if (options.adapterNeverResolves) return new Promise(() => {});
       assert.equal(calls.dispatchStarted, 1);
       assert.equal(input.apiKey, "server-only-secret-value");
       assert.equal(input.maxOutputTokens, 512);
@@ -100,6 +105,7 @@ function makeHarness(options = {}) {
     estimatePromptTokens: () => 100,
     newId: () => "reservation-123456",
     clock: () => NOW,
+    providerRequestTimeoutMs: options.providerRequestTimeoutMs,
   });
 
   return { handler, calls, candidate };
@@ -208,6 +214,27 @@ test("does not call a provider when the pre-dispatch marker cannot be confirmed"
   assert.equal((await response.json()).error,"DISPATCH_MARKER_FAILED_NO_PROVIDER_REQUEST_SENT");
   assert.equal(calls.dispatched,0);
   assert.equal(calls.released,1);
+});
+
+test("bounds a stalled provider request and records an unknown outcome without retry", async () => {
+  const { handler, calls } = makeHarness({
+    providerRequestTimeoutMs: 5,
+    adapterNeverResolves: true,
+  });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 502);
+  assert.equal(body.error, "PROVIDER_OUTCOME_UNKNOWN_PROVIDER_HELD");
+  assert.equal(calls.dispatched, 1);
+  assert.equal(calls.unknown, 1);
+  assert.equal(calls.held, 1);
+  assert.equal(calls.released, 0);
+  assert.equal(calls.settled, 0);
+  assert.equal(calls.adapterSignal.aborted, true);
+  assert.equal(calls.adapterTimeoutMs, 5);
 });
 
 test("does not retry after an unknown provider outcome and places provider on hold", async () => {

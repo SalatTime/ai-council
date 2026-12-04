@@ -50,6 +50,7 @@ test("candidate selection is server-filtered by role, verified free state and cu
   });
   assert.equal(candidates.length, 1);
   assert.equal(candidates[0].familyId, "openai");
+  assert.match(db.last.sql, /p\.human_approved = 1/);
   assert.match(db.last.sql, /p\.paid_path_enabled = 0/);
   assert.match(db.last.sql, /p\.auto_recharge_enabled = 0/);
   assert.match(db.last.sql, /q\.evidence_valid_until_ms > \?/);

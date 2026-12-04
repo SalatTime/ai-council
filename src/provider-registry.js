@@ -221,3 +221,38 @@ export function createDiscoveredProvider({ providerId, displayName, source }) {
     humanApproved: false,
   };
 }
+
+
+/**
+ * Build the strictly-shaped dispatch snapshot consumed by the gateway guard.
+ * Quota data must be freshly obtained by the server's quota monitor.
+ */
+export function buildProviderDispatchSnapshot(provider, quota, now = Date.now()) {
+  const effectiveStatus = getEffectiveProviderStatus(provider, now);
+  const evidenceDates = Array.isArray(provider?.officialEvidence)
+    ? provider.officialEvidence
+      .filter((item) => item && item.officialSource === true)
+      .map((item) => timestamp(item.validUntil))
+      .filter((value) => value !== null)
+    : [];
+  const registryEvidenceValidUntil = evidenceDates.length > 0
+    ? new Date(Math.min(...evidenceDates)).toISOString()
+    : null;
+
+  return {
+    providerId: provider?.providerId ?? null,
+    enabled: ACTIVE_STATUSES.has(effectiveStatus) && provider?.enabled === true,
+    freeStatus: effectiveStatus,
+    freeOnlyPolicyEnabled: true,
+    officialEvidenceVerified:
+      ACTIVE_STATUSES.has(effectiveStatus) && registryEvidenceValidUntil !== null,
+    registryEvidenceValidUntil,
+    humanApproved: provider?.humanApproved === true,
+    trialApproved: provider?.trialApproved === true,
+    trialEndsAt: provider?.trialEndsAt ?? null,
+    restrictionsAcknowledged: provider?.restrictionsAcknowledged === true,
+    dispatchHold: provider?.dispatchHold === true,
+    billing: provider?.billing ?? null,
+    quota: quota ?? null,
+  };
+}

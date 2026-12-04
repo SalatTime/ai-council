@@ -12,10 +12,12 @@ class QuotaMigrationTests(unittest.TestCase):
         self.db.execute("""
             INSERT INTO provider_controls (
               provider_id, free_status, enabled, billing_verified,
-              trial_approved, restrictions_acknowledged, paid_path_enabled, auto_recharge_enabled, card_required,
-              card_present, dispatch_hold, updated_at_ms
-            ) VALUES ('p1','VERIFIED_FREE',1,1,0,0,0,0,0,0,0,?)
-        """, (NOW,))
+              official_evidence_verified, registry_evidence_valid_until_ms,
+              human_approved, trial_approved, trial_ends_at_ms,
+              restrictions_acknowledged, paid_path_enabled, auto_recharge_enabled,
+              card_required, card_present, dispatch_hold, updated_at_ms
+            ) VALUES ('p1','VERIFIED_FREE',1,1,1,?,1,0,NULL,0,0,0,0,0,0,?)
+        """, (NOW + 7 * 24 * 60 * 60 * 1000, NOW))
         self.db.execute("""
             INSERT INTO provider_quota_windows (
               provider_id, window_id, quota_state, evidence_source,

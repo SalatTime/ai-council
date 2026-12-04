@@ -65,3 +65,47 @@ test("scheduled reconciliation requires a configured D1 binding", async () => {
     /D1 binding is required/,
   );
 });
+
+
+test("scheduled event runs both bounded reconciliation phases against D1", async () => {
+  const statements = [];
+  const DB = {
+    prepare(sql) {
+      const statement = {
+        sql,
+        values: [],
+        bind(...values) {
+          this.values = values;
+          return this;
+        },
+        async run() {
+          statements.push({ sql: this.sql, values: this.values });
+          return { success: true, meta: { changes: 0 } };
+        },
+      };
+      return statement;
+    },
+  };
+  const scheduledTime = 1_800_000_000_000;
+  let scheduledPromise;
+  worker.scheduled(
+    { scheduledTime },
+    { DB },
+    { waitUntil(promise) { scheduledPromise = promise; } },
+  );
+  assert.ok(scheduledPromise instanceof Promise);
+  const result = await scheduledPromise;
+  assert.deepEqual(result, {
+    releasedBeforeDispatch: 0,
+    markedUnknownAfterDispatch: 0,
+  });
+  assert.equal(statements.length, 2);
+  assert.match(statements[0].sql, /dispatch_started_at_ms IS NULL/);
+  assert.deepEqual(statements[0].values, [
+    scheduledTime, scheduledTime - 120_000, 5,
+  ]);
+  assert.match(statements[1].sql, /dispatch_started_at_ms IS NOT NULL/);
+  assert.deepEqual(statements[1].values, [
+    scheduledTime, scheduledTime - 1_800_000, 5,
+  ]);
+});

@@ -108,7 +108,7 @@ export async function handleScheduledReconciliation(controller, env) {
   const now = controller && Number.isSafeInteger(controller.scheduledTime)
     ? controller.scheduledTime
     : Date.now();
-  return new D1QuotaLedger(env.DB).reconcileStaleReservations({ now, batchSize: 25 });
+  return new D1QuotaLedger(env.DB).reconcileStaleReservations({ now, batchSize: 5 });
 }
 
 export default {

@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "policy": {
+    "freeOnly": true,
+    "unknownDefaultsTo": "BILLING_RISK",
+    "paidFallbackAllowed": false,
+    "autoRechargeAllowed": false,
+    "cardAllowed": false,
+    "requireOfficialEvidence": true,
+    "requireHumanApprovalForActivation": true,
+    "activeProviderReviewDays": 7,
+    "quotaMustBeFreshBeforeDispatch": true,
+    "failClosed": true
+  },
+  "allowedStatuses": [
+    "VERIFIED_FREE",
+    "FREE_WITH_RESTRICTIONS",
+    "TRIAL_ONLY",
+    "CARD_REQUIRED",
+    "BILLING_RISK",
+    "RETIRED"
+  ],
+  "providers": [],
+  "discoveryQueue": [
+    {
+      "providerId": "groq",
+      "displayName": "Groq",
+      "status": "BILLING_RISK",
+      "reason": "Candidate only; re-verify current account, model, quota and billing terms before activation.",
+      "discoverySources": [],
+      "officialEvidence": []
+    },
+    {
+      "providerId": "google-gemini",
+      "displayName": "Google Gemini API",
+      "status": "BILLING_RISK",
+      "reason": "Candidate only; verify the exact free-tier model, regional eligibility, data-use terms and quota before activation.",
+      "discoverySources": [],
+      "officialEvidence": []
+    },
+    {
+      "providerId": "openrouter",
+      "displayName": "OpenRouter",
+      "status": "BILLING_RISK",
+      "reason": "Candidate only; verify the exact :free model, request limits and no-credit/no-paid-fallback behavior.",
+      "discoverySources": [],
+      "officialEvidence": []
+    },
+    {
+      "providerId": "cloudflare-workers-ai",
+      "displayName": "Cloudflare Workers AI",
+      "status": "BILLING_RISK",
+      "reason": "Candidate only; verify account eligibility, daily quota, billing controls and exact model availability.",
+      "discoverySources": [],
+      "officialEvidence": []
+    }
+  ]
+}

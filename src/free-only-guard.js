@@ -49,6 +49,10 @@ export function checkDispatchEligibility(snapshot, now = Date.now()) {
     return deny("PROVIDER_ON_HOLD", providerId);
   }
 
+  if (snapshot.humanApproved !== true) {
+    return deny("HUMAN_APPROVAL_REQUIRED", providerId);
+  }
+
   if (!ALLOWED_FREE_STATUSES.has(snapshot.freeStatus)) {
     return deny("FREE_STATUS_NOT_APPROVED", providerId);
   }

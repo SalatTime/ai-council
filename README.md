@@ -17,3 +17,12 @@ A provider may be called only while its free allowance is positively verified as
 This repository is being initialized. Live provider calls are disabled until the server-side security and free-only enforcement layers are implemented and tested.
 
 API keys and other secrets must never be committed to this repository, exposed in client applications, or included in logs.
+
+
+## Permanent project decisions
+
+- [Decision log](docs/PROJECT_DECISIONS_AR.md)
+- [Free Provider Registry policy](docs/FREE_PROVIDER_REGISTRY_AR.md)
+- [Provider registry data](registry/providers.json)
+
+The registry starts fail-closed: newly discovered providers are quarantined as `BILLING_RISK` until official evidence and human approval are recorded.

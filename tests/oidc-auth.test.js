@@ -126,8 +126,9 @@ test("rejects unsupported algorithms, malformed compact tokens and tampered sign
   assert.equal(await verify(request("not-a-jwt")), null);
 
   const token = await signedToken();
-  const replacement = token.endsWith("A") ? "B" : "A";
-  assert.equal(await verify(request(token.slice(0, -1) + replacement)), null);
+  const segments = token.split(".");
+  const replacement = segments[2][0] === "A" ? "B" : "A";
+  assert.equal(await verify(request(segments[0] + "." + segments[1] + "." + replacement + segments[2].slice(1))), null);
   assert.equal(fetchCalls, 1);
 });
 

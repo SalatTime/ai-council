@@ -53,6 +53,20 @@ export function checkDispatchEligibility(snapshot, now = Date.now()) {
     return deny("FREE_STATUS_NOT_APPROVED", providerId);
   }
 
+  if (
+    snapshot.freeStatus === "FREE_WITH_RESTRICTIONS" &&
+    snapshot.restrictionsAcknowledged !== true
+  ) {
+    return deny("RESTRICTIONS_NOT_ACKNOWLEDGED", providerId);
+  }
+
+  if (
+    snapshot.freeStatus === "TRIAL_ONLY" &&
+    snapshot.trialApproved !== true
+  ) {
+    return deny("TRIAL_NOT_APPROVED", providerId);
+  }
+
   if (snapshot.freeOnlyPolicyEnabled !== true) {
     return deny("FREE_ONLY_POLICY_NOT_ENABLED", providerId);
   }

@@ -1,0 +1,180 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import {
+  createDiscoveredProvider,
+  getEffectiveProviderStatus,
+  validateProviderRegistry,
+} from "../src/provider-registry.js";
+
+const NOW = Date.parse("2026-12-04T20:00:00.000Z");
+
+function validProvider(overrides = {}) {
+  return {
+    providerId: "example-ai",
+    displayName: "Example AI",
+    status: "VERIFIED_FREE",
+    humanApproved: true,
+    billing: {
+      verification: "no_paid_path_confirmed",
+      paidPathEnabled: false,
+      autoRechargeEnabled: false,
+      cardRequired: false,
+      cardPresent: false,
+    },
+    officialEvidence: ["pricing", "quota", "billing"].map((kind) => ({
+      kind,
+      url: "https://provider.example/" + kind,
+      officialSource: true,
+      checkedAt: "2026-12-04T19:00:00.000Z",
+      validUntil: "2026-12-11T19:00:00.000Z",
+    })),
+    quotaPolicy: {
+      maxRequests: 100,
+      maxTokens: 100000,
+      windowIdRule: "provider-reset-window",
+    },
+    models: [{ modelId: "example-model", familyId: "example-family" }],
+    ...overrides,
+  };
+}
+
+test("current project registry is structurally valid and fail-closed", async () => {
+  const raw = await readFile(new URL("../registry/providers.json", import.meta.url), "utf8");
+  const registry = JSON.parse(raw);
+  const result = validateProviderRegistry(registry, NOW);
+  assert.equal(result.valid, true, result.errors.join(", "));
+  assert.equal(registry.policy.unknownDefaultsTo, "BILLING_RISK");
+  assert.ok(registry.discoveryQueue.every((provider) => provider.status === "BILLING_RISK"));
+});
+
+test("new discovery candidates are quarantined and GitHub discovery is not proof", () => {
+  const provider = createDiscoveredProvider({
+    providerId: "new-provider",
+    displayName: "New Provider",
+    source: { url: "https://github.com/example/free-list" },
+  });
+  assert.equal(provider.status, "BILLING_RISK");
+  assert.equal(provider.discoverySources[0].proofOfFreeAccess, false);
+  assert.equal(getEffectiveProviderStatus(provider, NOW), "BILLING_RISK");
+});
+
+test("fully evidenced and human-approved free provider keeps its verified status", () => {
+  assert.equal(
+    getEffectiveProviderStatus(validProvider(), NOW),
+    "VERIFIED_FREE",
+  );
+});
+
+test("expired official evidence demotes active provider to billing risk", () => {
+  const provider = validProvider({
+    officialEvidence: validProvider().officialEvidence.map((item) => ({
+      ...item,
+      validUntil: "2026-12-04T19:59:59.000Z",
+    })),
+  });
+  assert.equal(getEffectiveProviderStatus(provider, NOW), "BILLING_RISK");
+  const registry = {
+    policy: {
+      freeOnly: true,
+      paidFallbackAllowed: false,
+      autoRechargeAllowed: false,
+      cardAllowed: false,
+      unknownDefaultsTo: "BILLING_RISK",
+      requireOfficialEvidence: true,
+      requireHumanApprovalForActivation: true,
+      failClosed: true,
+    },
+    providers: [provider],
+    discoveryQueue: [],
+  };
+  assert.equal(validateProviderRegistry(registry, NOW).valid, false);
+});
+
+test("unverified billing and auto-recharge keep provider quarantined", () => {
+  assert.equal(
+    getEffectiveProviderStatus(validProvider({
+      billing: { ...validProvider().billing, autoRechargeEnabled: true },
+    }), NOW),
+    "BILLING_RISK",
+  );
+});
+
+test("trials require explicit permission and a future expiry", () => {
+  const trial = validProvider({
+    status: "TRIAL_ONLY",
+    trialApproved: false,
+    trialEndsAt: "2026-12-05T20:00:00.000Z",
+  });
+  assert.equal(getEffectiveProviderStatus(trial, NOW), "BILLING_RISK");
+  assert.equal(
+    getEffectiveProviderStatus({ ...trial, trialApproved: true }, NOW),
+    "TRIAL_ONLY",
+  );
+  assert.equal(
+    getEffectiveProviderStatus({
+      ...trial,
+      trialApproved: true,
+      trialEndsAt: "2026-12-04T19:59:59.000Z",
+    }, NOW),
+    "BILLING_RISK",
+  );
+});
+
+test("restricted free plans require explicit acknowledgement", () => {
+  const restricted = validProvider({
+    status: "FREE_WITH_RESTRICTIONS",
+    restrictionsAcknowledged: false,
+  });
+  assert.equal(getEffectiveProviderStatus(restricted, NOW), "BILLING_RISK");
+  assert.equal(
+    getEffectiveProviderStatus({
+      ...restricted,
+      restrictionsAcknowledged: true,
+    }, NOW),
+    "FREE_WITH_RESTRICTIONS",
+  );
+});
+
+test("active registry providers require quota and model-family metadata", () => {
+  const result = validateProviderRegistry({
+    policy: {
+      freeOnly: true,
+      paidFallbackAllowed: false,
+      autoRechargeAllowed: false,
+      cardAllowed: false,
+      unknownDefaultsTo: "BILLING_RISK",
+      requireOfficialEvidence: true,
+      requireHumanApprovalForActivation: true,
+      failClosed: true,
+    },
+    providers: [validProvider({ quotaPolicy: undefined })],
+    discoveryQueue: [],
+  }, NOW);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("providers[0]:INVALID_QUOTA_POLICY"));
+});
+
+test("registry refuses secret-like fields", () => {
+  const provider = createDiscoveredProvider({
+    providerId: "secret-test",
+    displayName: "Secret Test",
+  });
+  provider.apiKey = "must-never-be-stored";
+  const result = validateProviderRegistry({
+    policy: {
+      freeOnly: true,
+      paidFallbackAllowed: false,
+      autoRechargeAllowed: false,
+      cardAllowed: false,
+      unknownDefaultsTo: "BILLING_RISK",
+      requireOfficialEvidence: true,
+      requireHumanApprovalForActivation: true,
+      failClosed: true,
+    },
+    providers: [],
+    discoveryQueue: [provider],
+  }, NOW);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some((e) => e.startsWith("SECRET_FIELD_FORBIDDEN:")));
+});

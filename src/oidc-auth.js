@@ -46,10 +46,15 @@ function validJwksConfiguration(issuer, audience, jwksUrl) {
 
   if (
     issuerUrl.protocol !== "https:" ||
+    issuerUrl.username ||
+    issuerUrl.password ||
+    issuerUrl.search ||
+    issuerUrl.hash ||
     keysUrl.protocol !== "https:" ||
     keysUrl.username ||
     keysUrl.password ||
-    keysUrl.hash
+    keysUrl.hash ||
+    keysUrl.search
   ) {
     throw new TypeError("OIDC issuer and JWKS URL must use trusted HTTPS URLs.");
   }
@@ -224,7 +229,7 @@ export function createOidcAuthenticator({
       header.alg !== "RS256" ||
       typeof header.kid !== "string" ||
       header.kid.length === 0 ||
-      header.crit !== undefined
+      Object.keys(header).some((key) => !["alg", "typ", "kid"].includes(key))
     ) {
       return null;
     }

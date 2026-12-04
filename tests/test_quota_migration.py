@@ -2,13 +2,15 @@ import sqlite3
 import unittest
 from pathlib import Path
 
-MIGRATION = Path(__file__).parents[1] / "migrations" / "0001_quota_ledger.sql"
+MIGRATION_DIR = Path(__file__).parents[1] / "migrations"
 NOW = 1_800_000_000_000
 
 class QuotaMigrationTests(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
-        self.db.executescript(MIGRATION.read_text(encoding="utf-8"))
+        self.db.executescript((MIGRATION_DIR / "0001_quota_ledger.sql").read_text(encoding="utf-8"))
+        self.db.executescript((MIGRATION_DIR / "0002_worker_runtime.sql").read_text(encoding="utf-8"))
+        self.db.executescript((MIGRATION_DIR / "0003_current_quota_window.sql").read_text(encoding="utf-8"))
         self.db.execute("""
             INSERT INTO provider_controls (
               provider_id, free_status, enabled, billing_verified,
@@ -22,9 +24,9 @@ class QuotaMigrationTests(unittest.TestCase):
             INSERT INTO provider_quota_windows (
               provider_id, window_id, quota_state, evidence_source,
               evidence_checked_at_ms, evidence_valid_until_ms,
-              request_limit, token_limit
-            ) VALUES ('p1','day-1','available','provider_dashboard',?,?,2,1000)
-        """, (NOW - 1000, NOW + 60_000))
+              request_limit, token_limit, window_starts_at_ms, window_ends_at_ms
+            ) VALUES ('p1','day-1','available','provider_dashboard',?,?,2,1000,?,?)
+        """, (NOW - 1000, NOW + 60_000, NOW - 86_400_000, NOW + 60_000))
         self.db.commit()
 
     def tearDown(self):
@@ -142,3 +144,19 @@ if __name__ == "__main__":
             WHERE provider_id='p1'
         """)
         self.reserve("restricted-acknowledged", 100)
+
+    def test_old_daily_window_is_blocked_even_if_quota_evidence_looks_fresh(self):
+        self.db.execute("""
+            UPDATE provider_quota_windows SET window_ends_at_ms=?
+            WHERE provider_id='p1' AND window_id='day-1'
+        """, (NOW - 1,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("old-window", 100)
+
+    def test_future_quota_window_is_not_used_early(self):
+        self.db.execute("""
+            UPDATE provider_quota_windows SET window_starts_at_ms=?
+            WHERE provider_id='p1' AND window_id='day-1'
+        """, (NOW + 1,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("future-window", 100)

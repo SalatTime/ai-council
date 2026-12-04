@@ -147,9 +147,9 @@ class QuotaMigrationTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.reserve("trial-unapproved", 100)
         self.db.execute("""
-            UPDATE provider_controls SET trial_approved=1
+            UPDATE provider_controls SET trial_approved=1, trial_ends_at_ms=?
             WHERE provider_id='p1'
-        """)
+        """, (NOW + 60_000,))
         self.reserve("trial-approved", 100)
 
     def test_restricted_free_tier_requires_acknowledgement(self):

@@ -12,9 +12,9 @@ class QuotaMigrationTests(unittest.TestCase):
         self.db.execute("""
             INSERT INTO provider_controls (
               provider_id, free_status, enabled, billing_verified,
-              paid_path_enabled, auto_recharge_enabled, card_required,
+              trial_approved, restrictions_acknowledged, paid_path_enabled, auto_recharge_enabled, card_required,
               card_present, dispatch_hold, updated_at_ms
-            ) VALUES ('p1','VERIFIED_FREE',1,1,0,0,0,0,0,?)
+            ) VALUES ('p1','VERIFIED_FREE',1,1,0,0,0,0,0,0,0,?)
         """, (NOW,))
         self.db.execute("""
             INSERT INTO provider_quota_windows (
@@ -113,3 +113,30 @@ class QuotaMigrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_trial_requires_explicit_approval_in_persistent_gate(self):
+        self.db.execute("""
+            UPDATE provider_controls SET free_status='TRIAL_ONLY', trial_approved=0
+            WHERE provider_id='p1'
+        """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("trial-unapproved", 100)
+        self.db.execute("""
+            UPDATE provider_controls SET trial_approved=1
+            WHERE provider_id='p1'
+        """)
+        self.reserve("trial-approved", 100)
+
+    def test_restricted_free_tier_requires_acknowledgement(self):
+        self.db.execute("""
+            UPDATE provider_controls
+            SET free_status='FREE_WITH_RESTRICTIONS', restrictions_acknowledged=0
+            WHERE provider_id='p1'
+        """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("restricted-unacknowledged", 100)
+        self.db.execute("""
+            UPDATE provider_controls SET restrictions_acknowledged=1
+            WHERE provider_id='p1'
+        """)
+        self.reserve("restricted-acknowledged", 100)

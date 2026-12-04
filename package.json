@@ -1,12 +1,12 @@
 {
   "name": "ai-council",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Free-only, human-led multi-model deliberation system",
   "scripts": {
     "test": "node --test",
-    "check": "node --check src/free-only-guard.js && node --check src/free-only-gateway.js && node --check src/d1-quota-ledger.js && node --check src/provider-registry.js && node --check scripts/check-provider-registry.js",
+    "check": "node --check src/free-only-guard.js && node --check src/free-only-gateway.js && node --check src/d1-quota-ledger.js && node --check src/d1-provider-repository.js && node --check src/provider-registry.js && node --check worker/index.js && node --check scripts/check-provider-registry.js",
     "registry:check": "node scripts/check-provider-registry.js"
   },
   "engines": {

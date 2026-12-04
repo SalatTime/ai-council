@@ -1,8 +1,6 @@
 -- AI Council quota ledger (SQLite / Cloudflare D1 compatible)
 -- Apply as a migration. New providers and quota windows are inactive by default.
 
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS provider_controls (
   provider_id TEXT PRIMARY KEY,
   free_status TEXT NOT NULL DEFAULT 'BILLING_RISK'
@@ -12,6 +10,8 @@ CREATE TABLE IF NOT EXISTS provider_controls (
     )),
   enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
   billing_verified INTEGER NOT NULL DEFAULT 0 CHECK (billing_verified IN (0, 1)),
+  trial_approved INTEGER NOT NULL DEFAULT 0 CHECK (trial_approved IN (0, 1)),
+  restrictions_acknowledged INTEGER NOT NULL DEFAULT 0 CHECK (restrictions_acknowledged IN (0, 1)),
   paid_path_enabled INTEGER NOT NULL DEFAULT 1 CHECK (paid_path_enabled IN (0, 1)),
   auto_recharge_enabled INTEGER NOT NULL DEFAULT 1 CHECK (auto_recharge_enabled IN (0, 1)),
   card_required INTEGER NOT NULL DEFAULT 1 CHECK (card_required IN (0, 1)),
@@ -79,6 +79,8 @@ BEGIN
       AND p.card_present = 0
       AND p.dispatch_hold = 0
       AND p.free_status IN ('VERIFIED_FREE', 'FREE_WITH_RESTRICTIONS', 'TRIAL_ONLY')
+      AND (p.free_status <> 'TRIAL_ONLY' OR p.trial_approved = 1)
+      AND (p.free_status <> 'FREE_WITH_RESTRICTIONS' OR p.restrictions_acknowledged = 1)
       AND q.quota_state = 'available'
       AND q.evidence_checked_at_ms IS NOT NULL
       AND q.evidence_valid_until_ms IS NOT NULL

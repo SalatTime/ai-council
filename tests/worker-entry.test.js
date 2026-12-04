@@ -51,6 +51,7 @@ test("rejects malformed OIDC bearer tokens before querying D1", async () => {
       OIDC_ISSUER: "https://identity.example.test/",
       OIDC_AUDIENCE: "ai-council-api",
       OIDC_JWKS_URL: "https://identity.example.test/.well-known/jwks.json",
+      OIDC_ALLOWED_SUBJECTS: "user-123",
     },
   );
   assert.equal(response.status, 401);

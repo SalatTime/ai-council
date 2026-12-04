@@ -178,3 +178,20 @@ test("registry refuses secret-like fields", () => {
   assert.equal(result.valid, false);
   assert.ok(result.errors.some((e) => e.startsWith("SECRET_FIELD_FORBIDDEN:")));
 });
+
+test("builds an evidence-backed dispatch snapshot with the shortest evidence expiry", async () => {
+  const { buildProviderDispatchSnapshot } = await import("../src/provider-registry.js");
+  const provider = validProvider({ enabled: true });
+  const snapshot = buildProviderDispatchSnapshot(provider, {
+    state: "available",
+    evidenceSource: "provider_dashboard",
+    checkedAt: "2026-12-04T19:30:00.000Z",
+    validUntil: "2026-12-04T20:30:00.000Z",
+    remainingRequests: 5,
+    remainingTokens: 1000,
+  }, NOW);
+  assert.equal(snapshot.officialEvidenceVerified, true);
+  assert.equal(snapshot.freeStatus, "VERIFIED_FREE");
+  assert.equal(snapshot.registryEvidenceValidUntil, "2026-12-11T19:00:00.000Z");
+  assert.equal(snapshot.enabled, true);
+});

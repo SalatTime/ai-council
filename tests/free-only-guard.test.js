@@ -1,0 +1,188 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  applyProviderStopSignal,
+  checkDispatchEligibility,
+} from "../src/free-only-guard.js";
+
+const NOW = Date.parse("2026-12-04T19:00:00.000Z");
+
+function eligibleProvider(overrides = {}) {
+  return {
+    providerId: "test-provider",
+    enabled: true,
+    freeStatus: "VERIFIED_FREE",
+    freeOnlyPolicyEnabled: true,
+    dispatchHold: false,
+    billing: {
+      verification: "no_paid_path_confirmed",
+      paidPathEnabled: false,
+      autoRechargeEnabled: false,
+      cardRequired: false,
+      cardPresent: false,
+    },
+    quota: {
+      state: "available",
+      evidenceSource: "provider_dashboard",
+      checkedAt: "2026-12-04T18:55:00.000Z",
+      validUntil: "2026-12-04T19:05:00.000Z",
+      remainingRequests: 10,
+      remainingTokens: 5000,
+    },
+    ...overrides,
+  };
+}
+
+test("allows a provider only with fresh verified free quota and no paid path", () => {
+  assert.deepEqual(
+    checkDispatchEligibility(eligibleProvider(), NOW),
+    {
+      allowed: true,
+      reason: "VERIFIED_FREE_ALLOWANCE_AVAILABLE",
+      providerId: "test-provider",
+    },
+  );
+});
+
+test("blocks when the daily free quota is exhausted", () => {
+  const provider = eligibleProvider({
+    quota: { ...eligibleProvider().quota, state: "exhausted" },
+  });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "FREE_QUOTA_EXHAUSTED",
+  );
+});
+
+test("blocks when the free trial has expired", () => {
+  const provider = eligibleProvider({
+    freeStatus: "TRIAL_ONLY",
+    trialEndsAt: "2026-12-04T18:59:59.000Z",
+  });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "FREE_TRIAL_EXPIRED",
+  );
+});
+
+test("blocks a trial without a verified expiry timestamp", () => {
+  const provider = eligibleProvider({ freeStatus: "TRIAL_ONLY" });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "FREE_TRIAL_EXPIRED",
+  );
+});
+
+test("blocks when quota state is unknown", () => {
+  const provider = eligibleProvider({
+    quota: { ...eligibleProvider().quota, state: "unknown" },
+  });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "QUOTA_STATE_UNKNOWN",
+  );
+});
+
+test("blocks stale quota evidence instead of assuming a daily reset", () => {
+  const provider = eligibleProvider({
+    quota: {
+      ...eligibleProvider().quota,
+      validUntil: "2026-12-04T18:59:59.000Z",
+    },
+  });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "QUOTA_EVIDENCE_STALE",
+  );
+});
+
+test("blocks when remaining request or token allowance is zero", () => {
+  const provider = eligibleProvider({
+    quota: { ...eligibleProvider().quota, remainingRequests: 0 },
+  });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "FREE_QUOTA_EXHAUSTED",
+  );
+});
+
+test("blocks when quota counters are missing or unknown", () => {
+  const provider = eligibleProvider({
+    quota: { ...eligibleProvider().quota, remainingTokens: null },
+  });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "QUOTA_REMAINING_UNKNOWN",
+  );
+});
+
+test("blocks if paid fallback or automatic recharge is enabled", () => {
+  const provider = eligibleProvider({
+    billing: {
+      ...eligibleProvider().billing,
+      autoRechargeEnabled: true,
+    },
+  });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "PAID_PATH_OR_AUTO_RECHARGE_ENABLED",
+  );
+});
+
+test("blocks if a card is present or required", () => {
+  const provider = eligibleProvider({
+    billing: { ...eligibleProvider().billing, cardPresent: true },
+  });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "CARD_REQUIRED_OR_PRESENT",
+  );
+});
+
+test("blocks when billing status is unverified", () => {
+  const provider = eligibleProvider({
+    billing: { ...eligibleProvider().billing, verification: "unknown" },
+  });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "BILLING_STATE_UNVERIFIED",
+  );
+});
+
+test("blocks disabled providers and providers on hold", () => {
+  assert.equal(
+    checkDispatchEligibility(eligibleProvider({ enabled: false }), NOW).reason,
+    "PROVIDER_DISABLED",
+  );
+  assert.equal(
+    checkDispatchEligibility(eligibleProvider({ dispatchHold: true }), NOW)
+      .reason,
+    "PROVIDER_ON_HOLD",
+  );
+});
+
+test("a rate-limit or ambiguous outcome places the provider on hold", () => {
+  const held = applyProviderStopSignal(eligibleProvider(), "rate_limited");
+  assert.equal(held.dispatchHold, true);
+  assert.equal(held.holdReason, "rate_limited");
+  assert.equal(
+    checkDispatchEligibility(held, NOW).reason,
+    "PROVIDER_ON_HOLD",
+  );
+
+  const unknown = applyProviderStopSignal(
+    eligibleProvider(),
+    "unknown_outcome",
+  );
+  assert.equal(
+    checkDispatchEligibility(unknown, NOW).reason,
+    "PROVIDER_ON_HOLD",
+  );
+});
+
+test("rejects unsupported stop signals", () => {
+  assert.throws(
+    () => applyProviderStopSignal(eligibleProvider(), "retry_anyway"),
+    /Unsupported provider stop signal/,
+  );
+});

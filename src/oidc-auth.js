@@ -123,8 +123,8 @@ async function loadJwks(url, fetchImpl, cache, now, forceRefresh = false) {
   if (keys.length === 0) throw new Error("OIDC_JWKS_INVALID");
 
   const cacheControl = response.headers?.get?.("cache-control") || "";
-  const maxAgeMatch = /(?:^|,)\\s*max-age=(\\d+)/i.exec(cacheControl);
-  const forbidsCaching = /(?:^|,)\\s*(?:no-store|no-cache)(?:\\s|,|$)/i.test(cacheControl);
+  const maxAgeMatch = /(?:^|,)\s*max-age=(\d+)/i.exec(cacheControl);
+  const forbidsCaching = /(?:^|,)\s*(?:no-store|no-cache)(?:\s|,|$)/i.test(cacheControl);
   const maxAge = forbidsCaching
     ? 0
     : maxAgeMatch

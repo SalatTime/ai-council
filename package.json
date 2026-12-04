@@ -1,0 +1,14 @@
+{
+  "name": "ai-council",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Free-only, human-led multi-model deliberation system",
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check src/free-only-guard.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

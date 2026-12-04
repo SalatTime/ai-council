@@ -61,6 +61,7 @@ function authenticator(fetchImpl, cache = new Map()) {
     issuer: ISSUER,
     audience: AUDIENCE,
     jwksUrl: JWKS_URL,
+    allowedSubjects: ["user-123"],
     fetchImpl,
     now: () => NOW,
     cache,
@@ -153,4 +154,31 @@ test("requires HTTPS issuer and trusted JWKS configuration", () => {
     audience: AUDIENCE,
     jwksUrl: "https://user:pass@identity.example.test/keys",
   }), /HTTPS/);
+});
+
+
+test("rejects a valid token from a subject outside the explicit owner allow-list", async () => {
+  let fetchCalls = 0;
+  const verify = createOidcAuthenticator({
+    issuer: ISSUER,
+    audience: AUDIENCE,
+    jwksUrl: JWKS_URL,
+    allowedSubjects: ["the-approved-owner"],
+    fetchImpl: async () => {
+      fetchCalls += 1;
+      return jwksResponse();
+    },
+    now: () => NOW,
+    cache: new Map(),
+  });
+  assert.equal(await verify(request(await signedToken())), null);
+  assert.equal(fetchCalls, 0);
+});
+
+test("refuses to start without an explicit OIDC subject allow-list", () => {
+  assert.throws(() => createOidcAuthenticator({
+    issuer: ISSUER,
+    audience: AUDIENCE,
+    jwksUrl: JWKS_URL,
+  }), /allow-list/);
 });

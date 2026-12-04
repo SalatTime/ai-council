@@ -103,6 +103,9 @@ export function createCouncilGateway(deps) {
 
     const contentLength = Number(request.headers.get("content-length") || 0);
     if (contentLength > MAX_BODY_BYTES) return json(413, { error: "REQUEST_TOO_LARGE" });
+    if (!String(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
+      return json(415, { error: "JSON_REQUIRED" });
+    }
 
     let principal;
     try {
@@ -187,6 +190,7 @@ export function createCouncilGateway(deps) {
         continue;
       }
 
+      if (!snapshot || snapshot.providerId !== candidate.providerId) continue;
       const eligibility = checkDispatchEligibility(snapshot, clock());
       if (!eligibility.allowed) continue;
 
@@ -269,11 +273,13 @@ export function createCouncilGateway(deps) {
       if (
         !result ||
         typeof result.text !== "string" ||
+        result.text.length > 20_000 ||
         typeof result.modelId !== "string" ||
         result.modelId !== candidate.modelId ||
         !result.usage ||
         !validTokenCount(result.usage.inputTokens) ||
-        !validTokenCount(result.usage.outputTokens)
+        !validTokenCount(result.usage.outputTokens) ||
+        !Number.isSafeInteger(result.usage.inputTokens + result.usage.outputTokens)
       ) {
         await deps.quotaLedger.markUnknown(reservationId, candidate.providerId).catch(() => {});
         await deps.quotaLedger.holdProvider(candidate.providerId, "usage_or_identity_unverified").catch(() => {});
@@ -300,15 +306,21 @@ export function createCouncilGateway(deps) {
         await deps.quotaLedger.holdProvider(candidate.providerId, "usage_exceeded_reservation").catch(() => {});
       }
 
-      await deps.audit.record({
-        event: "provider_call_completed",
-        providerId: candidate.providerId,
-        modelId: result.modelId,
-        familyId: candidate.familyId,
-        inputTokens: result.usage.inputTokens,
-        outputTokens: result.usage.outputTokens,
-        at: clock(),
-      });
+      let auditWarning = false;
+      try {
+        await deps.audit.record({
+          event: "provider_call_completed",
+          providerId: candidate.providerId,
+          modelId: result.modelId,
+          familyId: candidate.familyId,
+          inputTokens: result.usage.inputTokens,
+          outputTokens: result.usage.outputTokens,
+          at: clock(),
+        });
+      } catch {
+        auditWarning = true;
+        await deps.quotaLedger.holdProvider(candidate.providerId, "audit_write_failed").catch(() => {});
+      }
 
       return json(200, {
         answer: result.text,
@@ -321,6 +333,7 @@ export function createCouncilGateway(deps) {
           inputTokens: result.usage.inputTokens,
           outputTokens: result.usage.outputTokens,
         },
+        auditWarning,
       });
     }
 

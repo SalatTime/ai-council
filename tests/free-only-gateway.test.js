@@ -28,6 +28,8 @@ function makeHarness(options = {}) {
     enabled: true,
     freeStatus: "VERIFIED_FREE",
     freeOnlyPolicyEnabled: true,
+    officialEvidenceVerified: true,
+    registryEvidenceValidUntil: "2026-12-11T18:55:00.000Z",
     dispatchHold: false,
     billing: {
       verification: "no_paid_path_confirmed",
@@ -290,6 +292,8 @@ test("holds provider and returns completed answer if audit storage fails after d
       enabled: true,
       freeStatus: "VERIFIED_FREE",
       freeOnlyPolicyEnabled: true,
+      officialEvidenceVerified: true,
+      registryEvidenceValidUntil: "2026-12-11T18:55:00.000Z",
       dispatchHold: false,
       billing: {
         verification: "no_paid_path_confirmed",

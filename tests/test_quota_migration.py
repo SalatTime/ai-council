@@ -1,0 +1,115 @@
+import sqlite3
+import unittest
+from pathlib import Path
+
+MIGRATION = Path(__file__).parents[1] / "migrations" / "0001_quota_ledger.sql"
+NOW = 1_800_000_000_000
+
+class QuotaMigrationTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.executescript(MIGRATION.read_text(encoding="utf-8"))
+        self.db.execute("""
+            INSERT INTO provider_controls (
+              provider_id, free_status, enabled, billing_verified,
+              paid_path_enabled, auto_recharge_enabled, card_required,
+              card_present, dispatch_hold, updated_at_ms
+            ) VALUES ('p1','VERIFIED_FREE',1,1,0,0,0,0,0,?)
+        """, (NOW,))
+        self.db.execute("""
+            INSERT INTO provider_quota_windows (
+              provider_id, window_id, quota_state, evidence_source,
+              evidence_checked_at_ms, evidence_valid_until_ms,
+              request_limit, token_limit
+            ) VALUES ('p1','day-1','available','provider_dashboard',?,?,2,1000)
+        """, (NOW - 1000, NOW + 60_000))
+        self.db.commit()
+
+    def tearDown(self):
+        self.db.close()
+
+    def reserve(self, reservation_id, tokens=400):
+        self.db.execute("""
+            INSERT INTO quota_reservations (
+              reservation_id, provider_id, window_id, estimated_tokens,
+              status, created_at_ms
+            ) VALUES (?, 'p1', 'day-1', ?, 'reserved', ?)
+        """, (reservation_id, tokens, NOW))
+
+    def test_atomic_reservation_accounts_reserved_capacity(self):
+        self.reserve("r1", 400)
+        row = self.db.execute("""
+            SELECT reserved_requests, reserved_tokens
+            FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        self.assertEqual(row, (1, 400))
+
+    def test_rejects_request_over_daily_request_limit(self):
+        self.reserve("r1", 100)
+        self.reserve("r2", 100)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("r3", 100)
+
+    def test_rejects_token_reservation_over_daily_limit(self):
+        self.reserve("r1", 700)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("r2", 400)
+
+    def test_settlement_moves_reserved_to_actual_usage(self):
+        self.reserve("r1", 400)
+        self.db.execute("""
+            UPDATE quota_reservations
+            SET status='settled', actual_tokens=250, settled_at_ms=?
+            WHERE reservation_id='r1'
+        """, (NOW + 1,))
+        row = self.db.execute("""
+            SELECT used_requests, used_tokens, reserved_requests, reserved_tokens
+            FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        self.assertEqual(row, (1, 250, 0, 0))
+
+    def test_release_returns_capacity_only_for_confirmed_not_sent(self):
+        self.reserve("r1", 400)
+        self.db.execute("""
+            UPDATE quota_reservations SET status='released', settled_at_ms=?
+            WHERE reservation_id='r1'
+        """, (NOW + 1,))
+        row = self.db.execute("""
+            SELECT reserved_requests, reserved_tokens
+            FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        self.assertEqual(row, (0, 0))
+
+    def test_unknown_outcome_keeps_reservation_and_holds_provider(self):
+        self.reserve("r1", 400)
+        self.db.execute("""
+            UPDATE quota_reservations SET status='unknown', settled_at_ms=?
+            WHERE reservation_id='r1'
+        """, (NOW + 1,))
+        held = self.db.execute("""
+            SELECT dispatch_hold, hold_reason FROM provider_controls WHERE provider_id='p1'
+        """).fetchone()
+        reserved = self.db.execute("""
+            SELECT reserved_requests, reserved_tokens
+            FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        self.assertEqual(held, (1, "unknown_outcome"))
+        self.assertEqual(reserved, (1, 400))
+
+    def test_paid_or_unverified_provider_is_blocked(self):
+        self.db.execute("""
+            UPDATE provider_controls SET paid_path_enabled=1 WHERE provider_id='p1'
+        """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("r1", 100)
+
+    def test_stale_quota_evidence_is_blocked(self):
+        self.db.execute("""
+            UPDATE provider_quota_windows SET evidence_valid_until_ms=?
+            WHERE provider_id='p1' AND window_id='day-1'
+        """, (NOW - 1,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("r1", 100)
+
+if __name__ == "__main__":
+    unittest.main()

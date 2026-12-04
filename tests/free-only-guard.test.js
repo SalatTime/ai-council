@@ -16,6 +16,7 @@ function eligibleProvider(overrides = {}) {
     officialEvidenceVerified: true,
     registryEvidenceValidUntil: "2026-12-11T18:55:00.000Z",
     dispatchHold: false,
+    humanApproved: true,
     billing: {
       verification: "no_paid_path_confirmed",
       paidPathEnabled: false,
@@ -238,5 +239,27 @@ test("blocks provider if the registry has not verified official evidence", () =>
   assert.equal(
     checkDispatchEligibility(provider, NOW).reason,
     "OFFICIAL_EVIDENCE_UNVERIFIED",
+  );
+});
+
+
+test("blocks every provider until a human explicitly approves it", () => {
+  const provider = eligibleProvider({ humanApproved: false });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "HUMAN_APPROVAL_REQUIRED",
+  );
+  assert.equal(
+    checkDispatchEligibility(eligibleProvider(), NOW).allowed,
+    true,
+  );
+});
+
+test("blocks when human approval is missing rather than treating it as implicit", () => {
+  const provider = eligibleProvider();
+  delete provider.humanApproved;
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "HUMAN_APPROVAL_REQUIRED",
   );
 });

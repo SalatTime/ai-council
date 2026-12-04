@@ -14,6 +14,7 @@ class QuotaMigrationTests(unittest.TestCase):
             "0003_current_quota_window.sql",
             "0004_hold_on_usage_overrun.sql",
             "0005_reservation_lifecycle.sql",
+            "0006_free_only_billing_lock.sql",
         ):
             self.db.executescript((MIGRATION_DIR / migration).read_text(encoding="utf-8"))
         self.db.execute("""
@@ -168,11 +169,45 @@ class QuotaMigrationTests(unittest.TestCase):
         self.assertEqual(reserved, (1, 400))
 
     def test_paid_or_unverified_provider_is_blocked(self):
-        self.db.execute("""
-            UPDATE provider_controls SET paid_path_enabled=1 WHERE provider_id='p1'
-        """)
         with self.assertRaises(sqlite3.IntegrityError):
-            self.reserve("r1", 100)
+            self.db.execute("""
+                UPDATE provider_controls SET paid_path_enabled=1 WHERE provider_id='p1'
+            """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE provider_controls SET auto_recharge_enabled=1 WHERE provider_id='p1'
+            """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE provider_controls SET card_required=1 WHERE provider_id='p1'
+            """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE provider_controls SET card_present=1 WHERE provider_id='p1'
+            """)
+        self.reserve("r1", 100)
+
+    def test_billing_lock_rejects_unsafe_provider_insert(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                INSERT INTO provider_controls (
+                  provider_id, paid_path_enabled, auto_recharge_enabled,
+                  card_required, card_present, updated_at_ms
+                ) VALUES ('unsafe', 1, 0, 0, 0, ?)
+            """, (NOW,))
+
+    def test_billing_lock_allows_explicit_free_only_provider_insert(self):
+        self.db.execute("""
+            INSERT INTO provider_controls (
+              provider_id, paid_path_enabled, auto_recharge_enabled,
+              card_required, card_present, updated_at_ms
+            ) VALUES ('safe', 0, 0, 0, 0, ?)
+        """, (NOW,))
+        row = self.db.execute("""
+            SELECT paid_path_enabled, auto_recharge_enabled, card_required, card_present
+            FROM provider_controls WHERE provider_id='safe'
+        """).fetchone()
+        self.assertEqual(row, (0, 0, 0, 0))
 
     def test_stale_quota_evidence_is_blocked(self):
         self.db.execute("""

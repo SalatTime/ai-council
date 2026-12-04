@@ -71,6 +71,15 @@ export function checkDispatchEligibility(snapshot, now = Date.now()) {
     return deny("FREE_ONLY_POLICY_NOT_ENABLED", providerId);
   }
 
+  if (snapshot.officialEvidenceVerified !== true) {
+    return deny("OFFICIAL_EVIDENCE_UNVERIFIED", providerId);
+  }
+
+  const registryEvidenceValidUntil = validTimestamp(snapshot.registryEvidenceValidUntil);
+  if (registryEvidenceValidUntil === null || registryEvidenceValidUntil <= now) {
+    return deny("OFFICIAL_EVIDENCE_EXPIRED", providerId);
+  }
+
   const billing = snapshot.billing;
   if (!billing || billing.verification !== "no_paid_path_confirmed") {
     return deny("BILLING_STATE_UNVERIFIED", providerId);

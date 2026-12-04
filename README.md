@@ -1,0 +1,19 @@
+# AI Council
+
+A multi-model deliberation system designed around independent analysis, adversarial critique, evidence checks, and human-led decisions.
+
+## Non-negotiable operating rule: FREE ONLY
+
+A provider may be called only while its free allowance is positively verified as available.
+
+- Stop the provider when its daily free quota, free trial, or other free allowance is exhausted or expires.
+- Never upgrade, purchase credits, auto-recharge, or fall back to a paid model.
+- If quota status, reset timing, or billing status is unknown or stale, fail closed and do not dispatch.
+- Resume only after the provider's free allowance is positively re-verified.
+- Never treat another provider or model family as the identity of a stopped engine.
+
+## Project status
+
+This repository is being initialized. Live provider calls are disabled until the server-side security and free-only enforcement layers are implemented and tested.
+
+API keys and other secrets must never be committed to this repository, exposed in client applications, or included in logs.

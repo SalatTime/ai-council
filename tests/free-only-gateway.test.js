@@ -266,3 +266,71 @@ test("does not reveal the server-side API key in the response", async () => {
   const raw = await response.text();
   assert.equal(raw.includes("server-only-secret-value"), false);
 });
+
+test("does not dispatch if registry snapshot identity differs from selected provider", async () => {
+  const { handler, calls } = makeHarness({
+    snapshot: { providerId: "another-provider" },
+  });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 503);
+  assert.equal(calls.dispatched, 0);
+});
+
+test("holds provider and returns completed answer if audit storage fails after dispatch", async () => {
+  const harness = makeHarness();
+  // Audit failure must not turn a completed provider call into a client-visible
+  // retry signal; the provider is held for reconciliation instead.
+  const handler = createCouncilGateway({
+    authenticate: async () => ({ subjectId: "user-1" }),
+    selectCandidates: async () => [harness.candidate],
+    getProviderSnapshot: async () => ({
+      providerId: harness.candidate.providerId,
+      enabled: true,
+      freeStatus: "VERIFIED_FREE",
+      freeOnlyPolicyEnabled: true,
+      dispatchHold: false,
+      billing: {
+        verification: "no_paid_path_confirmed",
+        paidPathEnabled: false,
+        autoRechargeEnabled: false,
+        cardRequired: false,
+        cardPresent: false,
+      },
+      quota: {
+        state: "available",
+        evidenceSource: "provider_dashboard",
+        checkedAt: "2026-12-04T18:55:00.000Z",
+        validUntil: "2026-12-04T19:05:00.000Z",
+        remainingRequests: 10,
+        remainingTokens: 50000,
+      },
+    }),
+    secretStore: { getApiKey: async () => "server-only-secret-value" },
+    adapters: { get: () => ({ complete: async () => ({
+      text: "completed",
+      modelId: harness.candidate.modelId,
+      usage: { inputTokens: 1, outputTokens: 1 },
+    }) }) },
+    quotaLedger: {
+      reserve: async () => ({ ok: true }),
+      settle: async () => {},
+      releaseNotSent: async () => {},
+      markUnknown: async () => {},
+      holdProvider: async () => { harness.calls.held += 1; },
+    },
+    audit: { record: async () => { throw new Error("audit unavailable"); } },
+    estimatePromptTokens: () => 1,
+    newId: () => "reservation-audit-001",
+    clock: () => NOW,
+  });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.answer, "completed");
+  assert.equal(body.auditWarning, true);
+  assert.equal(harness.calls.held, 1);
+});

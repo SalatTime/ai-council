@@ -57,6 +57,7 @@ test("blocks when the daily free quota is exhausted", () => {
 test("blocks when the free trial has expired", () => {
   const provider = eligibleProvider({
     freeStatus: "TRIAL_ONLY",
+    trialApproved: true,
     trialEndsAt: "2026-12-04T18:59:59.000Z",
   });
   assert.equal(
@@ -66,7 +67,10 @@ test("blocks when the free trial has expired", () => {
 });
 
 test("blocks a trial without a verified expiry timestamp", () => {
-  const provider = eligibleProvider({ freeStatus: "TRIAL_ONLY" });
+  const provider = eligibleProvider({
+    freeStatus: "TRIAL_ONLY",
+    trialApproved: true,
+  });
   assert.equal(
     checkDispatchEligibility(provider, NOW).reason,
     "FREE_TRIAL_EXPIRED",

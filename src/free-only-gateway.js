@@ -47,6 +47,36 @@ function validateBody(body) {
   return { ok: true, value: body };
 }
 
+async function releaseReservationOrStop(quotaLedger, reservationId) {
+  try {
+    await quotaLedger.releaseNotSent(reservationId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function markUnknownAndHold(quotaLedger, reservationId, providerId, reason) {
+  const results = await Promise.allSettled([
+    quotaLedger.markUnknown(reservationId, providerId),
+    quotaLedger.holdProvider(providerId, reason),
+  ]);
+  return {
+    reservationRecorded: results[0].status === "fulfilled",
+    providerHeld: results[1].status === "fulfilled",
+    safe: results.every((result) => result.status === "fulfilled"),
+  };
+}
+
+async function holdProviderConfirmed(quotaLedger, providerId, reason) {
+  try {
+    await quotaLedger.holdProvider(providerId, reason);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Creates a runtime-neutral HTTP handler.
  *
@@ -226,7 +256,9 @@ export function createCouncilGateway(deps) {
       try {
         adapter = deps.adapters.get(candidate.adapterId);
       } catch {
-        await deps.quotaLedger.releaseNotSent(reservationId).catch(() => {});
+        if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId))) {
+          return json(503, { error: "RESERVATION_RELEASE_FAILED_PROVIDER_SELECTION_STOPPED" });
+        }
         continue;
       }
       if (!adapter || typeof adapter.complete !== "function") {
@@ -246,7 +278,9 @@ export function createCouncilGateway(deps) {
       } catch (error) {
         const definitelyNotSent = error && error.dispatchState === "not_sent";
         if (definitelyNotSent) {
-          await deps.quotaLedger.releaseNotSent(reservationId).catch(() => {});
+          if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId))) {
+            return json(503, { error: "RESERVATION_RELEASE_FAILED_PROVIDER_SELECTION_STOPPED" });
+          }
           await deps.audit.record({
             event: "provider_pre_dispatch_failure",
             providerId: candidate.providerId,
@@ -258,8 +292,9 @@ export function createCouncilGateway(deps) {
           return json(502, { error: "PROVIDER_REQUEST_NOT_SENT" });
         }
 
-        await deps.quotaLedger.markUnknown(reservationId, candidate.providerId).catch(() => {});
-        await deps.quotaLedger.holdProvider(candidate.providerId, "unknown_outcome").catch(() => {});
+        const safety = await markUnknownAndHold(
+          deps.quotaLedger, reservationId, candidate.providerId, "unknown_outcome",
+        );
         await deps.audit.record({
           event: "provider_unknown_outcome",
           providerId: candidate.providerId,
@@ -267,7 +302,9 @@ export function createCouncilGateway(deps) {
           familyId: candidate.familyId,
           at: clock(),
         }).catch(() => {});
-        return json(502, { error: "PROVIDER_OUTCOME_UNKNOWN_PROVIDER_HELD" });
+        return safety.safe
+          ? json(502, { error: "PROVIDER_OUTCOME_UNKNOWN_PROVIDER_HELD" })
+          : json(503, { error: "PROVIDER_SAFETY_STATE_UNCONFIRMED_NO_RETRY" });
       }
 
       if (
@@ -281,8 +318,9 @@ export function createCouncilGateway(deps) {
         !validTokenCount(result.usage.outputTokens) ||
         !Number.isSafeInteger(result.usage.inputTokens + result.usage.outputTokens)
       ) {
-        await deps.quotaLedger.markUnknown(reservationId, candidate.providerId).catch(() => {});
-        await deps.quotaLedger.holdProvider(candidate.providerId, "usage_or_identity_unverified").catch(() => {});
+        const safety = await markUnknownAndHold(
+          deps.quotaLedger, reservationId, candidate.providerId, "usage_or_identity_unverified",
+        );
         await deps.audit.record({
           event: "provider_response_unverified",
           providerId: candidate.providerId,
@@ -290,20 +328,28 @@ export function createCouncilGateway(deps) {
           familyId: candidate.familyId,
           at: clock(),
         }).catch(() => {});
-        return json(502, { error: "PROVIDER_RESPONSE_UNVERIFIED_PROVIDER_HELD" });
+        return safety.safe
+          ? json(502, { error: "PROVIDER_RESPONSE_UNVERIFIED_PROVIDER_HELD" })
+          : json(503, { error: "PROVIDER_SAFETY_STATE_UNCONFIRMED_NO_RETRY" });
       }
 
       const actualTokens = result.usage.inputTokens + result.usage.outputTokens;
       try {
         await deps.quotaLedger.settle(reservationId, actualTokens);
       } catch {
-        await deps.quotaLedger.markUnknown(reservationId, candidate.providerId).catch(() => {});
-        await deps.quotaLedger.holdProvider(candidate.providerId, "quota_settlement_failed").catch(() => {});
-        return json(503, { error: "QUOTA_SETTLEMENT_FAILED_PROVIDER_HELD" });
+        const safety = await markUnknownAndHold(
+          deps.quotaLedger, reservationId, candidate.providerId, "quota_settlement_failed",
+        );
+        return safety.safe
+          ? json(503, { error: "QUOTA_SETTLEMENT_FAILED_PROVIDER_HELD_NO_RETRY" })
+          : json(503, { error: "PROVIDER_SAFETY_STATE_UNCONFIRMED_NO_RETRY" });
       }
 
+      let providerHoldWarning = false;
       if (actualTokens > estimatedTokens) {
-        await deps.quotaLedger.holdProvider(candidate.providerId, "usage_exceeded_reservation").catch(() => {});
+        providerHoldWarning = !(await holdProviderConfirmed(
+          deps.quotaLedger, candidate.providerId, "usage_exceeded_reservation",
+        ));
       }
 
       let auditWarning = false;
@@ -319,7 +365,10 @@ export function createCouncilGateway(deps) {
         });
       } catch {
         auditWarning = true;
-        await deps.quotaLedger.holdProvider(candidate.providerId, "audit_write_failed").catch(() => {});
+        const held = await holdProviderConfirmed(
+          deps.quotaLedger, candidate.providerId, "audit_write_failed",
+        );
+        if (!held) providerHoldWarning = true;
       }
 
       return json(200, {
@@ -334,6 +383,7 @@ export function createCouncilGateway(deps) {
           outputTokens: result.usage.outputTokens,
         },
         auditWarning,
+        providerHoldWarning,
       });
     }
 

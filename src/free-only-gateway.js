@@ -185,7 +185,7 @@ export function createCouncilGateway(deps) {
 
       let snapshot;
       try {
-        snapshot = await deps.getProviderSnapshot(candidate.providerId);
+        snapshot = await deps.getProviderSnapshot(candidate.providerId, candidate.windowId);
       } catch {
         continue;
       }

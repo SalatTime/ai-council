@@ -115,8 +115,6 @@ class QuotaMigrationTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.reserve("r1", 100)
 
-if __name__ == "__main__":
-    unittest.main()
 
     def test_trial_requires_explicit_approval_in_persistent_gate(self):
         self.db.execute("""
@@ -160,3 +158,75 @@ if __name__ == "__main__":
         """, (NOW + 1,))
         with self.assertRaises(sqlite3.IntegrityError):
             self.reserve("future-window", 100)
+
+    def test_trial_requires_explicit_approval_in_persistent_gate(self):
+        self.db.execute("""
+            UPDATE provider_controls SET free_status='TRIAL_ONLY',
+              trial_approved=0, trial_ends_at_ms=?
+            WHERE provider_id='p1'
+        """, (NOW + 60_000,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("trial-unapproved", 100)
+        self.db.execute("""
+            UPDATE provider_controls SET trial_approved=1
+            WHERE provider_id='p1'
+        """)
+        self.reserve("trial-approved", 100)
+
+    def test_restricted_free_tier_requires_acknowledgement(self):
+        self.db.execute("""
+            UPDATE provider_controls
+            SET free_status='FREE_WITH_RESTRICTIONS', restrictions_acknowledged=0
+            WHERE provider_id='p1'
+        """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("restricted-unacknowledged", 100)
+        self.db.execute("""
+            UPDATE provider_controls SET restrictions_acknowledged=1
+            WHERE provider_id='p1'
+        """)
+        self.reserve("restricted-acknowledged", 100)
+
+    def test_registry_evidence_expiry_blocks_request(self):
+        self.db.execute("""
+            UPDATE provider_controls SET registry_evidence_valid_until_ms=?
+            WHERE provider_id='p1'
+        """, (NOW - 1,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("expired-registry-evidence", 100)
+
+    def test_trial_expiry_blocks_request_inside_database(self):
+        self.db.execute("""
+            UPDATE provider_controls SET free_status='TRIAL_ONLY',
+              trial_approved=1, trial_ends_at_ms=?
+            WHERE provider_id='p1'
+        """, (NOW - 1,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("expired-trial", 100)
+
+    def test_card_present_blocks_request(self):
+        self.db.execute("""
+            UPDATE provider_controls SET card_present=1 WHERE provider_id='p1'
+        """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("card-present", 100)
+
+    def test_old_daily_window_is_blocked_even_if_quota_evidence_is_fresh(self):
+        self.db.execute("""
+            UPDATE provider_quota_windows SET window_ends_at_ms=?
+            WHERE provider_id='p1' AND window_id='day-1'
+        """, (NOW - 1,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("old-window", 100)
+
+    def test_future_quota_window_is_not_used_early(self):
+        self.db.execute("""
+            UPDATE provider_quota_windows SET window_starts_at_ms=?
+            WHERE provider_id='p1' AND window_id='day-1'
+        """, (NOW + 1,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("future-window", 100)
+
+
+if __name__ == "__main__":
+    unittest.main()

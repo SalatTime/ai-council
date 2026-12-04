@@ -8,9 +8,13 @@ NOW = 1_800_000_000_000
 class QuotaMigrationTests(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
-        self.db.executescript((MIGRATION_DIR / "0001_quota_ledger.sql").read_text(encoding="utf-8"))
-        self.db.executescript((MIGRATION_DIR / "0002_worker_runtime.sql").read_text(encoding="utf-8"))
-        self.db.executescript((MIGRATION_DIR / "0003_current_quota_window.sql").read_text(encoding="utf-8"))
+        for migration in (
+            "0001_quota_ledger.sql",
+            "0002_worker_runtime.sql",
+            "0003_current_quota_window.sql",
+            "0004_hold_on_usage_overrun.sql",
+        ):
+            self.db.executescript((MIGRATION_DIR / migration).read_text(encoding="utf-8"))
         self.db.execute("""
             INSERT INTO provider_controls (
               provider_id, free_status, enabled, billing_verified,
@@ -72,6 +76,26 @@ class QuotaMigrationTests(unittest.TestCase):
         """).fetchone()
         self.assertEqual(row, (1, 250, 0, 0))
 
+    def test_overrun_records_actual_usage_and_atomically_holds_provider(self):
+        self.reserve("r-overrun", 400)
+        self.db.execute("""
+            UPDATE quota_reservations
+            SET status='settled', actual_tokens=1200, settled_at_ms=?
+            WHERE reservation_id='r-overrun'
+        """, (NOW + 1,))
+        usage = self.db.execute("""
+            SELECT used_requests, used_tokens, reserved_requests, reserved_tokens
+            FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        hold = self.db.execute("""
+            SELECT dispatch_hold, hold_reason, updated_at_ms
+            FROM provider_controls WHERE provider_id='p1'
+        """).fetchone()
+        self.assertEqual(usage, (1, 1200, 0, 0))
+        self.assertEqual(hold, (1, "usage_exceeded_reservation", NOW + 1))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.reserve("r-after-overrun", 100)
+
     def test_release_returns_capacity_only_for_confirmed_not_sent(self):
         self.reserve("r1", 400)
         self.db.execute("""
@@ -114,7 +138,6 @@ class QuotaMigrationTests(unittest.TestCase):
         """, (NOW - 1,))
         with self.assertRaises(sqlite3.IntegrityError):
             self.reserve("r1", 100)
-
 
     def test_trial_requires_explicit_approval_in_persistent_gate(self):
         self.db.execute("""
@@ -159,34 +182,6 @@ class QuotaMigrationTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.reserve("future-window", 100)
 
-    def test_trial_requires_explicit_approval_in_persistent_gate(self):
-        self.db.execute("""
-            UPDATE provider_controls SET free_status='TRIAL_ONLY',
-              trial_approved=0, trial_ends_at_ms=?
-            WHERE provider_id='p1'
-        """, (NOW + 60_000,))
-        with self.assertRaises(sqlite3.IntegrityError):
-            self.reserve("trial-unapproved", 100)
-        self.db.execute("""
-            UPDATE provider_controls SET trial_approved=1
-            WHERE provider_id='p1'
-        """)
-        self.reserve("trial-approved", 100)
-
-    def test_restricted_free_tier_requires_acknowledgement(self):
-        self.db.execute("""
-            UPDATE provider_controls
-            SET free_status='FREE_WITH_RESTRICTIONS', restrictions_acknowledged=0
-            WHERE provider_id='p1'
-        """)
-        with self.assertRaises(sqlite3.IntegrityError):
-            self.reserve("restricted-unacknowledged", 100)
-        self.db.execute("""
-            UPDATE provider_controls SET restrictions_acknowledged=1
-            WHERE provider_id='p1'
-        """)
-        self.reserve("restricted-acknowledged", 100)
-
     def test_registry_evidence_expiry_blocks_request(self):
         self.db.execute("""
             UPDATE provider_controls SET registry_evidence_valid_until_ms=?
@@ -210,22 +205,6 @@ class QuotaMigrationTests(unittest.TestCase):
         """)
         with self.assertRaises(sqlite3.IntegrityError):
             self.reserve("card-present", 100)
-
-    def test_old_daily_window_is_blocked_even_if_quota_evidence_is_fresh(self):
-        self.db.execute("""
-            UPDATE provider_quota_windows SET window_ends_at_ms=?
-            WHERE provider_id='p1' AND window_id='day-1'
-        """, (NOW - 1,))
-        with self.assertRaises(sqlite3.IntegrityError):
-            self.reserve("old-window", 100)
-
-    def test_future_quota_window_is_not_used_early(self):
-        self.db.execute("""
-            UPDATE provider_quota_windows SET window_starts_at_ms=?
-            WHERE provider_id='p1' AND window_id='day-1'
-        """, (NOW + 1,))
-        with self.assertRaises(sqlite3.IntegrityError):
-            self.reserve("future-window", 100)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,6 @@ import { createCouncilGateway } from "../src/free-only-gateway.js";
 import { D1QuotaLedger } from "../src/d1-quota-ledger.js";
 import { createOidcAuthenticator } from "../src/oidc-auth.js";
 import {
-  D1AuditLogger,
   D1ProviderRepository,
   D1SecretStore,
 } from "../src/d1-provider-repository.js";
@@ -81,7 +80,6 @@ export async function handleWorkerRequest(request, env) {
 
   const repository = new D1ProviderRepository(env.DB);
   const ledger = new D1QuotaLedger(env.DB);
-  const audit = new D1AuditLogger(env.DB);
 
   const gateway = createCouncilGateway({
     authenticate,
@@ -91,7 +89,6 @@ export async function handleWorkerRequest(request, env) {
     secretStore: new D1SecretStore(env.DB, env),
     adapters: createDisabledAdapters(),
     quotaLedger: ledger,
-    audit,
     estimatePromptTokens: estimatePromptTokensConservatively,
     newId: () => crypto.randomUUID(),
   });

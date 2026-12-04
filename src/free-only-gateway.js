@@ -58,7 +58,7 @@ async function releaseReservationOrStop(quotaLedger, reservationId) {
 
 async function markUnknownAndHold(quotaLedger, reservationId, providerId, reason) {
   const results = await Promise.allSettled([
-    quotaLedger.markUnknown(reservationId, providerId),
+    quotaLedger.markUnknown(reservationId, providerId, reason),
     quotaLedger.holdProvider(providerId, reason),
   ]);
   return {
@@ -91,7 +91,6 @@ export function createCouncilGateway(deps) {
     "secretStore",
     "adapters",
     "quotaLedger",
-    "audit",
     "estimatePromptTokens",
     "newId",
   ];
@@ -113,7 +112,6 @@ export function createCouncilGateway(deps) {
     ["releaseNotSent", deps.quotaLedger.releaseNotSent],
     ["markUnknown", deps.quotaLedger.markUnknown],
     ["holdProvider", deps.quotaLedger.holdProvider],
-    ["record", deps.audit.record],
     ["estimatePromptTokens", deps.estimatePromptTokens],
     ["newId", deps.newId],
   ];
@@ -244,6 +242,8 @@ export function createCouncilGateway(deps) {
           windowId: candidate.windowId,
           reservationId,
           estimatedTokens,
+          modelId: candidate.modelId,
+          familyId: candidate.familyId,
           now: clock(),
         });
       } catch {
@@ -283,27 +283,12 @@ export function createCouncilGateway(deps) {
           if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId))) {
             return json(503, { error: "RESERVATION_RELEASE_FAILED_PROVIDER_SELECTION_STOPPED" });
           }
-          await deps.audit.record({
-            event: "provider_pre_dispatch_failure",
-            providerId: candidate.providerId,
-            modelId: candidate.modelId,
-            familyId: candidate.familyId,
-            reason: "PROVIDER_CONFIRMED_NOT_SENT",
-            at: clock(),
-          }).catch(() => {});
           return json(502, { error: "PROVIDER_REQUEST_NOT_SENT" });
         }
 
         const safety = await markUnknownAndHold(
           deps.quotaLedger, reservationId, candidate.providerId, "unknown_outcome",
         );
-        await deps.audit.record({
-          event: "provider_unknown_outcome",
-          providerId: candidate.providerId,
-          modelId: candidate.modelId,
-          familyId: candidate.familyId,
-          at: clock(),
-        }).catch(() => {});
         return safety.safe
           ? json(502, { error: "PROVIDER_OUTCOME_UNKNOWN_PROVIDER_HELD" })
           : json(503, { error: "PROVIDER_SAFETY_STATE_UNCONFIRMED_NO_RETRY" });
@@ -323,13 +308,6 @@ export function createCouncilGateway(deps) {
         const safety = await markUnknownAndHold(
           deps.quotaLedger, reservationId, candidate.providerId, "usage_or_identity_unverified",
         );
-        await deps.audit.record({
-          event: "provider_response_unverified",
-          providerId: candidate.providerId,
-          modelId: candidate.modelId,
-          familyId: candidate.familyId,
-          at: clock(),
-        }).catch(() => {});
         return safety.safe
           ? json(502, { error: "PROVIDER_RESPONSE_UNVERIFIED_PROVIDER_HELD" })
           : json(503, { error: "PROVIDER_SAFETY_STATE_UNCONFIRMED_NO_RETRY" });
@@ -337,7 +315,7 @@ export function createCouncilGateway(deps) {
 
       const actualTokens = result.usage.inputTokens + result.usage.outputTokens;
       try {
-        await deps.quotaLedger.settle(reservationId, actualTokens);
+        await deps.quotaLedger.settle(reservationId, result.usage, clock());
       } catch {
         const safety = await markUnknownAndHold(
           deps.quotaLedger, reservationId, candidate.providerId, "quota_settlement_failed",
@@ -354,25 +332,6 @@ export function createCouncilGateway(deps) {
         ));
       }
 
-      let auditWarning = false;
-      try {
-        await deps.audit.record({
-          event: "provider_call_completed",
-          providerId: candidate.providerId,
-          modelId: result.modelId,
-          familyId: candidate.familyId,
-          inputTokens: result.usage.inputTokens,
-          outputTokens: result.usage.outputTokens,
-          at: clock(),
-        });
-      } catch {
-        auditWarning = true;
-        const held = await holdProviderConfirmed(
-          deps.quotaLedger, candidate.providerId, "audit_write_failed",
-        );
-        if (!held) providerHoldWarning = true;
-      }
-
       return json(200, {
         answer: result.text,
         engine: {
@@ -384,7 +343,6 @@ export function createCouncilGateway(deps) {
           inputTokens: result.usage.inputTokens,
           outputTokens: result.usage.outputTokens,
         },
-        auditWarning,
         providerHoldWarning,
       });
     }

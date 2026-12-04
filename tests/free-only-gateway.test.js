@@ -13,6 +13,8 @@ function makeHarness(options = {}) {
     unknown: 0,
     held: 0,
     audit: [],
+    reservationInput: null,
+    settlementInput: null,
   };
 
   const candidate = {
@@ -73,11 +75,15 @@ function makeHarness(options = {}) {
     },
     adapters: { get: () => adapter },
     quotaLedger: {
-      reserve: async () => {
+      reserve: async (input) => {
         calls.reserved += 1;
+        calls.reservationInput = input;
         return options.reserveDenied ? { ok: false } : { ok: true };
       },
-      settle: async () => { calls.settled += 1; },
+      settle: async (reservationId, usage) => {
+        calls.settled += 1;
+        calls.settlementInput = { reservationId, usage };
+      },
       releaseNotSent: async () => { calls.released += 1; },
       markUnknown: async () => { calls.unknown += 1; },
       holdProvider: async () => { calls.held += 1; },
@@ -281,64 +287,25 @@ test("does not dispatch if registry snapshot identity differs from selected prov
   assert.equal(calls.dispatched, 0);
 });
 
-test("holds provider and returns completed answer if audit storage fails after dispatch", async () => {
-  const harness = makeHarness();
-  // Audit failure must not turn a completed provider call into a client-visible
-  // retry signal; the provider is held for reconciliation instead.
-  const handler = createCouncilGateway({
-    authenticate: async () => ({ subjectId: "user-1" }),
-    selectCandidates: async () => [harness.candidate],
-    getProviderSnapshot: async () => ({
-      providerId: harness.candidate.providerId,
-      enabled: true,
-      freeStatus: "VERIFIED_FREE",
-      freeOnlyPolicyEnabled: true,
-      officialEvidenceVerified: true,
-      humanApproved: true,
-      registryEvidenceValidUntil: "2026-12-11T18:55:00.000Z",
-      dispatchHold: false,
-      billing: {
-        verification: "no_paid_path_confirmed",
-        paidPathEnabled: false,
-        autoRechargeEnabled: false,
-        cardRequired: false,
-        cardPresent: false,
-      },
-      quota: {
-        state: "available",
-        evidenceSource: "provider_dashboard",
-        checkedAt: "2026-12-04T18:55:00.000Z",
-        validUntil: "2026-12-04T19:05:00.000Z",
-        remainingRequests: 10,
-        remainingTokens: 50000,
-      },
-    }),
-    secretStore: { getApiKey: async () => "server-only-secret-value" },
-    adapters: { get: () => ({ complete: async () => ({
-      text: "completed",
-      modelId: harness.candidate.modelId,
-      usage: { inputTokens: 1, outputTokens: 1 },
-    }) }) },
-    quotaLedger: {
-      reserve: async () => ({ ok: true }),
-      settle: async () => {},
-      releaseNotSent: async () => {},
-      markUnknown: async () => {},
-      holdProvider: async () => { harness.calls.held += 1; },
-    },
-    audit: { record: async () => { throw new Error("audit unavailable"); } },
-    estimatePromptTokens: () => 1,
-    newId: () => "reservation-audit-001",
-    clock: () => NOW,
-  });
+test("reservation and settlement carry exact model identity and usage", async () => {
+  const { handler, calls, candidate } = makeHarness();
   const response = await handler(request({
     prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
   }));
-  const body = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(body.answer, "completed");
-  assert.equal(body.auditWarning, true);
-  assert.equal(harness.calls.held, 1);
+  assert.deepEqual(calls.reservationInput, {
+    providerId: candidate.providerId,
+    windowId: candidate.windowId,
+    reservationId: "reservation-123456",
+    estimatedTokens: 612,
+    modelId: candidate.modelId,
+    familyId: candidate.familyId,
+    now: NOW,
+  });
+  assert.deepEqual(calls.settlementInput, {
+    reservationId: "reservation-123456",
+    usage: { inputTokens: 40, outputTokens: 60 },
+  });
 });
 
 test("does not attempt another model after an unknown dispatch outcome", async () => {

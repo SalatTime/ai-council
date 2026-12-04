@@ -15,6 +15,7 @@ class QuotaMigrationTests(unittest.TestCase):
             "0004_hold_on_usage_overrun.sql",
             "0005_reservation_lifecycle.sql",
             "0006_free_only_billing_lock.sql",
+            "0007_atomic_quota_audit.sql",
         ):
             self.db.executescript((MIGRATION_DIR / migration).read_text(encoding="utf-8"))
         self.db.execute("""
@@ -42,8 +43,8 @@ class QuotaMigrationTests(unittest.TestCase):
         self.db.execute("""
             INSERT INTO quota_reservations (
               reservation_id, provider_id, window_id, estimated_tokens,
-              status, created_at_ms
-            ) VALUES (?, 'p1', 'day-1', ?, 'reserved', ?)
+              status, created_at_ms, model_id, family_id
+            ) VALUES (?, 'p1', 'day-1', ?, 'reserved', ?, 'test/model', 'test-family')
         """, (reservation_id, tokens, NOW))
 
     def test_atomic_reservation_accounts_reserved_capacity(self):
@@ -56,12 +57,27 @@ class QuotaMigrationTests(unittest.TestCase):
 
     def test_rejects_request_over_daily_request_limit(self):
         self.reserve("r1", 100)
+        self.db.execute("""
+            UPDATE quota_reservations SET status='settled', actual_tokens=100,
+                input_tokens=60, output_tokens=40, settled_at_ms=?
+            WHERE reservation_id='r1'
+        """, (NOW + 1,))
         self.reserve("r2", 100)
+        self.db.execute("""
+            UPDATE quota_reservations SET status='settled', actual_tokens=100,
+                input_tokens=60, output_tokens=40, settled_at_ms=?
+            WHERE reservation_id='r2'
+        """, (NOW + 2,))
         with self.assertRaises(sqlite3.IntegrityError):
             self.reserve("r3", 100)
 
     def test_rejects_token_reservation_over_daily_limit(self):
         self.reserve("r1", 700)
+        self.db.execute("""
+            UPDATE quota_reservations SET status='settled', actual_tokens=700,
+                input_tokens=500, output_tokens=200, settled_at_ms=?
+            WHERE reservation_id='r1'
+        """, (NOW + 1,))
         with self.assertRaises(sqlite3.IntegrityError):
             self.reserve("r2", 400)
 
@@ -69,7 +85,7 @@ class QuotaMigrationTests(unittest.TestCase):
         self.reserve("r1", 400)
         self.db.execute("""
             UPDATE quota_reservations
-            SET status='settled', actual_tokens=250, settled_at_ms=?
+            SET status='settled', actual_tokens=250, input_tokens=200, output_tokens=50, settled_at_ms=?
             WHERE reservation_id='r1'
         """, (NOW + 1,))
         row = self.db.execute("""
@@ -77,13 +93,23 @@ class QuotaMigrationTests(unittest.TestCase):
             FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
         """).fetchone()
         self.assertEqual(row, (1, 250, 0, 0))
+        audit = self.db.execute("""
+            SELECT event_type, provider_id, model_id, family_id,
+                   input_tokens, output_tokens, reason, occurred_at_ms
+            FROM provider_audit_events
+            WHERE event_id='quota-reservation:r1:settled'
+        """).fetchone()
+        self.assertEqual(audit, (
+            "provider_call_completed", "p1", "test/model", "test-family",
+            200, 50, "quota_settlement", NOW + 1,
+        ))
 
     def test_settlement_requires_verified_actual_usage(self):
         self.reserve("r-null-usage", 400)
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("""
                 UPDATE quota_reservations
-                SET status='settled', actual_tokens=NULL, settled_at_ms=?
+                SET status='settled', actual_tokens=NULL, input_tokens=20, output_tokens=30, settled_at_ms=?
                 WHERE reservation_id='r-null-usage'
             """, (NOW + 1,))
         row = self.db.execute("""
@@ -96,7 +122,7 @@ class QuotaMigrationTests(unittest.TestCase):
         self.reserve("r-terminal", 400)
         self.db.execute("""
             UPDATE quota_reservations
-            SET status='settled', actual_tokens=250, settled_at_ms=?
+            SET status='settled', actual_tokens=250, input_tokens=200, output_tokens=50, settled_at_ms=?
             WHERE reservation_id='r-terminal'
         """, (NOW + 1,))
         with self.assertRaises(sqlite3.IntegrityError):
@@ -116,7 +142,7 @@ class QuotaMigrationTests(unittest.TestCase):
             self.db.execute("""
                 UPDATE quota_reservations
                 SET provider_id='other-provider', status='settled',
-                    actual_tokens=100, settled_at_ms=?
+                    actual_tokens=100, input_tokens=70, output_tokens=30, settled_at_ms=?
                 WHERE reservation_id='r-immutable'
             """, (NOW + 1,))
 
@@ -124,7 +150,7 @@ class QuotaMigrationTests(unittest.TestCase):
         self.reserve("r-overrun", 400)
         self.db.execute("""
             UPDATE quota_reservations
-            SET status='settled', actual_tokens=1200, settled_at_ms=?
+            SET status='settled', actual_tokens=1200, input_tokens=800, output_tokens=400, settled_at_ms=?
             WHERE reservation_id='r-overrun'
         """, (NOW + 1,))
         usage = self.db.execute("""
@@ -155,7 +181,7 @@ class QuotaMigrationTests(unittest.TestCase):
     def test_unknown_outcome_keeps_reservation_and_holds_provider(self):
         self.reserve("r1", 400)
         self.db.execute("""
-            UPDATE quota_reservations SET status='unknown', settled_at_ms=?
+            UPDATE quota_reservations SET status='unknown', terminal_reason='unknown_outcome', settled_at_ms=?
             WHERE reservation_id='r1'
         """, (NOW + 1,))
         held = self.db.execute("""
@@ -167,6 +193,11 @@ class QuotaMigrationTests(unittest.TestCase):
         """).fetchone()
         self.assertEqual(held, (1, "unknown_outcome"))
         self.assertEqual(reserved, (1, 400))
+        audit = self.db.execute("""
+            SELECT event_type, reason FROM provider_audit_events
+            WHERE event_id='quota-reservation:r1:unknown'
+        """).fetchone()
+        self.assertEqual(audit, ("provider_unknown_outcome", "unknown_outcome"))
 
     def test_paid_or_unverified_provider_is_blocked(self):
         with self.assertRaises(sqlite3.IntegrityError):
@@ -285,5 +316,96 @@ class QuotaMigrationTests(unittest.TestCase):
         self.reserve("card-absent", 100)
 
 
+    def test_pending_reservation_blocks_provider_even_after_quota_window_rollover(self):
+        self.reserve("r-pending", 100)
+        self.db.execute("""
+            INSERT INTO provider_quota_windows (
+              provider_id, window_id, quota_state, evidence_source,
+              evidence_checked_at_ms, evidence_valid_until_ms,
+              request_limit, token_limit, window_starts_at_ms, window_ends_at_ms
+            ) VALUES ('p1','day-2','available','provider_dashboard',?,?,2,1000,?,?)
+        """, (NOW - 1000, NOW + 120000, NOW, NOW + 120000))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                INSERT INTO quota_reservations (
+                  reservation_id, provider_id, window_id, estimated_tokens,
+                  status, created_at_ms, model_id, family_id
+                ) VALUES ('r-next-day','p1','day-2',100,'reserved',?,'test/model','test-family')
+            """, (NOW + 1,))
+        self.db.execute("""
+            UPDATE quota_reservations SET status='settled', actual_tokens=50,
+                input_tokens=30, output_tokens=20, settled_at_ms=?
+            WHERE reservation_id='r-pending'
+        """, (NOW + 2,))
+        self.db.execute("""
+            INSERT INTO quota_reservations (
+              reservation_id, provider_id, window_id, estimated_tokens,
+              status, created_at_ms, model_id, family_id
+            ) VALUES ('r-after-reconcile','p1','day-2',100,'reserved',?,'test/model','test-family')
+        """, (NOW + 3,))
+
+    def test_settlement_rejects_inconsistent_usage_and_rolls_back_audit(self):
+        self.reserve("r-bad-audit", 400)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations
+                SET status='settled', actual_tokens=250,
+                    input_tokens=200, output_tokens=49, settled_at_ms=?
+                WHERE reservation_id='r-bad-audit'
+            """, (NOW + 1,))
+        state = self.db.execute("""
+            SELECT status FROM quota_reservations WHERE reservation_id='r-bad-audit'
+        """).fetchone()
+        audit_count = self.db.execute("""
+            SELECT COUNT(*) FROM provider_audit_events
+            WHERE event_id='quota-reservation:r-bad-audit:settled'
+        """).fetchone()[0]
+        self.assertEqual(state, ("reserved",))
+        self.assertEqual(audit_count, 0)
+
+    def test_unverified_response_is_audited_with_model_identity(self):
+        self.reserve("r-unverified", 400)
+        self.db.execute("""
+            UPDATE quota_reservations
+            SET status='unknown', terminal_reason='usage_or_identity_unverified',
+                settled_at_ms=?
+            WHERE reservation_id='r-unverified'
+        """, (NOW + 1,))
+        audit = self.db.execute("""
+            SELECT event_type, model_id, family_id, reason
+            FROM provider_audit_events
+            WHERE event_id='quota-reservation:r-unverified:unknown'
+        """).fetchone()
+        self.assertEqual(audit, (
+            "provider_response_unverified", "test/model", "test-family",
+            "usage_or_identity_unverified",
+        ))
+
+    def test_confirmed_not_sent_release_is_audited_atomically(self):
+        self.reserve("r-not-sent", 400)
+        self.db.execute("""
+            UPDATE quota_reservations SET status='released', settled_at_ms=?
+            WHERE reservation_id='r-not-sent'
+        """, (NOW + 1,))
+        audit = self.db.execute("""
+            SELECT event_type, model_id, family_id, reason, occurred_at_ms
+            FROM provider_audit_events
+            WHERE event_id='quota-reservation:r-not-sent:released'
+        """).fetchone()
+        self.assertEqual(audit, (
+            "provider_pre_dispatch_failure", "test/model", "test-family",
+            "adapter_confirmed_not_sent", NOW + 1,
+        ))
+
+    def test_model_identity_cannot_be_rewritten_after_reservation(self):
+        self.reserve("r-model-immutable", 400)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations SET model_id='attacker/model'
+                WHERE reservation_id='r-model-immutable'
+            """)
+
 if __name__ == "__main__":
+    unittest.main()
+
     unittest.main()

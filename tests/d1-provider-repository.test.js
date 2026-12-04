@@ -54,6 +54,9 @@ test("candidate selection is server-filtered by role, verified free state and cu
   assert.match(db.last.sql, /p\.paid_path_enabled = 0/);
   assert.match(db.last.sql, /p\.auto_recharge_enabled = 0/);
   assert.match(db.last.sql, /q\.evidence_valid_until_ms > \?/);
+  assert.match(db.last.sql, /q\.reserved_requests = 0/);
+  assert.match(db.last.sql, /pending\.provider_id = m\.provider_id/);
+  assert.match(db.last.sql, /pending\.status = 'reserved'/);
   assert.match(db.last.sql, /q\.used_requests \+ q\.reserved_requests < q\.request_limit/);
   assert.deepEqual(db.last.values.slice(0, 5), ["analysis", NOW, NOW, NOW, NOW]);
 });

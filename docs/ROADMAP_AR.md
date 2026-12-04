@@ -26,7 +26,9 @@
 | منع التجربة دون موافقة بشرية | منفذ ومختبر | اختبارات الحارس |
 | بوابة طلبات خادمية أولية | هيكل Offline، غير منشور | `src/free-only-gateway.js` |
 | رفض اختيار العميل للمزود/النموذج/المفتاح/النقطة النهائية | منفذ ومختبر | اختبارات Gateway |
-| حجز الحصة وتسويتها وحماية تجاوز التقدير وقفل الدفع | ست migrations واختبارات SQLite | `migrations/0001..0006` و`src/d1-quota-ledger.js` |
+| حجز الحصة وتسويتها وحماية تجاوز التقدير وقفل الدفع | سبع migrations واختبارات SQLite | `migrations/0001..0007` و`src/d1-quota-ledger.js` |
+| قفل المزوّد عند وجود حجز معلّق عبر تبدل النوافذ اليومية | migration 0007 واختبارات SQLite وD1 | `quota_reservations_no_parallel_pending` |
+| تسجيل هوية المحرك والاستخدام والحالات النهائية ذريًا | migration 0007 واختبارات SQLite وD1 | `provider_audit_events` triggers |
 | الاحتفاظ بالحجز عند نتيجة مجهولة وإيقاف المزود | منفذ ومختبر | اختبارات SQLite |
 | منع إعادة فتح الحجز أو تغيير هويته بعد إنشائه | منفذ ومختبر | `migrations/0005_reservation_lifecycle.sql` |
 | Free Provider Registry | سياسة وبيانات أولية | `registry/providers.json` |
@@ -67,7 +69,8 @@
 
 1. تأكيد حساب Cloudflare Workers Free دون بطاقة؛ ثم إنشاء D1 واحدة فقط.
 2. تطبيق migrations `0004` و`0005` بعد مراجعة SQL، لأن `0001` إلى `0003` منفذة بالفعل على D1 الفعلية.
-3. اختبار D1ProviderRepository وD1QuotaLedger على D1 حقيقية، بما في ذلك الطلبات المتزامنة واختبارات الحجز/التسوية/الإيقاف.
+3. مراجعة migration `0007_atomic_quota_audit.sql` ثم طلب موافقة المستخدم قبل تطبيقها على D1 الفعلية؛ لم تُطبّق بعد على قاعدة `ai-council-db`.
+4. اختبار D1ProviderRepository وD1QuotaLedger على D1 حقيقية، بما في ذلك الطلبات المتزامنة والحجز المعلّق عبر إعادة ضبط الحصة واختبارات التسوية/الإيقاف.
 4. اختيار مزود OIDC موثوق وضبط issuer وaudience وJWKS وقائمة sub المسموح بها على الخادم.
 5. بناء تدفق Authorization Code + PKCE في تطبيق العميل، والتحقق من أن access token مخصص لجمهور API.
 6. مراجعة حدود طلبات Worker وD1 وفشلها الآمن عند نفاد الحصة.

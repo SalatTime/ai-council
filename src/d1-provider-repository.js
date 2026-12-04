@@ -57,6 +57,12 @@ export class D1ProviderRepository {
          AND q.evidence_valid_until_ms > ?
          AND q.window_starts_at_ms <= ?
          AND q.window_ends_at_ms > ?
+         AND q.reserved_requests = 0
+         AND NOT EXISTS (
+           SELECT 1 FROM quota_reservations pending
+           WHERE pending.provider_id = m.provider_id
+             AND pending.status = 'reserved'
+         )
          AND q.used_requests + q.reserved_requests < q.request_limit
          AND q.used_tokens + q.reserved_tokens < q.token_limit
        ORDER BY m.priority ASC, m.provider_id ASC, m.model_id ASC

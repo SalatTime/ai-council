@@ -20,3 +20,7 @@ migrations_dir = "migrations"
 
 [observability]
 enabled = false
+
+[triggers]
+# Free-plan stale-reservation reconciliation, every five minutes UTC.
+crons = ["*/5 * * * *"]

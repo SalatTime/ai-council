@@ -47,9 +47,9 @@ function validateBody(body) {
   return { ok: true, value: body };
 }
 
-async function releaseReservationOrStop(quotaLedger, reservationId) {
+async function releaseReservationOrStop(quotaLedger, reservationId, now = Date.now()) {
   try {
-    await quotaLedger.releaseNotSent(reservationId);
+    await quotaLedger.releaseNotSent(reservationId, now, "adapter_confirmed_not_sent");
     return true;
   } catch {
     return false;
@@ -108,6 +108,7 @@ export function createCouncilGateway(deps) {
     ["getApiKey", deps.secretStore.getApiKey],
     ["getAdapter", deps.adapters.get],
     ["reserve", deps.quotaLedger.reserve],
+    ["markDispatchStarted", deps.quotaLedger.markDispatchStarted],
     ["settle", deps.quotaLedger.settle],
     ["releaseNotSent", deps.quotaLedger.releaseNotSent],
     ["markUnknown", deps.quotaLedger.markUnknown],
@@ -256,16 +257,25 @@ export function createCouncilGateway(deps) {
       try {
         adapter = deps.adapters.get(candidate.adapterId);
       } catch {
-        if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId))) {
+        if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId, clock()))) {
           return json(503, { error: "RESERVATION_RELEASE_FAILED_PROVIDER_SELECTION_STOPPED" });
         }
         continue;
       }
       if (!adapter || typeof adapter.complete !== "function") {
-        if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId))) {
+        if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId, clock()))) {
           return json(503, { error: "RESERVATION_RELEASE_FAILED_PROVIDER_SELECTION_STOPPED" });
         }
         continue;
+      }
+
+      try {
+        await deps.quotaLedger.markDispatchStarted(reservationId, clock());
+      } catch {
+        if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId, clock()))) {
+          return json(503, { error: "DISPATCH_MARKER_UNCONFIRMED_NO_RETRY" });
+        }
+        return json(503, { error: "DISPATCH_MARKER_FAILED_NO_PROVIDER_REQUEST_SENT" });
       }
 
       let result;
@@ -280,7 +290,7 @@ export function createCouncilGateway(deps) {
       } catch (error) {
         const definitelyNotSent = error && error.dispatchState === "not_sent";
         if (definitelyNotSent) {
-          if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId))) {
+          if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId, clock()))) {
             return json(503, { error: "RESERVATION_RELEASE_FAILED_PROVIDER_SELECTION_STOPPED" });
           }
           return json(502, { error: "PROVIDER_REQUEST_NOT_SENT" });

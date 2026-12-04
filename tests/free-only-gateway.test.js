@@ -7,6 +7,7 @@ const NOW = Date.parse("2026-12-04T19:00:00.000Z");
 function makeHarness(options = {}) {
   const calls = {
     dispatched: 0,
+    dispatchStarted: 0,
     reserved: 0,
     settled: 0,
     released: 0,
@@ -55,6 +56,7 @@ function makeHarness(options = {}) {
   const adapter = {
     async complete(input) {
       calls.dispatched += 1;
+      assert.equal(calls.dispatchStarted, 1);
       assert.equal(input.apiKey, "server-only-secret-value");
       assert.equal(input.maxOutputTokens, 512);
       if (options.adapterError) throw options.adapterError;
@@ -79,6 +81,10 @@ function makeHarness(options = {}) {
         calls.reserved += 1;
         calls.reservationInput = input;
         return options.reserveDenied ? { ok: false } : { ok: true };
+      },
+      markDispatchStarted: async () => {
+        if (options.dispatchStartError) throw options.dispatchStartError;
+        calls.dispatchStarted += 1;
       },
       settle: async (reservationId, usage) => {
         calls.settled += 1;
@@ -193,6 +199,15 @@ test("reserves before dispatch and does not dispatch if reservation is denied", 
   assert.equal(response.status, 503);
   assert.equal(calls.reserved, 1);
   assert.equal(calls.dispatched, 0);
+});
+
+test("does not call a provider when the pre-dispatch marker cannot be confirmed", async () => {
+  const { handler, calls } = makeHarness({ dispatchStartError: new Error("D1 unavailable") });
+  const response = await handler(request({prompt:"Hello",role:"analysis",dataClassification:"PUBLIC"}));
+  assert.equal(response.status,503);
+  assert.equal((await response.json()).error,"DISPATCH_MARKER_FAILED_NO_PROVIDER_REQUEST_SENT");
+  assert.equal(calls.dispatched,0);
+  assert.equal(calls.released,1);
 });
 
 test("does not retry after an unknown provider outcome and places provider on hold", async () => {
@@ -359,7 +374,7 @@ test("stops after unknown outcome if provider hold cannot be confirmed", async (
       throw new Error("possibly sent");
     } }) },
     quotaLedger: {
-      reserve: async () => ({ ok: true }), settle: async () => {},
+      reserve: async () => ({ ok: true }), markDispatchStarted: async () => {}, settle: async () => {},
       releaseNotSent: async () => {},
       markUnknown: async () => { unknownCalls += 1; },
       holdProvider: async () => { holdCalls += 1; throw new Error("D1 unavailable"); },
@@ -401,7 +416,7 @@ test("does not continue to another provider when reservation release fails", asy
     },
     secretStore: { getApiKey: async () => "server-only-secret-value" },
     adapters: { get: () => { adapterLookupCalls += 1; throw new Error("adapter unavailable"); } },
-    quotaLedger: { reserve: async () => ({ ok: true }), settle: async () => {},
+    quotaLedger: { reserve: async () => ({ ok: true }), markDispatchStarted: async () => {}, settle: async () => {},
       releaseNotSent: async () => { throw new Error("D1 unavailable"); },
       markUnknown: async () => {}, holdProvider: async () => {} },
     audit: { record: async () => {} },
@@ -434,7 +449,7 @@ test("returns a provider hold warning without inviting a retry after completed r
     secretStore: { getApiKey: async () => "server-only-secret-value" },
     adapters: { get: () => ({ complete: async () => ({ text: "done",
       modelId: "openai/gpt-oss-120b", usage: { inputTokens: 200, outputTokens: 900 } }) }) },
-    quotaLedger: { reserve: async () => ({ ok: true }), settle: async () => {},
+    quotaLedger: { reserve: async () => ({ ok: true }), markDispatchStarted: async () => {}, settle: async () => {},
       releaseNotSent: async () => {}, markUnknown: async () => {},
       holdProvider: async () => { throw new Error("D1 unavailable"); } },
     audit: { record: async () => {} },

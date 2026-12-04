@@ -101,8 +101,21 @@ export async function handleWorkerRequest(request, env) {
   }
 }
 
+export async function handleScheduledReconciliation(controller, env) {
+  if (!env || !env.DB || typeof env.DB.prepare !== "function") {
+    throw new Error("D1 binding is required for scheduled reconciliation.");
+  }
+  const now = controller && Number.isSafeInteger(controller.scheduledTime)
+    ? controller.scheduledTime
+    : Date.now();
+  return new D1QuotaLedger(env.DB).reconcileStaleReservations({ now, batchSize: 25 });
+}
+
 export default {
   fetch(request, env) {
     return handleWorkerRequest(request, env);
+  },
+  scheduled(controller, env, ctx) {
+    ctx.waitUntil(handleScheduledReconciliation(controller, env));
   },
 };

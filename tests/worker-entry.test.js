@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { handleWorkerRequest } from "../worker/index.js";
+import worker, { handleScheduledReconciliation, handleWorkerRequest } from "../worker/index.js";
 
 test("health route is read-only and reports live connectors disabled", async () => {
   const response = await worker.fetch(new Request("https://council.example/health"), {});
@@ -56,4 +56,12 @@ test("rejects malformed OIDC bearer tokens before querying D1", async () => {
   );
   assert.equal(response.status, 401);
   assert.equal(databaseTouched, false);
+});
+
+
+test("scheduled reconciliation requires a configured D1 binding", async () => {
+  await assert.rejects(
+    handleScheduledReconciliation({ scheduledTime: Date.now() }, {}),
+    /D1 binding is required/,
+  );
 });

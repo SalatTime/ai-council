@@ -16,6 +16,7 @@ class QuotaMigrationTests(unittest.TestCase):
             "0005_reservation_lifecycle.sql",
             "0006_free_only_billing_lock.sql",
             "0007_atomic_quota_audit.sql",
+            "0008_dispatch_phase_reconciliation.sql",
         ):
             self.db.executescript((MIGRATION_DIR / migration).read_text(encoding="utf-8"))
         self.db.execute("""
@@ -46,6 +47,10 @@ class QuotaMigrationTests(unittest.TestCase):
               status, created_at_ms, model_id, family_id
             ) VALUES (?, 'p1', 'day-1', ?, 'reserved', ?, 'test/model', 'test-family')
         """, (reservation_id, tokens, NOW))
+        self.db.execute("""
+            UPDATE quota_reservations SET dispatch_started_at_ms=?
+            WHERE reservation_id=? AND status='reserved'
+        """, (NOW + 1, reservation_id))
 
     def test_atomic_reservation_accounts_reserved_capacity(self):
         self.reserve("r1", 400)
@@ -169,7 +174,7 @@ class QuotaMigrationTests(unittest.TestCase):
     def test_release_returns_capacity_only_for_confirmed_not_sent(self):
         self.reserve("r1", 400)
         self.db.execute("""
-            UPDATE quota_reservations SET status='released', settled_at_ms=?
+            UPDATE quota_reservations SET status='released', terminal_reason='adapter_confirmed_not_sent', settled_at_ms=?
             WHERE reservation_id='r1'
         """, (NOW + 1,))
         row = self.db.execute("""
@@ -384,7 +389,7 @@ class QuotaMigrationTests(unittest.TestCase):
     def test_confirmed_not_sent_release_is_audited_atomically(self):
         self.reserve("r-not-sent", 400)
         self.db.execute("""
-            UPDATE quota_reservations SET status='released', settled_at_ms=?
+            UPDATE quota_reservations SET status='released', terminal_reason='adapter_confirmed_not_sent', settled_at_ms=?
             WHERE reservation_id='r-not-sent'
         """, (NOW + 1,))
         audit = self.db.execute("""
@@ -404,6 +409,89 @@ class QuotaMigrationTests(unittest.TestCase):
                 UPDATE quota_reservations SET model_id='attacker/model'
                 WHERE reservation_id='r-model-immutable'
             """)
+
+    def test_dispatch_marker_is_one_way_and_settlement_requires_it(self):
+        self.db.execute("""
+            INSERT INTO quota_reservations (
+              reservation_id, provider_id, window_id, estimated_tokens,
+              status, created_at_ms, model_id, family_id
+            ) VALUES ('r-marker','p1','day-1',100,'reserved',?,'test/model','test-family')
+        """, (NOW,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations SET status='settled', actual_tokens=10,
+                    input_tokens=5, output_tokens=5, settled_at_ms=?, terminal_reason='quota_settlement'
+                WHERE reservation_id='r-marker'
+            """, (NOW + 1,))
+        self.db.execute("UPDATE quota_reservations SET dispatch_started_at_ms=? WHERE reservation_id='r-marker'", (NOW + 2,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE quota_reservations SET dispatch_started_at_ms=NULL WHERE reservation_id='r-marker'")
+
+    def test_pre_dispatch_expiry_releases_capacity_and_audits_safe_reason(self):
+        self.db.execute("""
+            INSERT INTO quota_reservations (
+              reservation_id, provider_id, window_id, estimated_tokens,
+              status, created_at_ms, model_id, family_id
+            ) VALUES ('r-stale-before-send','p1','day-1',100,'reserved',?,'test/model','test-family')
+        """, (NOW,))
+        self.db.execute("""
+            UPDATE quota_reservations
+            SET status='released', terminal_reason='reservation_expired_before_dispatch', settled_at_ms=?
+            WHERE reservation_id='r-stale-before-send' AND dispatch_started_at_ms IS NULL
+        """, (NOW + 200000,))
+        row = self.db.execute("""
+            SELECT reserved_requests, reserved_tokens FROM provider_quota_windows
+            WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        audit = self.db.execute("""
+            SELECT event_type, reason FROM provider_audit_events
+            WHERE event_id='quota-reservation:r-stale-before-send:released'
+        """).fetchone()
+        self.assertEqual(row, (0, 0))
+        self.assertEqual(audit, ("provider_pre_dispatch_failure", "reservation_expired_before_dispatch"))
+
+    def test_dispatched_timeout_becomes_unknown_and_holds_provider(self):
+        self.db.execute("""
+            INSERT INTO quota_reservations (
+              reservation_id, provider_id, window_id, estimated_tokens,
+              status, created_at_ms, model_id, family_id
+            ) VALUES ('r-stale-after-send','p1','day-1',100,'reserved',?,'test/model','test-family')
+        """, (NOW,))
+        self.db.execute("UPDATE quota_reservations SET dispatch_started_at_ms=? WHERE reservation_id='r-stale-after-send'", (NOW + 1,))
+        self.db.execute("""
+            UPDATE quota_reservations
+            SET status='unknown', terminal_reason='dispatch_timeout_unknown', settled_at_ms=?
+            WHERE reservation_id='r-stale-after-send'
+        """, (NOW + 1800000,))
+        hold = self.db.execute("SELECT dispatch_hold FROM provider_controls WHERE provider_id='p1'").fetchone()
+        reserved = self.db.execute("""
+            SELECT reserved_requests, reserved_tokens FROM provider_quota_windows
+            WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        audit = self.db.execute("""
+            SELECT event_type, reason FROM provider_audit_events
+            WHERE event_id='quota-reservation:r-stale-after-send:unknown'
+        """).fetchone()
+        self.assertEqual(hold, (1,))
+        self.assertEqual(reserved, (1, 100))
+        self.assertEqual(audit, ("provider_unknown_outcome", "dispatch_timeout_unknown"))
+
+    def test_dispatched_reservation_cannot_be_released_without_adapter_not_sent_proof(self):
+        self.db.execute("""
+            INSERT INTO quota_reservations (
+              reservation_id, provider_id, window_id, estimated_tokens,
+              status, created_at_ms, model_id, family_id
+            ) VALUES ('r-no-false-refund','p1','day-1',100,'reserved',?,'test/model','test-family')
+        """, (NOW,))
+        self.db.execute("UPDATE quota_reservations SET dispatch_started_at_ms=? WHERE reservation_id='r-no-false-refund'", (NOW + 1,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations
+                SET status='released', terminal_reason='reservation_expired_before_dispatch', settled_at_ms=?
+                WHERE reservation_id='r-no-false-refund'
+            """, (NOW + 1800000,))
+        state = self.db.execute("SELECT status FROM quota_reservations WHERE reservation_id='r-no-false-refund'").fetchone()
+        self.assertEqual(state, ("reserved",))
 
 if __name__ == "__main__":
     unittest.main()

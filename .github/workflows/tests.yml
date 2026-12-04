@@ -21,8 +21,10 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Run syntax check
         run: npm run check
-      - name: Run tests
+      - name: Run Node tests
         run: npm test
+      - name: Run SQLite migration tests
+        run: python3 tests/test_quota_migration.py

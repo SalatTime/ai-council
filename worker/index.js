@@ -1,5 +1,6 @@
 import { createCouncilGateway } from "../src/free-only-gateway.js";
 import { D1QuotaLedger } from "../src/d1-quota-ledger.js";
+import { createOidcAuthenticator } from "../src/oidc-auth.js";
 import {
   D1AuditLogger,
   D1ProviderRepository,
@@ -17,18 +18,6 @@ function json(status, payload) {
   });
 }
 
-function constantTimeEqual(left, right) {
-  if (typeof left !== "string" || typeof right !== "string") return false;
-  const encoder = new TextEncoder();
-  const a = encoder.encode(left);
-  const b = encoder.encode(right);
-  let difference = a.length ^ b.length;
-  const length = Math.max(a.length, b.length);
-  for (let i = 0; i < length; i += 1) {
-    difference |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  }
-  return difference === 0;
-}
 
 export function createDisabledAdapters() {
   return {
@@ -63,15 +52,28 @@ export async function handleWorkerRequest(request, env) {
 
   if (url.pathname !== "/v1/respond") return json(404, { error: "NOT_FOUND" });
 
-  // No open endpoint or in-memory quota fallback is allowed.
+  // D1 and trusted OIDC configuration are mandatory. No shared client
+  // bearer secret and no in-memory quota fallback are accepted.
   if (
     !env ||
     !env.DB ||
     typeof env.DB.prepare !== "function" ||
-    typeof env.COUNCIL_ACCESS_TOKEN !== "string" ||
-    env.COUNCIL_ACCESS_TOKEN.length < 32
+    typeof env.OIDC_ISSUER !== "string" ||
+    typeof env.OIDC_AUDIENCE !== "string" ||
+    typeof env.OIDC_JWKS_URL !== "string"
   ) {
     return json(503, { error: "SERVER_NOT_CONFIGURED_FAIL_CLOSED" });
+  }
+
+  let authenticate;
+  try {
+    authenticate = createOidcAuthenticator({
+      issuer: env.OIDC_ISSUER,
+      audience: env.OIDC_AUDIENCE,
+      jwksUrl: env.OIDC_JWKS_URL,
+    });
+  } catch {
+    return json(503, { error: "OIDC_CONFIGURATION_INVALID_FAIL_CLOSED" });
   }
 
   const repository = new D1ProviderRepository(env.DB);
@@ -79,14 +81,7 @@ export async function handleWorkerRequest(request, env) {
   const audit = new D1AuditLogger(env.DB);
 
   const gateway = createCouncilGateway({
-    authenticate: async (incomingRequest) => {
-      const header = incomingRequest.headers.get("authorization") || "";
-      const match = /^Bearer ([\s\S]+)$/.exec(header);
-      if (!match || !constantTimeEqual(match[1], env.COUNCIL_ACCESS_TOKEN)) {
-        return null;
-      }
-      return { subjectId: "authenticated-client" };
-    },
+    authenticate,
     selectCandidates: (input) => repository.selectCandidates(input),
     getProviderSnapshot: (providerId, windowId) =>
       repository.getSnapshot(providerId, windowId),

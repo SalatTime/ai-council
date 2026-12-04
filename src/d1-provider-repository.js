@@ -55,11 +55,13 @@ export class D1ProviderRepository {
          AND q.evidence_source IN ('provider_api','provider_dashboard','documented_limit_with_local_counter')
          AND q.evidence_checked_at_ms <= ?
          AND q.evidence_valid_until_ms > ?
+         AND q.window_starts_at_ms <= ?
+         AND q.window_ends_at_ms > ?
          AND q.used_requests + q.reserved_requests < q.request_limit
          AND q.used_tokens + q.reserved_tokens < q.token_limit
        ORDER BY m.priority ASC, m.provider_id ASC, m.model_id ASC
        LIMIT ?`,
-    ).bind(role, now, now, now, now, limit).all();
+    ).bind(role, now, now, now, now, now, now, limit).all();
 
     if (!result || !Array.isArray(result.results)) {
       throw new Error("PROVIDER_CANDIDATE_QUERY_FAILED");
@@ -181,7 +183,7 @@ export class D1SecretStore {
     const bindingName = row?.secret_binding_name;
     if (
       typeof bindingName !== "string" ||
-      !/^[A-Z][A-Z0-9_]{1,63}$/.test(bindingName)
+      !/^[A-Z][A-Z0-9_]{1,55}_(API_KEY|API_TOKEN)$/.test(bindingName)
     ) {
       return null;
     }
@@ -205,7 +207,7 @@ export class D1AuditLogger {
       !event ||
       typeof event.event !== "string" ||
       typeof event.providerId !== "string" ||
-      typeof event.at !== "number"
+      !Number.isSafeInteger(event.at)
     ) {
       throw new TypeError("Invalid audit event.");
     }

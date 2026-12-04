@@ -334,3 +334,29 @@ test("holds provider and returns completed answer if audit storage fails after d
   assert.equal(body.auditWarning, true);
   assert.equal(harness.calls.held, 1);
 });
+
+test("does not attempt another model after an unknown dispatch outcome", async () => {
+  const harness = makeHarness({
+    candidates: [
+      harnessCandidate(),
+      { ...harnessCandidate(), modelId: "qwen/qwen3.8-27b", familyId: "qwen" },
+    ],
+    adapterError: new Error("possibly sent"),
+  });
+  const response = await harness.handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 502);
+  assert.equal(harness.calls.dispatched, 1);
+  assert.equal(harness.calls.unknown, 1);
+});
+
+function harnessCandidate() {
+  return {
+    providerId: "groq-account",
+    adapterId: "openai-compatible",
+    modelId: "openai/gpt-oss-120b",
+    familyId: "openai",
+    windowId: "provider-window-2026-12-04",
+  };
+}

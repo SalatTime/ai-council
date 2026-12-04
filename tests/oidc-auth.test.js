@@ -89,6 +89,15 @@ test("verifies a signed RS256 access token and caches the trusted JWKS", async (
   assert.equal(fetchCalls, 1);
 });
 
+test("accepts a matching API audience in a multi-audience token", async () => {
+  const verify = authenticator(async () => jwksResponse());
+  const token = await signedToken({
+    aud: [AUDIENCE, ISSUER + "userinfo"],
+    azp: "native-mobile-client-id",
+  });
+  assert.deepEqual(await verify(request(token)), { subjectId: "user-123" });
+});
+
 test("rejects invalid audience and issuer before fetching public keys", async () => {
   let fetchCalls = 0;
   const verify = authenticator(async () => {
@@ -198,4 +207,14 @@ test("does not cache JWKS when the provider sends no-store or no-cache", async (
   assert.deepEqual(await verify(request(token)), { subjectId: "user-123" });
   assert.deepEqual(await verify(request(token)), { subjectId: "user-123" });
   assert.equal(fetchCalls, 2);
+});
+
+
+test("requires the JWKS endpoint to share the issuer origin", () => {
+  assert.throws(() => createOidcAuthenticator({
+    issuer: ISSUER,
+    audience: AUDIENCE,
+    jwksUrl: "https://attacker.example/.well-known/jwks.json",
+    allowedSubjects: ["user-123"],
+  }), /trusted HTTPS/);
 });

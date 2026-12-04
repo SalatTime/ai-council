@@ -122,12 +122,14 @@ async function loadJwks(url, fetchImpl, cache, now, forceRefresh = false) {
 
   if (keys.length === 0) throw new Error("OIDC_JWKS_INVALID");
 
-  const maxAgeMatch = /(?:^|,)\s*max-age=(\d+)/i.exec(
-    response.headers?.get?.("cache-control") || "",
-  );
-  const maxAge = maxAgeMatch
-    ? Math.min(Number(maxAgeMatch[1]), MAX_JWKS_CACHE_SECONDS)
-    : 60;
+  const cacheControl = response.headers?.get?.("cache-control") || "";
+  const maxAgeMatch = /(?:^|,)\\s*max-age=(\\d+)/i.exec(cacheControl);
+  const forbidsCaching = /(?:^|,)\\s*(?:no-store|no-cache)(?:\\s|,|$)/i.test(cacheControl);
+  const maxAge = forbidsCaching
+    ? 0
+    : maxAgeMatch
+      ? Math.min(Number(maxAgeMatch[1]), MAX_JWKS_CACHE_SECONDS)
+      : 60;
 
   cache.set(url, {
     keys,

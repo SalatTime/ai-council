@@ -262,7 +262,9 @@ export function createCouncilGateway(deps) {
         continue;
       }
       if (!adapter || typeof adapter.complete !== "function") {
-        await deps.quotaLedger.releaseNotSent(reservationId).catch(() => {});
+        if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId))) {
+          return json(503, { error: "RESERVATION_RELEASE_FAILED_PROVIDER_SELECTION_STOPPED" });
+        }
         continue;
       }
 

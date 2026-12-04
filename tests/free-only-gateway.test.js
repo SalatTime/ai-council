@@ -29,6 +29,7 @@ function makeHarness(options = {}) {
     freeStatus: "VERIFIED_FREE",
     freeOnlyPolicyEnabled: true,
     officialEvidenceVerified: true,
+      humanApproved: true,
     registryEvidenceValidUntil: "2026-12-11T18:55:00.000Z",
     dispatchHold: false,
     billing: {
@@ -293,6 +294,7 @@ test("holds provider and returns completed answer if audit storage fails after d
       freeStatus: "VERIFIED_FREE",
       freeOnlyPolicyEnabled: true,
       officialEvidenceVerified: true,
+      humanApproved: true,
       registryEvidenceValidUntil: "2026-12-11T18:55:00.000Z",
       dispatchHold: false,
       billing: {
@@ -454,6 +456,7 @@ test("returns a provider hold warning without inviting a retry after completed r
     getProviderSnapshot: async () => ({
       providerId: "groq-account", enabled: true, freeStatus: "VERIFIED_FREE",
       freeOnlyPolicyEnabled: true, officialEvidenceVerified: true,
+      humanApproved: true,
       registryEvidenceValidUntil: "2026-12-11T18:55:00.000Z", dispatchHold: false,
       billing: { verification: "no_paid_path_confirmed", paidPathEnabled: false,
         autoRechargeEnabled: false, cardRequired: false, cardPresent: false },

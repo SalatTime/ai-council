@@ -186,3 +186,33 @@ test("rejects unsupported stop signals", () => {
     /Unsupported provider stop signal/,
   );
 });
+
+test("blocks a trial until a human explicitly approves it", () => {
+  const provider = eligibleProvider({
+    freeStatus: "TRIAL_ONLY",
+    trialEndsAt: "2026-12-04T20:00:00.000Z",
+  });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "TRIAL_NOT_APPROVED",
+  );
+  assert.equal(
+    checkDispatchEligibility({ ...provider, trialApproved: true }, NOW).allowed,
+    true,
+  );
+});
+
+test("blocks restricted free tiers until restrictions are acknowledged", () => {
+  const provider = eligibleProvider({ freeStatus: "FREE_WITH_RESTRICTIONS" });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "RESTRICTIONS_NOT_ACKNOWLEDGED",
+  );
+  assert.equal(
+    checkDispatchEligibility({
+      ...provider,
+      restrictionsAcknowledged: true,
+    }, NOW).allowed,
+    true,
+  );
+});

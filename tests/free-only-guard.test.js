@@ -13,6 +13,8 @@ function eligibleProvider(overrides = {}) {
     enabled: true,
     freeStatus: "VERIFIED_FREE",
     freeOnlyPolicyEnabled: true,
+    officialEvidenceVerified: true,
+    registryEvidenceValidUntil: "2026-12-11T18:55:00.000Z",
     dispatchHold: false,
     billing: {
       verification: "no_paid_path_confirmed",
@@ -218,5 +220,23 @@ test("blocks restricted free tiers until restrictions are acknowledged", () => {
       restrictionsAcknowledged: true,
     }, NOW).allowed,
     true,
+  );
+});
+
+test("blocks provider when official pricing, quota or billing evidence expires", () => {
+  const provider = eligibleProvider({
+    registryEvidenceValidUntil: "2026-12-04T18:59:59.000Z",
+  });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "OFFICIAL_EVIDENCE_EXPIRED",
+  );
+});
+
+test("blocks provider if the registry has not verified official evidence", () => {
+  const provider = eligibleProvider({ officialEvidenceVerified: false });
+  assert.equal(
+    checkDispatchEligibility(provider, NOW).reason,
+    "OFFICIAL_EVIDENCE_UNVERIFIED",
   );
 });

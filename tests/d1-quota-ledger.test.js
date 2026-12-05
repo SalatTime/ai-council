@@ -13,7 +13,7 @@ test("reservation stores model and family identity",async()=>{
   const db=new FakeD1(),ledger=new D1QuotaLedger(db);
   const result=await ledger.reserve({providerId:"provider-1",windowId:"day-1",reservationId:"reservation-1",estimatedTokens:612,modelId:"vendor/model-1",familyId:"vendor-family",now:NOW});
   assert.equal(result.ok,true);assert.match(db.last.sql,/model_id, family_id/);
-  assert.deepEqual(db.last.values,["reservation-1","provider-1","day-1",612,NOW,"vendor/model-1","vendor-family"]);
+  assert.deepEqual(db.last.values,["reservation-1","provider-1","day-1",612,NOW,"vendor/model-1","vendor-family","tokens",612]);
 });
 test("reservation rejects missing model identity before D1 write",async()=>{
   const db=new FakeD1(),ledger=new D1QuotaLedger(db);
@@ -31,7 +31,7 @@ test("dispatch marker is persisted before adapter invocation",async()=>{
 });
 test("settlement persists exact input/output usage and requires dispatch marker",async()=>{
   const db=new FakeD1();await new D1QuotaLedger(db).settle("r",{inputTokens:40,outputTokens:60},NOW);
-  assert.match(db.last.sql,/dispatch_started_at_ms IS NOT NULL/);assert.deepEqual(db.last.values,[100,40,60,NOW,"r"]);
+  assert.match(db.last.sql,/dispatch_started_at_ms IS NOT NULL/);assert.deepEqual(db.last.values,[100,100,40,60,NOW,"r"]);
 });
 test("settlement rejects invalid usage before D1 write",async()=>{
   const db=new FakeD1(),ledger=new D1QuotaLedger(db);
@@ -63,4 +63,64 @@ test("settlement and release require exactly one changed reservation",async()=>{
   const db=new FakeD1();db.changes=0;const ledger=new D1QuotaLedger(db);
   await assert.rejects(ledger.settle("r",{inputTokens:1,outputTokens:2},NOW),/QUOTA_SETTLEMENT_NOT_APPLIED/);
   await assert.rejects(ledger.releaseNotSent("r",NOW),/QUOTA_RESERVATION_RELEASE_NOT_APPLIED/);
+});
+
+test("micro-neuron reservation stores a distinct unit and integer estimate", async () => {
+  const db = new FakeD1();
+  const result = await new D1QuotaLedger(db).reserve({
+    providerId: "cloudflare-account",
+    windowId: "2026-12-05",
+    reservationId: "neuron-reservation-1",
+    estimatedTokens: 700,
+    estimatedUnits: 30_000_000,
+    quotaUnit: "micro_neurons",
+    modelId: "@cf/zai-org/glm-4.7-flash",
+    familyId: "zai",
+    now: NOW,
+  });
+  assert.equal(result.ok, true);
+  assert.match(db.last.sql, /quota_unit, estimated_units/);
+  assert.deepEqual(db.last.values, [
+    "neuron-reservation-1", "cloudflare-account", "2026-12-05",
+    700, NOW, "@cf/zai-org/glm-4.7-flash", "zai", "micro_neurons", 30_000_000,
+  ]);
+});
+
+test("micro-neuron settlement stores actual resource units separately from raw tokens", async () => {
+  const db = new FakeD1();
+  await new D1QuotaLedger(db).settle(
+    "neuron-reservation-1",
+    { inputTokens: 2, outputTokens: 3 },
+    NOW,
+    { actualUnits: 120_200 },
+  );
+  assert.match(db.last.sql, /actual_tokens=\?, actual_units=\?/);
+  assert.deepEqual(db.last.values, [5, 120_200, 2, 3, NOW, "neuron-reservation-1"]);
+});
+
+test("resource quota reservation rejects mixed units and unsafe integer estimates", async () => {
+  const db = new FakeD1();
+  const ledger = new D1QuotaLedger(db);
+  await assert.rejects(ledger.reserve({
+    providerId: "p", windowId: "w", reservationId: "r",
+    estimatedTokens: 10, estimatedUnits: 9, quotaUnit: "tokens",
+    modelId: "m", familyId: "f", now: NOW,
+  }), /Invalid quota reservation input/);
+  await assert.rejects(ledger.reserve({
+    providerId: "p", windowId: "w", reservationId: "r",
+    estimatedTokens: 10, estimatedUnits: Number.MAX_SAFE_INTEGER + 1,
+    quotaUnit: "micro_neurons", modelId: "m", familyId: "f", now: NOW,
+  }), /Invalid quota reservation input/);
+  assert.equal(db.runs.length, 0);
+});
+
+test("settlement rejects non-integer resource usage", async () => {
+  const db = new FakeD1();
+  await assert.rejects(
+    new D1QuotaLedger(db).settle("r", { inputTokens: 1, outputTokens: 2 }, NOW, {
+      actualUnits: 1.5,
+    }),
+    /Invalid quota settlement input/,
+  );
+  assert.equal(db.runs.length, 0);
 });

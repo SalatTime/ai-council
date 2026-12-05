@@ -58,6 +58,21 @@
 - Workers Free لديه 100,000 طلب يوميًا و10 ms CPU لكل طلب و5 Cron Triggers لكل حساب وفق صفحة الحدود المحدثة في 25 نوفمبر 2026. هذه القيود تؤثر على تصميم reconciliation ودفعات Cron.
 - وجود قاعدة D1 ai-council-db حسب تأكيد سابق لا يثبت أن staging البعيدة متاحة أو أن حالة الفوترة/البطاقة في الحساب آمنة. لا ننشئ قاعدة جديدة ولا ننشر Worker في هذه الجولة.
 
+### المرشح المحدد المفضل للمرحلة التجريبية: GLM-4.7-Flash
+
+- معرّف النموذج الدقيق: @cf/zai-org/glm-4.7-flash.
+- تحديث Cloudflare بتاريخ 28 يوليو 2026 يذكره صراحة ضمن النماذج التي ما زالت تعمل على Workers Free.
+- صفحة النموذج الرسمية تصفه بأنه متعدد اللغات لأكثر من 100 لغة، بسياق 131,072 توكنًا، ويدعم reasoning وfunction calling، وتعرض له وسم Zero Data Retention.
+- تسعير Cloudflare الحالي لهذا النموذج هو 5,500 Neurons لكل مليون توكن إدخال و36,400 Neurons لكل مليون توكن إخراج. لذلك فإن 10,000 Neurons المجانية يوميًا تعادل نظريًا نحو 1.82 مليون توكن إدخال فقط أو 274,700 توكن إخراج فقط في اليوم؛ الاستهلاك المختلط أقل، ولا يجوز اعتبار هذه الحسبة حصة ثابتة قبل قراءة العداد الحي للحساب.
+- التزام Cloudflare العام لمعالجة Workers AI يذكر أن طلبات الاستدلال القياسية لا تحتفظ بالمدخلات/المخرجات بعد انتهاء الحاجة لمعالجتها، وأن محتوى العميل لا يستخدم لتدريب نماذج AI. توجد استثناءات عندما نفعل التخزين أو logging أو caching أو ميزات stateful؛ لذلك يجب إبقاء هذه الميزات معطلة وعدم كتابة prompts أو outputs في السجلات.
+- هذا يجعل GLM-4.7-Flash أفضل مرشح أولي من الأربعة للاختبار العربي والمقارنة، لكنه لا يثبت جودة العربية من دون اختبار تقييم مستقل، ولا يثبت حالة حساب المستخدم أو عدم وجود وسيلة دفع. يبقى السجل BILLING_RISK ولا يُستدعى قبل فحص لوحة الحساب والخطة وحد Neurons وموافقة المستخدم.
+
+المراجع الرسمية:
+- https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/
+- https://developers.cloudflare.com/workers-ai/platform/data-usage/
+- https://developers.cloudflare.com/workers-ai/platform/pricing/
+- https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/
+
 المراجع الرسمية:
 - https://developers.cloudflare.com/workers-ai/platform/pricing/
 - https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/

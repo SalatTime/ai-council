@@ -23,7 +23,7 @@ test("all six product screens have both a view and a navigation entry", () => {
 
 test("small phones, phones, tablets and desktop widths have explicit breakpoints", () => {
   for (const width of [1180, 900, 680, 390, 340]) {
-    assert.match(css, new RegExp("@media \\\\(max-width: " + width + "px\\\\)"));
+    assert.ok(css.includes("@media (max-width: " + width + "px)"), "Missing responsive breakpoint at " + width + "px");
   }
   assert.match(css, /@media \(min-width: 1600px\)/);
   assert.match(css, /min-width: 320px/);

@@ -14,6 +14,8 @@ export class D1QuotaLedger {
     estimatedTokens,
     estimatedUnits = estimatedTokens,
     quotaUnit = "tokens",
+    inputUnitsPerToken = 1,
+    outputUnitsPerToken = 1,
     modelId,
     familyId,
     now,
@@ -26,18 +28,25 @@ export class D1QuotaLedger {
       !Number.isSafeInteger(estimatedTokens) || estimatedTokens <= 0 ||
       !["tokens", "micro_neurons"].includes(quotaUnit) ||
       !Number.isSafeInteger(estimatedUnits) || estimatedUnits <= 0 ||
-      (quotaUnit === "tokens" && estimatedUnits !== estimatedTokens) ||
+      !Number.isSafeInteger(inputUnitsPerToken) || inputUnitsPerToken <= 0 ||
+      !Number.isSafeInteger(outputUnitsPerToken) || outputUnitsPerToken <= 0 ||
+      (quotaUnit === "tokens" && (
+        estimatedUnits !== estimatedTokens ||
+        inputUnitsPerToken !== 1 ||
+        outputUnitsPerToken !== 1
+      )) ||
       !Number.isSafeInteger(now)
     ) throw new TypeError("Invalid quota reservation input.");
 
     try {
       await this.database.prepare(
         "INSERT INTO quota_reservations " +
-        "(reservation_id, provider_id, window_id, estimated_tokens, status, created_at_ms, model_id, family_id, quota_unit, estimated_units) " +
-        "VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, ?, ?)",
+        "(reservation_id, provider_id, window_id, estimated_tokens, status, created_at_ms, model_id, family_id, quota_unit, estimated_units, input_units_per_token, output_units_per_token) " +
+        "VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, ?, ?, ?, ?)",
       ).bind(
         reservationId, providerId, windowId, estimatedTokens, now,
         modelId, familyId, quotaUnit, estimatedUnits,
+        inputUnitsPerToken, outputUnitsPerToken,
       ).run();
       return { ok: true, reservationId };
     } catch (error) {
@@ -63,7 +72,10 @@ export class D1QuotaLedger {
     if (!result?.meta || result.meta.changes !== 1) throw new Error("DISPATCH_START_NOT_CONFIRMED");
   }
 
-  async settle(reservationId, usage, now = Date.now(), { actualUnits } = {}) {
+  async settle(reservationId, usage, now = Date.now(), {
+    actualUnits,
+    quotaUnit = "tokens",
+  } = {}) {
     if (
       typeof reservationId !== "string" || !usage || typeof usage !== "object" ||
       !Number.isSafeInteger(usage.inputTokens) || usage.inputTokens < 0 ||
@@ -71,6 +83,8 @@ export class D1QuotaLedger {
       !Number.isSafeInteger(usage.inputTokens + usage.outputTokens) ||
       (actualUnits !== undefined &&
         (!Number.isSafeInteger(actualUnits) || actualUnits < 0)) ||
+      !["tokens", "micro_neurons"].includes(quotaUnit) ||
+      (quotaUnit === "micro_neurons" && actualUnits === undefined) ||
       !Number.isSafeInteger(now)
     ) throw new TypeError("Invalid quota settlement input.");
     const actual = usage.inputTokens + usage.outputTokens;

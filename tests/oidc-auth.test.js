@@ -34,6 +34,7 @@ async function signedToken(claimOverrides = {}, headerOverrides = {}) {
     iss: ISSUER,
     sub: "user-123",
     aud: AUDIENCE,
+    azp: "native-mobile-client-id",
     iat: Math.floor(NOW / 1000) - 30,
     exp: Math.floor(NOW / 1000) + 300,
     ...claimOverrides,
@@ -62,6 +63,7 @@ function authenticator(fetchImpl, cache = new Map()) {
     audience: AUDIENCE,
     jwksUrl: JWKS_URL,
     allowedSubjects: ["user-123"],
+    allowedClientIds: ["native-mobile-client-id"],
     fetchImpl,
     now: () => NOW,
     cache,
@@ -96,6 +98,21 @@ test("accepts a matching API audience in a multi-audience token", async () => {
     azp: "native-mobile-client-id",
   });
   assert.deepEqual(await verify(request(token)), { subjectId: "user-123" });
+});
+
+test("rejects unapproved or missing OIDC client identity before fetching JWKS", async () => {
+  let fetchCalls = 0;
+  const verify = authenticator(async () => {
+    fetchCalls += 1;
+    return jwksResponse();
+  });
+  assert.equal(await verify(request(await signedToken({ azp: "another-client-id" }))), null);
+  assert.equal(await verify(request(await signedToken({ azp: undefined }))), null);
+  assert.deepEqual(await verify(request(await signedToken({
+    azp: undefined,
+    client_id: "native-mobile-client-id",
+  }))), { subjectId: "user-123" });
+  assert.equal(fetchCalls, 1);
 });
 
 test("rejects invalid audience and issuer before fetching public keys", async () => {
@@ -174,6 +191,7 @@ test("rejects a valid token from a subject outside the explicit owner allow-list
     audience: AUDIENCE,
     jwksUrl: JWKS_URL,
     allowedSubjects: ["the-approved-owner"],
+    allowedClientIds: ["native-mobile-client-id"],
     fetchImpl: async () => {
       fetchCalls += 1;
       return jwksResponse();
@@ -191,6 +209,12 @@ test("refuses to start without an explicit OIDC subject allow-list", () => {
     audience: AUDIENCE,
     jwksUrl: JWKS_URL,
   }), /allow-list/);
+  assert.throws(() => createOidcAuthenticator({
+    issuer: ISSUER,
+    audience: AUDIENCE,
+    jwksUrl: JWKS_URL,
+    allowedSubjects: ["user-123"],
+  }), /client ID allow-list/);
 });
 
 

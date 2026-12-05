@@ -489,3 +489,31 @@ test("returns a provider hold warning without inviting a retry after completed r
   assert.equal(body.answer, "done");
   assert.equal(body.providerHoldWarning, true);
 });
+
+test("enforces the request byte limit while streaming even without Content-Length", async () => {
+  const { handler, calls } = makeHarness();
+  let cancelled = false;
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(16 * 1024 + 1));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const streamedRequest = new Request("https://council.example/v1/respond", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+    duplex: "half",
+  });
+
+  assert.equal(streamedRequest.headers.get("content-length"), null);
+  const response = await handler(streamedRequest);
+
+  assert.equal(response.status, 413);
+  assert.equal((await response.json()).error, "REQUEST_TOO_LARGE");
+  assert.equal(cancelled, true);
+  assert.equal(calls.reserved, 0);
+  assert.equal(calls.dispatched, 0);
+});

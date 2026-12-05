@@ -55,7 +55,7 @@ npx wrangler d1 migrations list ai-council-staging --remote --config wrangler.st
 ## 4. تنفيذ الاختبار
 
 ```sh
-node scripts/test-d1-staging-concurrency.js
+node scripts/run-d1-staging-concurrency.js
 ```
 
 ينفذ الاختبار 12 طلب SQL متزامنًا إلى D1 على مزود اصطناعي واحد، موزعًا على نافذتين للحصة. ويتحقق من:

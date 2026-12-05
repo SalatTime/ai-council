@@ -39,7 +39,7 @@
 | تقييم Auth0 Free كمرشح هوية دون بطاقة | وثائق رسمية تمت مراجعتها؛ لا يوجد Tenant أو اتصال حساب بعد؛ Free له حد ثلاثة أعضاء إداريين | `docs/AUTH0_FREE_SETUP_AR.md` |
 | رفض Worker للرموز غير الصحيحة قبل استعلام D1 | منفذ ومختبر | `tests/worker-entry.test.js` |
 | واجهة عربية متجاوبة تشمل لوحة القيادة وغرفة المجلس والمحركات والحصص والسجل والإعدادات | نموذج أولي محلي؛ لا اتصال API أو مصادقة أو جلسات حقيقية | `web/index.html` و`web/styles.css` و`web/app.js` واختبارات `tests/ui-responsive.test.js` |
-| التحقق الآلي | ناجح على آخر commit | 111 اختبار Node و45 اختبار SQLite، واختبار تزامن محلي بـ16 اتصالًا، وفحص الصياغة ناجح |
+| التحقق الآلي | ناجح على آخر commit | 116 اختبار Node و45 اختبار SQLite، واختبار تزامن محلي بـ16 اتصالًا، وفحص الصياغة ناجح |
 
 ## ما لم يُنجز بعد — لا تدّعِ اكتماله
 
@@ -200,7 +200,7 @@ Auth0 Free هو المرشح الحالي بعد مراجعة صفحة التس�
 
 ## تحقق الواجهة — 5 ديسمبر 2026
 
-- أضيفت اختبارات الواجهة إلى Node test suite، والنتيجة على أحدث HEAD `61fbd120`: **111/111 Node**، **45/45 SQLite**، اختبار تزامن محلي، وفحص صياغة، وتدقيق سجل مزودين ناجح.
+- أضيفت اختبارات الواجهة إلى Node test suite، والنتيجة على أحدث HEAD `61fbd120`: **116/116 Node**، **45/45 SQLite**، اختبار تزامن محلي، وفحص صياغة، وتدقيق سجل مزودين ناجح.
 - CI على رأس الفرع: [اختبارات الدفع 47517395349](https://github.com/SalatTime/ai-council/actions/runs/47517395349). وعلى PR: [اختبارات 47517402500](https://github.com/SalatTime/ai-council/actions/runs/47517402500) و[تدقيق السجل 47517402482](https://github.com/SalatTime/ai-council/actions/runs/47517402482).
 - اختبارات الواجهة الثمانية تتحقق من العربية RTL، metadata viewport، وجود الشاشات الست، breakpoints، التنقل السفلي، Safe Area، reduced motion، وعدم وجود اتصالات شبكية في app.js.
 - هذه اختبارات ثابتة لعقد الواجهة؛ لا تثبت بصريًا عدم وجود overflow أو clipping في متصفح حقيقي. مصفوفة browser/screenshot اليدوية موثقة في docs/UI_RESPONSIVE_GUIDE_AR.md وما زالت غير منفذة.
@@ -214,7 +214,8 @@ Auth0 Free هو المرشح الحالي بعد مراجعة صفحة التس�
 - عند تسوية حجز micro_neurons تتحقق قاعدة البيانات من المعادلة: actual_units = input_tokens × input_rate + output_tokens × output_rate. لذلك لا تستطيع طبقة Gateway اعتماد مبلغ مورد غير مطابق للأسعار المثبتة.
 - وسّعت D1ProviderRepository وD1QuotaLedger وfree-only guard وGateway لتمرير وحدة الحصة والاحتساب والحجز والتسوية. تبقى أسعار Neurons غير متاحة افتراضيًا؛ لا يسمح مسار الوحدة الجديدة بالاستمرار دون قيم موجبة موثقة من سجل الخادم.
 - فُصلت محفزات تجاوز التوكنات عن محفز تجاوز Neurons حتى يُحفظ سبب الإيقاف الصحيح لكل وحدة.
-- GitHub Actions نجحت على commit d4241bfe23e16955ad4580ff63d99da7e0ed7c2f: 111/111 Node، 45/45 SQLite، واختبار التزامن المحلي، وفحص الصياغة. سجل الدفع: https://github.com/SalatTime/ai-council/actions/runs/47517242763
+- GitHub Actions نجحت على HEAD `89f5daa8`: **116/116 Node**، **45/45 SQLite**، اختبار التزامن المحلي، فحص الصياغة، وتدقيق السجل. سجلات CI: [push 47517792565](https://github.com/SalatTime/ai-council/actions/runs/47517792565)، [PR tests 47517796268](https://github.com/SalatTime/ai-council/actions/runs/47517796268)، [registry audit 47517796362](https://github.com/SalatTime/ai-council/actions/runs/47517796362).
 - هذه اختبارات SQLite/CI محلية؛ لم تُختبر D1 البعيدة أو reset boundary في Cloudflare. migration 0009 لم تُطبق على قاعدة ai-council-db الإنتاجية ولا على staging بعيدة. لا Worker منشور، ولا Adapter حي، ولا نموذج GLM مضاف إلى provider_models، ولا مزود نشط.
+- تم توسيع `scripts/run-d1-staging-concurrency.js` ليختبر 12 حجز tokens و12 حجز micro_neurons عبر نافذتين لكل وحدة، ويرفض التسوية ذات مبلغ Neurons غير الصحيح، ثم يتحقق من التسوية الصحيحة وحالة overrun. أضيفت اختبارات Node ساكنة لحد قاعدة staging والتنظيف المقيد. لم يُشغّل الاختبار البعيد لأنه لا توجد قاعدة staging أو بيانات اتصال Cloudflare في بيئة العمل.
 - لا تُفعّل GLM-4.7-Flash قبل فحص حصة Neurons الفعلية وحالة الخطة والبطاقة، وإكمال D1 staging واختبارها، وتأكيد حدّ التقدير المحافظ لمدخلات Adapter.
 

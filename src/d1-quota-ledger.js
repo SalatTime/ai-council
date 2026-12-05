@@ -7,22 +7,38 @@ export class D1QuotaLedger {
     this.database = database;
   }
 
-  async reserve({ providerId, windowId, reservationId, estimatedTokens, modelId, familyId, now }) {
+  async reserve({
+    providerId,
+    windowId,
+    reservationId,
+    estimatedTokens,
+    estimatedUnits = estimatedTokens,
+    quotaUnit = "tokens",
+    modelId,
+    familyId,
+    now,
+  }) {
     if (
       typeof providerId !== "string" || typeof windowId !== "string" ||
       typeof reservationId !== "string" ||
       typeof modelId !== "string" || !modelId.trim() || modelId.length > 256 ||
       typeof familyId !== "string" || !familyId.trim() || familyId.length > 128 ||
       !Number.isSafeInteger(estimatedTokens) || estimatedTokens <= 0 ||
+      !["tokens", "micro_neurons"].includes(quotaUnit) ||
+      !Number.isSafeInteger(estimatedUnits) || estimatedUnits <= 0 ||
+      (quotaUnit === "tokens" && estimatedUnits !== estimatedTokens) ||
       !Number.isSafeInteger(now)
     ) throw new TypeError("Invalid quota reservation input.");
 
     try {
       await this.database.prepare(
         "INSERT INTO quota_reservations " +
-        "(reservation_id, provider_id, window_id, estimated_tokens, status, created_at_ms, model_id, family_id) " +
-        "VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?)",
-      ).bind(reservationId, providerId, windowId, estimatedTokens, now, modelId, familyId).run();
+        "(reservation_id, provider_id, window_id, estimated_tokens, status, created_at_ms, model_id, family_id, quota_unit, estimated_units) " +
+        "VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, ?, ?)",
+      ).bind(
+        reservationId, providerId, windowId, estimatedTokens, now,
+        modelId, familyId, quotaUnit, estimatedUnits,
+      ).run();
       return { ok: true, reservationId };
     } catch (error) {
       const message = String(error?.message || error);
@@ -47,20 +63,25 @@ export class D1QuotaLedger {
     if (!result?.meta || result.meta.changes !== 1) throw new Error("DISPATCH_START_NOT_CONFIRMED");
   }
 
-  async settle(reservationId, usage, now = Date.now()) {
+  async settle(reservationId, usage, now = Date.now(), { actualUnits } = {}) {
     if (
       typeof reservationId !== "string" || !usage || typeof usage !== "object" ||
       !Number.isSafeInteger(usage.inputTokens) || usage.inputTokens < 0 ||
       !Number.isSafeInteger(usage.outputTokens) || usage.outputTokens < 0 ||
       !Number.isSafeInteger(usage.inputTokens + usage.outputTokens) ||
+      (actualUnits !== undefined &&
+        (!Number.isSafeInteger(actualUnits) || actualUnits < 0)) ||
       !Number.isSafeInteger(now)
     ) throw new TypeError("Invalid quota settlement input.");
     const actual = usage.inputTokens + usage.outputTokens;
+    const settledUnits = actualUnits === undefined ? actual : actualUnits;
     const result = await this.database.prepare(
-      "UPDATE quota_reservations SET status='settled', actual_tokens=?, input_tokens=?, " +
+      "UPDATE quota_reservations SET status='settled', actual_tokens=?, actual_units=?, input_tokens=?, " +
       "output_tokens=?, settled_at_ms=?, terminal_reason='quota_settlement' " +
       "WHERE reservation_id=? AND status='reserved' AND dispatch_started_at_ms IS NOT NULL",
-    ).bind(actual, usage.inputTokens, usage.outputTokens, now, reservationId).run();
+    ).bind(
+      actual, settledUnits, usage.inputTokens, usage.outputTokens, now, reservationId,
+    ).run();
     if (!result?.meta || result.meta.changes !== 1) throw new Error("QUOTA_SETTLEMENT_NOT_APPLIED");
   }
 

@@ -493,7 +493,89 @@ class QuotaMigrationTests(unittest.TestCase):
         state = self.db.execute("SELECT status FROM quota_reservations WHERE reservation_id='r-no-false-refund'").fetchone()
         self.assertEqual(state, ("reserved",))
 
-if __name__ == "__main__":
-    unittest.main()
 
+    def test_settlement_audit_insert_failure_rolls_back_usage_and_reservation(self):
+        self.reserve("r-audit-settle-fail", 400)
+        self.db.execute("""
+            INSERT INTO provider_audit_events (
+              event_id, event_type, provider_id, model_id, family_id, reason, occurred_at_ms
+            ) VALUES ('quota-reservation:r-audit-settle-fail:settled',
+                      'provider_call_completed', 'p1', 'test/model', 'test-family',
+                      'preexisting-conflict', ?)
+        """, (NOW,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations
+                SET status='settled', actual_tokens=300, input_tokens=200,
+                    output_tokens=100, settled_at_ms=?
+                WHERE reservation_id='r-audit-settle-fail'
+            """, (NOW + 1,))
+        state = self.db.execute("""
+            SELECT status FROM quota_reservations
+            WHERE reservation_id='r-audit-settle-fail'
+        """).fetchone()
+        counters = self.db.execute("""
+            SELECT used_requests, used_tokens, reserved_requests, reserved_tokens
+            FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        self.assertEqual(state, ("reserved",))
+        self.assertEqual(counters, (0, 0, 1, 400))
+
+    def test_unknown_audit_insert_failure_rolls_back_provider_hold(self):
+        self.reserve("r-audit-unknown-fail", 400)
+        self.db.execute("""
+            INSERT INTO provider_audit_events (
+              event_id, event_type, provider_id, model_id, family_id, reason, occurred_at_ms
+            ) VALUES ('quota-reservation:r-audit-unknown-fail:unknown',
+                      'provider_unknown_outcome', 'p1', 'test/model', 'test-family',
+                      'preexisting-conflict', ?)
+        """, (NOW,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations
+                SET status='unknown', terminal_reason='unknown_outcome', settled_at_ms=?
+                WHERE reservation_id='r-audit-unknown-fail'
+            """, (NOW + 1,))
+        state = self.db.execute("""
+            SELECT status FROM quota_reservations
+            WHERE reservation_id='r-audit-unknown-fail'
+        """).fetchone()
+        hold = self.db.execute("""
+            SELECT dispatch_hold FROM provider_controls WHERE provider_id='p1'
+        """).fetchone()
+        counters = self.db.execute("""
+            SELECT reserved_requests, reserved_tokens
+            FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        self.assertEqual(state, ("reserved",))
+        self.assertEqual(hold, (0,))
+        self.assertEqual(counters, (1, 400))
+
+    def test_release_audit_insert_failure_does_not_refund_quota(self):
+        self.reserve("r-audit-release-fail", 400)
+        self.db.execute("""
+            INSERT INTO provider_audit_events (
+              event_id, event_type, provider_id, model_id, family_id, reason, occurred_at_ms
+            ) VALUES ('quota-reservation:r-audit-release-fail:released',
+                      'provider_pre_dispatch_failure', 'p1', 'test/model', 'test-family',
+                      'preexisting-conflict', ?)
+        """, (NOW,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations
+                SET status='released', terminal_reason='adapter_confirmed_not_sent', settled_at_ms=?
+                WHERE reservation_id='r-audit-release-fail'
+            """, (NOW + 1,))
+        state = self.db.execute("""
+            SELECT status FROM quota_reservations
+            WHERE reservation_id='r-audit-release-fail'
+        """).fetchone()
+        counters = self.db.execute("""
+            SELECT reserved_requests, reserved_tokens
+            FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        self.assertEqual(state, ("reserved",))
+        self.assertEqual(counters, (1, 400))
+
+if __name__ == "__main__":
     unittest.main()

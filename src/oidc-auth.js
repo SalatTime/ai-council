@@ -215,7 +215,7 @@ async function loadJwks(
   return { keys, fromCache: false };
 }
 
-function tokenClaimsAreValid(claims, issuer, audience, allowedSubjects, nowSeconds) {
+function tokenClaimsAreValid(claims, issuer, audience, allowedSubjects, allowedClientIds, nowSeconds) {
   if (
     !claims ||
     typeof claims !== "object" ||
@@ -234,8 +234,17 @@ function tokenClaimsAreValid(claims, issuer, audience, allowedSubjects, nowSecon
   const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   // An access token can legitimately target multiple audiences (for example,
   // an API and the OIDC user-info endpoint). The API must be one of them.
-  // "azp" identifies the client application, not the API audience.
   if (!audiences.includes(audience)) return false;
+
+  // Bind tokens to the intended native client as well as the API audience.
+  // Auth0's default access-token profile uses azp; RFC 9068 uses client_id.
+  const clientClaims = [claims.azp, claims.client_id].filter((value) => value !== undefined);
+  if (
+    clientClaims.length === 0 ||
+    clientClaims.some((value) =>
+      typeof value !== "string" || value.length === 0 || !allowedClientIds.has(value)
+    )
+  ) return false;
 
   if (
     claims.exp <= nowSeconds ||
@@ -267,6 +276,7 @@ export function createOidcAuthenticator({
   audience,
   jwksUrl,
   allowedSubjects = [],
+  allowedClientIds = [],
   fetchImpl = globalThis.fetch,
   now = () => Date.now(),
   cache = moduleJwksCache,
@@ -282,6 +292,17 @@ export function createOidcAuthenticator({
     throw new TypeError("At least one exact OIDC subject allow-list entry is required.");
   }
   const subjectAllowList = new Set(allowedSubjects);
+  if (
+    !Array.isArray(allowedClientIds) ||
+    allowedClientIds.length === 0 ||
+    allowedClientIds.length > 20 ||
+    allowedClientIds.some((clientId) =>
+      typeof clientId !== "string" || clientId.length === 0 || clientId.length > 255
+    )
+  ) {
+    throw new TypeError("At least one exact OIDC client ID allow-list entry is required.");
+  }
+  const clientIdAllowList = new Set(allowedClientIds);
   if (
     typeof fetchImpl !== "function" ||
     typeof now !== "function" ||
@@ -329,7 +350,7 @@ export function createOidcAuthenticator({
     const currentTime = now();
     if (!Number.isFinite(currentTime)) throw new Error("OIDC_CLOCK_UNAVAILABLE");
     const nowSeconds = Math.floor(currentTime / 1000);
-    if (!tokenClaimsAreValid(claims, issuer, audience, subjectAllowList, nowSeconds)) return null;
+    if (!tokenClaimsAreValid(claims, issuer, audience, subjectAllowList, clientIdAllowList, nowSeconds)) return null;
 
     const initial = await loadJwks(jwksUrl, fetchImpl, cache, currentTime, false, fetchTimeoutMs);
     let matchingKeys = initial.keys.filter((key) => key.kid === header.kid);

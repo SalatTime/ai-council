@@ -42,6 +42,53 @@ function json(status, payload) {
   });
 }
 
+async function readRequestTextLimited(request) {
+  if (!request.body || typeof request.body.getReader !== "function") return "";
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let byteLength = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) {
+        throw new Error("INVALID_REQUEST_BODY");
+      }
+      byteLength += value.byteLength;
+      if (byteLength > MAX_BODY_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {
+          // The size limit is enforced even if cancellation is unavailable.
+        }
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    throw new Error("INVALID_REQUEST_BODY");
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // A failed stream may already have released its reader.
+    }
+  }
+
+  const bytes = new Uint8Array(byteLength);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("INVALID_REQUEST_BODY");
+  }
+}
+
 function validTokenCount(value) {
   return Number.isSafeInteger(value) && value >= 0;
 }
@@ -184,14 +231,11 @@ export function createCouncilGateway(deps) {
 
     let raw;
     try {
-      raw = await request.text();
+      raw = await readRequestTextLimited(request);
     } catch {
       return json(400, { error: "INVALID_REQUEST_BODY" });
     }
-
-    if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
-      return json(413, { error: "REQUEST_TOO_LARGE" });
-    }
+    if (raw === null) return json(413, { error: "REQUEST_TOO_LARGE" });
 
     let parsed;
     try {

@@ -39,8 +39,9 @@ test("settlement rejects invalid usage before D1 write",async()=>{
   await assert.rejects(ledger.settle("r",{inputTokens:-1,outputTokens:2},NOW),/Invalid quota settlement input/);
   assert.equal(db.last,undefined);
 });
-test("confirmed not-sent release persists explicit reason",async()=>{
+test("confirmed not-sent release is limited to reservations without a dispatch marker",async()=>{
   const db=new FakeD1();await new D1QuotaLedger(db).releaseNotSent("r",NOW,"adapter_confirmed_not_sent");
+  assert.match(db.last.sql,/dispatch_started_at_ms IS NULL/);
   assert.deepEqual(db.last.values,["adapter_confirmed_not_sent",NOW,"r"]);
 });
 test("unknown outcome stores constrained reason and requires dispatch marker",async()=>{

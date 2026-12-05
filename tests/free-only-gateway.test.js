@@ -558,7 +558,10 @@ test("micro-neuron candidate reserves and settles exact model-priced resource un
   assert.equal(calls.reservationInput.quotaUnit, "micro_neurons");
   assert.equal(calls.reservationInput.estimatedTokens, 522);
   assert.equal(calls.reservationInput.estimatedUnits, 18_691_800);
+  assert.equal(calls.reservationInput.inputUnitsPerToken, 5500);
+  assert.equal(calls.reservationInput.outputUnitsPerToken, 36400);
   assert.equal(calls.settlementInput.resource.actualUnits, 120_200);
+  assert.equal(calls.settlementInput.resource.quotaUnit, "micro_neurons");
   assert.equal(body.usage.quotaUnit, "micro_neurons");
   assert.equal(body.usage.chargedUnits, 120_200);
 });

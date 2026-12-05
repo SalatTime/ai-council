@@ -1,8 +1,9 @@
 # خارطة طريق AI Council — الحالة والخطوات التالية
 
 **آخر تحديث:** 5 ديسمبر 2026  
-**فرع التطوير الحالي:** `setup/free-only-enforcement`  
-**طلب الدمج:** [PR #1](https://github.com/SalatTime/ai-council/pull/1) — مسودة، غير مدمج.
+**فرع التطوير الحالي:** `setup/free-only-provider-onboarding-phase1`  
+**طلب الدمج:** [PR #6](https://github.com/SalatTime/ai-council/pull/6) — مسودة، غير مدمج.
+**المرجع السابق:** [PR #1](https://github.com/SalatTime/ai-council/pull/1) — مسودة، غير مدمج.
 
 هذه الوثيقة هي سجل التنفيذ العملي. لا تعتبر أي مرحلة مكتملة لمجرد وجود تصميم أو ملف؛ يجب أن تكون هناك اختبارات أو نتيجة تحقق مناسبة.
 

@@ -33,6 +33,7 @@ The registry starts fail-closed: newly discovered providers are quarantined as `
 
 - [Cloudflare Worker runtime scaffold and activation checklist](docs/WORKER_RUNTIME_AR.md)
 - [Cloudflare Worker configuration template](wrangler.example.toml) (placeholder only; do not deploy before free account verification)
+- [Isolated D1 staging and concurrency test plan](docs/D1_STAGING_TEST_PLAN_AR.md) (separate database only; no Worker deployment)
 
 
 - [Auth0 Free OIDC setup guide (manual, not configured)](docs/AUTH0_FREE_SETUP_AR.md)

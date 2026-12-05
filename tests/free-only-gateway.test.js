@@ -342,6 +342,8 @@ test("reservation and settlement carry exact model identity and usage", async ()
     windowId: candidate.windowId,
     reservationId: "reservation-123456",
     estimatedTokens: 612,
+    estimatedUnits: 612,
+    quotaUnit: "tokens",
     modelId: candidate.modelId,
     familyId: candidate.familyId,
     now: NOW,
@@ -349,6 +351,8 @@ test("reservation and settlement carry exact model identity and usage", async ()
   assert.deepEqual(calls.settlementInput, {
     reservationId: "reservation-123456",
     usage: { inputTokens: 40, outputTokens: 60 },
+    now: NOW,
+    resource: { actualUnits: 100 },
   });
 });
 

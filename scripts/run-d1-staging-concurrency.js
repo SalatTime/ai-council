@@ -110,7 +110,9 @@ async function verifySchema() {
     "'quota_reservations_no_parallel_pending'," +
     "'quota_reservations_after_unknown'," +
     "'quota_reservations_after_unknown_audit'," +
-    "'quota_reservations_validate_update')",
+    "'quota_reservations_validate_update'," +
+    "'quota_reservations_validate_unit_settlement'," +
+    "'quota_reservations_after_unit_overrun')",
   );
   const found = new Set(rows(triggerResult).map((row) => row.name));
   for (const expected of [
@@ -118,6 +120,8 @@ async function verifySchema() {
     "quota_reservations_after_unknown",
     "quota_reservations_after_unknown_audit",
     "quota_reservations_validate_update",
+    "quota_reservations_validate_unit_settlement",
+    "quota_reservations_after_unit_overrun",
   ]) {
     if (!found.has(expected)) {
       throw new Error("Required migration trigger is missing: " + expected);

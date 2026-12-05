@@ -351,6 +351,24 @@ BEGIN
   SELECT RAISE(ABORT, 'RESOURCE_UNIT_ACTUAL_USAGE_REQUIRED');
 END;
 
+-- The legacy token overrun trigger is narrowed to token windows so its
+-- reason cannot race the distinct Neuron-resource overrun signal.
+DROP TRIGGER IF EXISTS quota_reservations_after_settle_overrun;
+CREATE TRIGGER quota_reservations_after_settle_overrun
+AFTER UPDATE OF status ON quota_reservations
+WHEN OLD.status = 'reserved'
+  AND NEW.status = 'settled'
+  AND NEW.quota_unit = 'tokens'
+  AND NEW.actual_tokens IS NOT NULL
+  AND NEW.actual_tokens > OLD.estimated_tokens
+BEGIN
+  UPDATE provider_controls
+  SET dispatch_hold = 1,
+      hold_reason = 'usage_exceeded_reservation',
+      updated_at_ms = COALESCE(NEW.settled_at_ms, NEW.created_at_ms)
+  WHERE provider_id = NEW.provider_id;
+END;
+
 CREATE TRIGGER IF NOT EXISTS quota_reservations_after_unit_overrun
 AFTER UPDATE OF status ON quota_reservations
 WHEN OLD.status = 'reserved' AND NEW.status = 'settled'

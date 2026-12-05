@@ -56,6 +56,27 @@ class QuotaMigrationTests(unittest.TestCase):
             WHERE reservation_id=? AND status='reserved'
         """, (NOW + 1, reservation_id))
 
+    def reconcile_stale_reservations(self, now, batch_size=5):
+        released = self.db.execute("""
+            UPDATE quota_reservations
+            SET status='released', terminal_reason='reservation_expired_before_dispatch', settled_at_ms=?
+            WHERE reservation_id IN (
+              SELECT reservation_id FROM quota_reservations
+              WHERE status='reserved' AND dispatch_started_at_ms IS NULL AND created_at_ms<=?
+              ORDER BY created_at_ms ASC LIMIT ?
+            )
+        """, (now, now - 120000, batch_size))
+        unknown = self.db.execute("""
+            UPDATE quota_reservations
+            SET status='unknown', terminal_reason='dispatch_timeout_unknown', settled_at_ms=?
+            WHERE reservation_id IN (
+              SELECT reservation_id FROM quota_reservations
+              WHERE status='reserved' AND dispatch_started_at_ms IS NOT NULL AND dispatch_started_at_ms<=?
+              ORDER BY dispatch_started_at_ms ASC LIMIT ?
+            )
+        """, (now, now - 1800000, batch_size))
+        return released.rowcount, unknown.rowcount
+
     def create_neuron_model(
         self, model_id="model", family_id="family",
         input_rate=5500, output_rate=36400,
@@ -500,6 +521,51 @@ class QuotaMigrationTests(unittest.TestCase):
         """).fetchone()
         self.assertEqual(row, (0, 0))
         self.assertEqual(audit, ("provider_pre_dispatch_failure", "reservation_expired_before_dispatch"))
+
+    def test_scheduled_reconciliation_is_bounded_and_idempotent(self):
+        self.reserve_before_dispatch("r-reconcile-before", 100)
+        self.assertEqual(self.reconcile_stale_reservations(NOW + 200000), (1, 0))
+        self.assertEqual(self.reconcile_stale_reservations(NOW + 200000), (0, 0))
+
+        row = self.db.execute("""
+            SELECT status, terminal_reason FROM quota_reservations
+            WHERE reservation_id='r-reconcile-before'
+        """).fetchone()
+        counters = self.db.execute("""
+            SELECT reserved_requests, reserved_tokens FROM provider_quota_windows
+            WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        audit = self.db.execute("""
+            SELECT event_type, reason FROM provider_audit_events
+            WHERE event_id='quota-reservation:r-reconcile-before:released'
+        """).fetchone()
+        self.assertEqual(row, ("released", "reservation_expired_before_dispatch"))
+        self.assertEqual(counters, (0, 0))
+        self.assertEqual(audit, ("provider_pre_dispatch_failure", "reservation_expired_before_dispatch"))
+
+        self.reserve("r-reconcile-after", 100)
+        self.assertEqual(self.reconcile_stale_reservations(NOW + 2_000_000), (0, 1))
+        self.assertEqual(self.reconcile_stale_reservations(NOW + 2_000_000), (0, 0))
+
+        row = self.db.execute("""
+            SELECT status, terminal_reason FROM quota_reservations
+            WHERE reservation_id='r-reconcile-after'
+        """).fetchone()
+        counters = self.db.execute("""
+            SELECT reserved_requests, reserved_tokens FROM provider_quota_windows
+            WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        hold = self.db.execute("""
+            SELECT dispatch_hold FROM provider_controls WHERE provider_id='p1'
+        """).fetchone()
+        audit = self.db.execute("""
+            SELECT event_type, reason FROM provider_audit_events
+            WHERE event_id='quota-reservation:r-reconcile-after:unknown'
+        """).fetchone()
+        self.assertEqual(row, ("unknown", "dispatch_timeout_unknown"))
+        self.assertEqual(counters, (1, 100))
+        self.assertEqual(hold, (1,))
+        self.assertEqual(audit, ("provider_unknown_outcome", "dispatch_timeout_unknown"))
 
     def test_dispatched_timeout_becomes_unknown_and_holds_provider(self):
         self.db.execute("""

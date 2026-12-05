@@ -75,7 +75,7 @@ async function query(sql, params = []) {
   });
   const body = await readJson(response);
   if (!response.ok || body.success !== true || !Array.isArray(body.result)) {
-    const detail = JSON.stringify(body.errors || body.messages || []);
+    const detail = JSON.stringify({ errors: body.errors || [], messages: body.messages || [], result: body.result || [] });
     const error = new Error(
       "D1 query failed (HTTP " + response.status + "): " + detail.slice(0, 1000),
     );
@@ -84,7 +84,7 @@ async function query(sql, params = []) {
   }
   const first = body.result[0];
   if (!first || first.success !== true) {
-    const detail = JSON.stringify(first?.error || body.errors || body.messages || []);
+    const detail = JSON.stringify({ statement: first, errors: body.errors || [], messages: body.messages || [] });
     const error = new Error("D1 statement failed: " + detail.slice(0, 1000));
     error.apiResponse = body;
     throw error;
@@ -116,7 +116,7 @@ async function verifySchema() {
     }
   }
 
-  const columnsResult = await query("PRAGMA table_info('quota_reservations')");
+  const columnsResult = await query("SELECT name FROM pragma_table_info('quota_reservations')");
   const columns = new Set(rows(columnsResult).map((row) => row.name));
   for (const expected of ["model_id", "family_id", "dispatch_started_at_ms", "terminal_reason"]) {
     if (!columns.has(expected)) {
@@ -168,8 +168,8 @@ async function main() {
     }
 
     await verifySchema();
-    await seedFixture();
     fixtureStarted = true;
+    await seedFixture();
 
     const attempts = await Promise.all(reservationIds.map(async (reservationId, index) => {
       const windowId = windowIds[index % windowIds.length];

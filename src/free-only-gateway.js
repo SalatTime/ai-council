@@ -300,6 +300,25 @@ export function createCouncilGateway(deps) {
       }
 
       if (!snapshot || snapshot.providerId !== candidate.providerId) continue;
+
+      const quotaUnit = candidate.quotaUnit ?? "tokens";
+      if (
+        (quotaUnit !== "tokens" && quotaUnit !== "micro_neurons") ||
+        (snapshot.quota?.quotaUnit ?? "tokens") !== quotaUnit
+      ) continue;
+
+      const inputUnitsPerToken = candidate.inputUnitsPerToken ?? 1;
+      const outputUnitsPerToken = candidate.outputUnitsPerToken ?? 1;
+      if (
+        !Number.isSafeInteger(inputUnitsPerToken) || inputUnitsPerToken <= 0 ||
+        !Number.isSafeInteger(outputUnitsPerToken) || outputUnitsPerToken <= 0
+      ) continue;
+
+      const estimatedUnits = quotaUnit === "tokens"
+        ? estimatedTokens
+        : estimate * inputUnitsPerToken + MAX_OUTPUT_TOKENS * outputUnitsPerToken;
+      if (!Number.isSafeInteger(estimatedUnits) || estimatedUnits <= 0) continue;
+
       const eligibility = checkDispatchEligibility(snapshot, clock());
       if (!eligibility.allowed) continue;
 
@@ -323,6 +342,8 @@ export function createCouncilGateway(deps) {
           windowId: candidate.windowId,
           reservationId,
           estimatedTokens,
+          estimatedUnits,
+          quotaUnit,
           modelId: candidate.modelId,
           familyId: candidate.familyId,
           now: clock(),
@@ -404,8 +425,23 @@ export function createCouncilGateway(deps) {
       }
 
       const actualTokens = result.usage.inputTokens + result.usage.outputTokens;
+      const actualUnits = quotaUnit === "tokens"
+        ? actualTokens
+        : result.usage.inputTokens * inputUnitsPerToken +
+          result.usage.outputTokens * outputUnitsPerToken;
+      if (!Number.isSafeInteger(actualUnits) || actualUnits < 0) {
+        const safety = await markUnknownAndHold(
+          deps.quotaLedger, reservationId, candidate.providerId, "usage_or_identity_unverified",
+        );
+        return safety.safe
+          ? json(502, { error: "PROVIDER_RESOURCE_USAGE_UNVERIFIED_PROVIDER_HELD" })
+          : json(503, { error: "PROVIDER_SAFETY_STATE_UNCONFIRMED_NO_RETRY" });
+      }
+
       try {
-        await deps.quotaLedger.settle(reservationId, result.usage, clock());
+        await deps.quotaLedger.settle(
+          reservationId, result.usage, clock(), { actualUnits },
+        );
       } catch {
         const safety = await markUnknownAndHold(
           deps.quotaLedger, reservationId, candidate.providerId, "quota_settlement_failed",
@@ -416,9 +452,12 @@ export function createCouncilGateway(deps) {
       }
 
       let providerHoldWarning = false;
-      if (actualTokens > estimatedTokens) {
+      if (actualTokens > estimatedTokens || actualUnits > estimatedUnits) {
+        const holdReason = actualUnits > estimatedUnits
+          ? "resource_usage_exceeded_reservation"
+          : "usage_exceeded_reservation";
         providerHoldWarning = !(await holdProviderConfirmed(
-          deps.quotaLedger, candidate.providerId, "usage_exceeded_reservation",
+          deps.quotaLedger, candidate.providerId, holdReason,
         ));
       }
 
@@ -432,6 +471,8 @@ export function createCouncilGateway(deps) {
         usage: {
           inputTokens: result.usage.inputTokens,
           outputTokens: result.usage.outputTokens,
+          quotaUnit,
+          chargedUnits: actualUnits,
         },
         providerHoldWarning,
       });

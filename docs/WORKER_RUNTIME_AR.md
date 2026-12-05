@@ -93,6 +93,18 @@
 
 ## مهلة الطلب والتحقق من unknown — 5 ديسمبر 2026
 
+
+## دفتر الحصص متعدد الوحدات — 5 ديسمبر 2026
+
+- migration 0009_resource_quota_units.sql تضيف quota_unit إلى نوافذ الحصة والحجوزات والنماذج، مع القيمتين tokens وmicro_neurons.
+- Backfill يحول بيانات النوافذ والحجوزات الحالية إلى tokens، ويزامن unit_limit/used_units/reserved_units مع token_limit/used_tokens/reserved_tokens.
+- نماذج micro_neurons تتطلب أسعار إدخال وإخراج موجبة في provider_models. تخزن الحجوزات الأسعار نفسها ولا تسمح بتغييرها بعد الإنشاء.
+- قاعدة البيانات تتحقق من أن أسعار الحجز تطابق سجل النموذج، ثم تتحقق عند التسوية من actual_units باستخدام raw input/output token usage والأسعار المثبتة. لا يعتمد الخادم على رقم charged resource يرسله العميل.
+- D1ProviderRepository يعيد quotaUnit وremainingUnits، وD1QuotaLedger يحجز ويسوي وحدات المورد، وGateway يحسب الوحدة وفق أسعار النموذج الموثقة. حارس الإرسال يرفض وحدة غير معروفة أو رصيدًا مفقودًا.
+- هذه الإضافات منفذة في فرع التطوير واختباراتها محلية. migration 0009 ليست مطبقة على ai-council-db أو staging، ولا توجد D1 remote integration results. Worker لا يزال scaffold-only، وجميع adapters live disabled، ولا يوجد API token أو model row نشط.
+
+
+
 - تفرض البوابة حدًا أقصى قدره 60 ثانية لكل استدعاء Adapter، وتمرر `AbortSignal`؛ انتهاء المهلة يُعامل كحالة مجهولة ويوقف مسار الطلب دون تحرير الحصة أو إعادة المحاولة. الإلغاء بأفضل جهد ولا يثبت وحده أن الطرف البعيد أوقف المعالجة.
 - راجعت محفزات SQLite/D1: محفز `quota_reservations_after_unknown` المنشأ في migration `0001` ما زال قائمًا بعد `0007` و`0008`. وهو يضع `dispatch_hold=1` في تحديث الحالة نفسه الذي يحول الحجز إلى `unknown`. كذلك تبقى عدادات الحجز محفوظة.
 - استعلام اختيار المحركات يشترط `dispatch_hold=0` و`reserved_requests=0` ولا يقبل أي حجز `reserved` قائم. اختبار `test_unknown_outcome_keeps_reservation_and_holds_provider` يثبت إيقاف المزود وبقاء الحصة المحجوزة وسجل التدقيق.

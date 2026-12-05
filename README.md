@@ -37,3 +37,18 @@ The registry starts fail-closed: newly discovered providers are quarantined as `
 
 
 - [Auth0 Free OIDC setup guide (manual, not configured)](docs/AUTH0_FREE_SETUP_AR.md)
+
+- [واجهة AI Council العربية المتجاوبة](web/index.html) — واجهة أولية محلية تشمل لوحة القيادة وغرفة المجلس والمحركات والحصص وسجل النشاط والإعدادات. لا تتصل بالخادم ولا تستدعي أي نموذج.
+- [قواعد تصميم الشاشات واختبارها](tests/ui-responsive.test.js) — RTL، هواتف بعرض 320px فأكثر، الأجهزة اللوحية، والحواسيب والشاشات العريضة.
+
+## معاينة الواجهة محليًا
+
+يمكن فتح الواجهة دون تثبيت مكتبات إضافية:
+
+\`\`\`sh
+cd web
+python3 -m http.server 4173
+\`\`\`
+
+ثم افتح \`http://localhost:4173\` في المتصفح. هذه معاينة محلية؛ لا يوجد تسجيل دخول أو API متصل حتى الآن. المسودات تحفظ في تخزين المتصفح على الجهاز فقط.
+

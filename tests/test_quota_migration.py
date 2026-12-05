@@ -53,6 +53,18 @@ class QuotaMigrationTests(unittest.TestCase):
             WHERE reservation_id=? AND status='reserved'
         """, (NOW + 1, reservation_id))
 
+    def create_neuron_model(
+        self, model_id="model", family_id="family",
+        input_rate=5500, output_rate=36400,
+    ):
+        self.db.execute("""
+            INSERT INTO provider_models (
+              provider_id, model_id, family_id, adapter_id, enabled,
+              quota_unit, input_units_per_token, output_units_per_token
+            ) VALUES ('p1', ?, ?, 'cloudflare-workers-ai', 0,
+                      'micro_neurons', ?, ?)
+        """, (model_id, family_id, input_rate, output_rate))
+
     def create_neuron_window(self, window_id="neurons-day", limit=10_000_000_000):
         self.db.execute("""
             INSERT INTO provider_quota_windows (
@@ -611,6 +623,7 @@ class QuotaMigrationTests(unittest.TestCase):
 
     def test_micro_neuron_settlement_uses_distinct_input_and_output_rates(self):
         self.create_neuron_window()
+        self.create_neuron_model("@cf/zai-org/glm-4.7-flash", "zai")
         self.db.execute("""
             INSERT INTO quota_reservations (
               reservation_id, provider_id, window_id, estimated_tokens,
@@ -646,6 +659,7 @@ class QuotaMigrationTests(unittest.TestCase):
 
     def test_micro_neuron_reservation_cannot_exceed_resource_limit(self):
         self.create_neuron_window(limit=1000)
+        self.create_neuron_model()
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("""
                 INSERT INTO quota_reservations (
@@ -672,6 +686,7 @@ class QuotaMigrationTests(unittest.TestCase):
 
     def test_neuron_unknown_outcome_keeps_resource_reservation(self):
         self.create_neuron_window()
+        self.create_neuron_model()
         self.db.execute("""
             INSERT INTO quota_reservations (
               reservation_id, provider_id, window_id, estimated_tokens,
@@ -700,6 +715,7 @@ class QuotaMigrationTests(unittest.TestCase):
 
     def test_neuron_unit_overrun_holds_provider_even_when_raw_tokens_fit(self):
         self.create_neuron_window()
+        self.create_neuron_model()
         self.db.execute("""
             INSERT INTO quota_reservations (
               reservation_id, provider_id, window_id, estimated_tokens,
@@ -724,6 +740,7 @@ class QuotaMigrationTests(unittest.TestCase):
 
     def test_micro_neuron_overrun_uses_resource_hold_reason_not_token_reason(self):
         self.create_neuron_window()
+        self.create_neuron_model()
         self.db.execute("""
             INSERT INTO quota_reservations (
               reservation_id, provider_id, window_id, estimated_tokens,

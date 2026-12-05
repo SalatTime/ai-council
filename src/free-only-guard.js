@@ -131,16 +131,26 @@ export function checkDispatchEligibility(snapshot, now = Date.now()) {
     return deny("QUOTA_EVIDENCE_STALE", providerId);
   }
 
+  const quotaUnit = quota.quotaUnit ?? "tokens";
+  if (quotaUnit !== "tokens" && quotaUnit !== "micro_neurons") {
+    return deny("QUOTA_UNIT_UNKNOWN", providerId);
+  }
+  const remainingUnits = Number.isSafeInteger(quota.remainingUnits)
+    ? quota.remainingUnits
+    : quotaUnit === "tokens"
+      ? quota.remainingTokens
+      : null;
+
   if (
     !Number.isSafeInteger(quota.remainingRequests) ||
-    !Number.isSafeInteger(quota.remainingTokens) ||
+    !Number.isSafeInteger(remainingUnits) ||
     quota.remainingRequests < 0 ||
-    quota.remainingTokens < 0
+    remainingUnits < 0
   ) {
     return deny("QUOTA_REMAINING_UNKNOWN", providerId);
   }
 
-  if (quota.remainingRequests === 0 || quota.remainingTokens === 0) {
+  if (quota.remainingRequests === 0 || remainingUnits === 0) {
     return deny("FREE_QUOTA_EXHAUSTED", providerId);
   }
 

@@ -17,6 +17,7 @@ class QuotaMigrationTests(unittest.TestCase):
             "0006_free_only_billing_lock.sql",
             "0007_atomic_quota_audit.sql",
             "0008_dispatch_phase_reconciliation.sql",
+            "0009_resource_quota_units.sql",
         ):
             self.db.executescript((MIGRATION_DIR / migration).read_text(encoding="utf-8"))
         self.db.execute("""
@@ -51,6 +52,22 @@ class QuotaMigrationTests(unittest.TestCase):
             UPDATE quota_reservations SET dispatch_started_at_ms=?
             WHERE reservation_id=? AND status='reserved'
         """, (NOW + 1, reservation_id))
+
+    def create_neuron_window(self, window_id="neurons-day", limit=10_000_000_000):
+        self.db.execute("""
+            INSERT INTO provider_quota_windows (
+              provider_id, window_id, quota_state, evidence_source,
+              evidence_checked_at_ms, evidence_valid_until_ms,
+              request_limit, token_limit, window_starts_at_ms, window_ends_at_ms,
+              quota_unit, unit_limit
+            ) VALUES (
+              'p1', ?, 'available', 'provider_dashboard', ?, ?,
+              20, 0, ?, ?, 'micro_neurons', ?
+            )
+        """, (
+            window_id, NOW - 1000, NOW + 60_000,
+            NOW - 86_400_000, NOW + 60_000, limit,
+        ))
 
     def test_atomic_reservation_accounts_reserved_capacity(self):
         self.reserve("r1", 400)
@@ -576,6 +593,153 @@ class QuotaMigrationTests(unittest.TestCase):
         """).fetchone()
         self.assertEqual(state, ("reserved",))
         self.assertEqual(counters, (1, 400))
+
+
+    def test_token_windows_backfill_and_keep_legacy_counters_in_sync(self):
+        row = self.db.execute("""
+            SELECT quota_unit, token_limit, unit_limit, used_tokens, used_units,
+                   reserved_tokens, reserved_units
+            FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        self.assertEqual(row, ("tokens", 1000, 1000, 0, 0, 0, 0))
+        self.reserve("r-unit-token", 250)
+        reserved = self.db.execute("""
+            SELECT reserved_tokens, reserved_units
+            FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        self.assertEqual(reserved, (250, 250))
+
+    def test_micro_neuron_settlement_uses_distinct_input_and_output_rates(self):
+        self.create_neuron_window()
+        self.db.execute("""
+            INSERT INTO quota_reservations (
+              reservation_id, provider_id, window_id, estimated_tokens,
+              estimated_units, quota_unit, status, created_at_ms, model_id, family_id
+            ) VALUES ('r-neuron-settle','p1','neurons-day',600,30000000,
+                      'micro_neurons','reserved',?,'@cf/zai-org/glm-4.7-flash','zai')
+        """, (NOW,))
+        self.db.execute("""
+            UPDATE quota_reservations SET dispatch_started_at_ms=?
+            WHERE reservation_id='r-neuron-settle'
+        """, (NOW + 1,))
+        self.db.execute("""
+            UPDATE quota_reservations
+            SET status='settled', actual_tokens=5, actual_units=120200,
+                input_tokens=2, output_tokens=3, settled_at_ms=?
+            WHERE reservation_id='r-neuron-settle'
+        """, (NOW + 2,))
+        row = self.db.execute("""
+            SELECT quota_unit, unit_limit, used_units, reserved_units,
+                   used_tokens, reserved_tokens, used_requests, reserved_requests
+            FROM provider_quota_windows
+            WHERE provider_id='p1' AND window_id='neurons-day'
+        """).fetchone()
+        self.assertEqual(row, (
+            "micro_neurons", 10_000_000_000, 120200, 0, 5, 0, 1, 0,
+        ))
+        audit = self.db.execute("""
+            SELECT input_tokens, output_tokens, event_type
+            FROM provider_audit_events
+            WHERE event_id='quota-reservation:r-neuron-settle:settled'
+        """).fetchone()
+        self.assertEqual(audit, (2, 3, "provider_call_completed"))
+
+    def test_micro_neuron_reservation_cannot_exceed_resource_limit(self):
+        self.create_neuron_window(limit=1000)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                INSERT INTO quota_reservations (
+                  reservation_id, provider_id, window_id, estimated_tokens,
+                  estimated_units, quota_unit, status, created_at_ms, model_id, family_id
+                ) VALUES ('r-neuron-over-limit','p1','neurons-day',10,1001,
+                          'micro_neurons','reserved',?,'model','family')
+            """, (NOW,))
+        row = self.db.execute("""
+            SELECT reserved_requests, reserved_units
+            FROM provider_quota_windows WHERE provider_id='p1' AND window_id='neurons-day'
+        """).fetchone()
+        self.assertEqual(row, (0, 0))
+
+    def test_reservation_unit_must_match_quota_window(self):
+        self.create_neuron_window()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                INSERT INTO quota_reservations (
+                  reservation_id, provider_id, window_id, estimated_tokens,
+                  status, created_at_ms, model_id, family_id
+                ) VALUES ('r-wrong-unit','p1','neurons-day',10,'reserved',?,'model','family')
+            """, (NOW,))
+
+    def test_neuron_unknown_outcome_keeps_resource_reservation(self):
+        self.create_neuron_window()
+        self.db.execute("""
+            INSERT INTO quota_reservations (
+              reservation_id, provider_id, window_id, estimated_tokens,
+              estimated_units, quota_unit, status, created_at_ms, model_id, family_id
+            ) VALUES ('r-neuron-unknown','p1','neurons-day',400,8000000,
+                      'micro_neurons','reserved',?,'model','family')
+        """, (NOW,))
+        self.db.execute("""
+            UPDATE quota_reservations SET dispatch_started_at_ms=?
+            WHERE reservation_id='r-neuron-unknown'
+        """, (NOW + 1,))
+        self.db.execute("""
+            UPDATE quota_reservations
+            SET status='unknown', terminal_reason='unknown_outcome', settled_at_ms=?
+            WHERE reservation_id='r-neuron-unknown'
+        """, (NOW + 2,))
+        counters = self.db.execute("""
+            SELECT reserved_requests, reserved_units, used_units
+            FROM provider_quota_windows WHERE provider_id='p1' AND window_id='neurons-day'
+        """).fetchone()
+        hold = self.db.execute("""
+            SELECT dispatch_hold FROM provider_controls WHERE provider_id='p1'
+        """).fetchone()
+        self.assertEqual(counters, (1, 8000000, 0))
+        self.assertEqual(hold, (1,))
+
+    def test_neuron_unit_overrun_holds_provider_even_when_raw_tokens_fit(self):
+        self.create_neuron_window()
+        self.db.execute("""
+            INSERT INTO quota_reservations (
+              reservation_id, provider_id, window_id, estimated_tokens,
+              estimated_units, quota_unit, status, created_at_ms, model_id, family_id
+            ) VALUES ('r-neuron-overrun','p1','neurons-day',100,50000,
+                      'micro_neurons','reserved',?,'model','family')
+        """, (NOW,))
+        self.db.execute("""
+            UPDATE quota_reservations SET dispatch_started_at_ms=?
+            WHERE reservation_id='r-neuron-overrun'
+        """, (NOW + 1,))
+        self.db.execute("""
+            UPDATE quota_reservations
+            SET status='settled', actual_tokens=2, actual_units=60000,
+                input_tokens=1, output_tokens=1, settled_at_ms=?
+            WHERE reservation_id='r-neuron-overrun'
+        """, (NOW + 2,))
+        hold = self.db.execute("""
+            SELECT dispatch_hold, hold_reason FROM provider_controls WHERE provider_id='p1'
+        """).fetchone()
+        self.assertEqual(hold, (1, "resource_usage_exceeded_reservation"))
+
+    def test_micro_neuron_model_requires_explicit_input_and_output_rates(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                INSERT INTO provider_models (
+                  provider_id, model_id, family_id, adapter_id, quota_unit
+                ) VALUES ('p1','model-neuron','family','adapter','micro_neurons')
+            """)
+        self.db.execute("""
+            INSERT INTO provider_models (
+              provider_id, model_id, family_id, adapter_id, quota_unit,
+              input_units_per_token, output_units_per_token
+            ) VALUES ('p1','model-neuron','family','adapter','micro_neurons',5500,36400)
+        """)
+        row = self.db.execute("""
+            SELECT quota_unit, input_units_per_token, output_units_per_token
+            FROM provider_models WHERE provider_id='p1' AND model_id='model-neuron'
+        """).fetchone()
+        self.assertEqual(row, ("micro_neurons", 5500, 36400))
 
 if __name__ == "__main__":
     unittest.main()

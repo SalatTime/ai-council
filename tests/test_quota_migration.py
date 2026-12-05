@@ -41,13 +41,16 @@ class QuotaMigrationTests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
 
-    def reserve(self, reservation_id, tokens=400):
+    def reserve_before_dispatch(self, reservation_id, tokens=400):
         self.db.execute("""
             INSERT INTO quota_reservations (
               reservation_id, provider_id, window_id, estimated_tokens,
               status, created_at_ms, model_id, family_id
             ) VALUES (?, 'p1', 'day-1', ?, 'reserved', ?, 'test/model', 'test-family')
         """, (reservation_id, tokens, NOW))
+
+    def reserve(self, reservation_id, tokens=400):
+        self.reserve_before_dispatch(reservation_id, tokens)
         self.db.execute("""
             UPDATE quota_reservations SET dispatch_started_at_ms=?
             WHERE reservation_id=? AND status='reserved'
@@ -201,7 +204,7 @@ class QuotaMigrationTests(unittest.TestCase):
             self.reserve("r-after-overrun", 100)
 
     def test_release_returns_capacity_only_for_confirmed_not_sent(self):
-        self.reserve("r1", 400)
+        self.reserve_before_dispatch("r1", 400)
         self.db.execute("""
             UPDATE quota_reservations SET status='released', terminal_reason='adapter_confirmed_not_sent', settled_at_ms=?
             WHERE reservation_id='r1'
@@ -211,6 +214,25 @@ class QuotaMigrationTests(unittest.TestCase):
             FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
         """).fetchone()
         self.assertEqual(row, (0, 0))
+
+    def test_dispatched_reservation_cannot_be_released_even_if_adapter_claims_not_sent(self):
+        self.reserve("r-dispatched", 400)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations
+                SET status='released', terminal_reason='adapter_confirmed_not_sent', settled_at_ms=?
+                WHERE reservation_id='r-dispatched'
+            """, (NOW + 2,))
+        row = self.db.execute("""
+            SELECT status, dispatch_started_at_ms FROM quota_reservations
+            WHERE reservation_id='r-dispatched'
+        """).fetchone()
+        counters = self.db.execute("""
+            SELECT reserved_requests, reserved_tokens
+            FROM provider_quota_windows WHERE provider_id='p1' AND window_id='day-1'
+        """).fetchone()
+        self.assertEqual(row, ("reserved", NOW + 1))
+        self.assertEqual(counters, (1, 400))
 
     def test_unknown_outcome_keeps_reservation_and_holds_provider(self):
         self.reserve("r1", 400)
@@ -416,7 +438,7 @@ class QuotaMigrationTests(unittest.TestCase):
         ))
 
     def test_confirmed_not_sent_release_is_audited_atomically(self):
-        self.reserve("r-not-sent", 400)
+        self.reserve_before_dispatch("r-not-sent", 400)
         self.db.execute("""
             UPDATE quota_reservations SET status='released', terminal_reason='adapter_confirmed_not_sent', settled_at_ms=?
             WHERE reservation_id='r-not-sent'
@@ -581,7 +603,7 @@ class QuotaMigrationTests(unittest.TestCase):
         self.assertEqual(counters, (1, 400))
 
     def test_release_audit_insert_failure_does_not_refund_quota(self):
-        self.reserve("r-audit-release-fail", 400)
+        self.reserve_before_dispatch("r-audit-release-fail", 400)
         self.db.execute("""
             INSERT INTO provider_audit_events (
               event_id, event_type, provider_id, model_id, family_id, reason, occurred_at_ms

@@ -8,6 +8,7 @@
 # OIDC_AUDIENCE            API audience that the provider puts in access tokens.
 # OIDC_JWKS_URL            Fixed HTTPS URL of the provider's signing-key set.
 # OIDC_ALLOWED_SUBJECTS    Exact comma-separated sub claim(s) allowed to use Council.
+# OIDC_ALLOWED_CLIENT_IDS  Exact native-app azp/client_id claim(s) allowed to call the API.
 # Do not put access tokens, refresh tokens, client secrets, or provider API keys here.
 name = "ai-council-staging"
 main = "worker/index.js"

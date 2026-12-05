@@ -393,14 +393,10 @@ export function createCouncilGateway(deps) {
           maxOutputTokens: MAX_OUTPUT_TOKENS,
         }, providerRequestTimeoutMs);
       } catch (error) {
-        const definitelyNotSent = error && error.dispatchState === "not_sent";
-        if (definitelyNotSent) {
-          if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId, clock()))) {
-            return json(503, { error: "RESERVATION_RELEASE_FAILED_PROVIDER_SELECTION_STOPPED" });
-          }
-          return json(502, { error: "PROVIDER_REQUEST_NOT_SENT" });
-        }
-
+        // The durable dispatch marker has already been written. An adapter error
+        // cannot safely prove that the remote provider did not receive the request:
+        // a fetch may have started before an abort or transport failure. Never
+        // release this reservation or try another provider after this point.
         const safety = await markUnknownAndHold(
           deps.quotaLedger, reservationId, candidate.providerId, "unknown_outcome",
         );
@@ -417,6 +413,7 @@ export function createCouncilGateway(deps) {
         result.modelId !== candidate.modelId ||
         !result.usage ||
         !validTokenCount(result.usage.inputTokens) ||
+        result.usage.inputTokens === 0 ||
         !validTokenCount(result.usage.outputTokens) ||
         !Number.isSafeInteger(result.usage.inputTokens + result.usage.outputTokens)
       ) {

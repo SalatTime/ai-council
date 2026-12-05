@@ -69,6 +69,7 @@ https://support.auth0.com/center/s/article/How-to-use-Token-Expiration-For-Brows
 - `OIDC_AUDIENCE`: `https://ai-council-api.example`
 - `OIDC_JWKS_URL`: `https://TENANT.REGION.auth0.com/.well-known/jwks.json`
 - `OIDC_ALLOWED_SUBJECTS`: معرّف مستخدم المالك الدقيق من مطالبة `sub`/حقل User ID في Auth0، مثل قيمة على هيئة `auth0|...`. **لا تستخدم البريد الإلكتروني بدلًا منه ولا تخمّن هذه القيمة.**
+- `OIDC_ALLOWED_CLIENT_IDS`: قيمة **Client ID** الخاصة بتطبيق Native الذي أنشأته في الخطوة 3. يقارن الخادم هذه القيمة بمطالبة `azp` في ملف Auth0 الافتراضي، أو `client_id` عند اختيار ملف RFC 9068. لا تترك القائمة فارغة ولا تسمح بمعرّف تطبيق آخر.
 
 يجب أن يتطابق نطاق JWKS مع أصل Issuer؛ يتحقق الكود من ذلك. لا تستخدم نطاقًا مخصصًا.
 
@@ -95,7 +96,7 @@ https://support.auth0.com/center/s/article/How-to-use-Token-Expiration-For-Brows
 2. استخراج issuer وJWKS وAPI audience وUser ID المصرح به.
 3. إعداد المتغيرات على Worker تجريبي فقط بعد التحقق من خطة Cloudflare Free.
 4. اختبار تسجيل دخول PKCE من تطبيق تجريبي، ثم اختبار رمز صحيح ورمز من مستخدم غير مصرح به ورمز منتهي.
-5. التأكد من رفض أي `sub` خارج قائمة المالك.
+5. التأكد من رفض أي `sub` خارج قائمة المالك، وأي `azp/client_id` خارج قائمة Client IDs المصرح بها.
 6. إبقاء جميع Provider Adapters معطلة؛ لا يختبر هذا المسار أي نموذج أو API مدفوع.
 
 ## قيود وقرارات معلقة

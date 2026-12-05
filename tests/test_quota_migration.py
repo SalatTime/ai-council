@@ -781,6 +781,79 @@ class QuotaMigrationTests(unittest.TestCase):
         """).fetchone()
         self.assertEqual(hold, (1, "usage_exceeded_reservation"))
 
+    def test_micro_neuron_reservation_rejects_rates_not_matching_model_registry(self):
+        self.create_neuron_window()
+        self.create_neuron_model("model", "family", 5500, 36400)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                INSERT INTO quota_reservations (
+                  reservation_id, provider_id, window_id, estimated_tokens,
+                  estimated_units, quota_unit, status, created_at_ms, model_id, family_id,
+                  input_units_per_token, output_units_per_token
+                ) VALUES ('r-wrong-rates','p1','neurons-day',100,900000,
+                          'micro_neurons','reserved',?,'model','family',5500,36000)
+            """, (NOW,))
+        counters = self.db.execute("""
+            SELECT reserved_requests, reserved_units FROM provider_quota_windows
+            WHERE provider_id='p1' AND window_id='neurons-day'
+        """).fetchone()
+        self.assertEqual(counters, (0, 0))
+
+    def test_micro_neuron_rates_are_immutable_after_reservation(self):
+        self.create_neuron_window()
+        self.create_neuron_model("model", "family", 5500, 36400)
+        self.db.execute("""
+            INSERT INTO quota_reservations (
+              reservation_id, provider_id, window_id, estimated_tokens,
+              estimated_units, quota_unit, status, created_at_ms, model_id, family_id,
+              input_units_per_token, output_units_per_token
+            ) VALUES ('r-rate-immutable','p1','neurons-day',100,500000,
+                      'micro_neurons','reserved',?,'model','family',5500,36400)
+        """, (NOW,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations SET output_units_per_token=1
+                WHERE reservation_id='r-rate-immutable'
+            """)
+        stored = self.db.execute("""
+            SELECT input_units_per_token, output_units_per_token
+            FROM quota_reservations WHERE reservation_id='r-rate-immutable'
+        """).fetchone()
+        self.assertEqual(stored, (5500, 36400))
+
+    def test_micro_neuron_settlement_rejects_incorrect_resource_charge(self):
+        self.create_neuron_window()
+        self.create_neuron_model("model", "family", 5500, 36400)
+        self.db.execute("""
+            INSERT INTO quota_reservations (
+              reservation_id, provider_id, window_id, estimated_tokens,
+              estimated_units, quota_unit, status, created_at_ms, model_id, family_id,
+              input_units_per_token, output_units_per_token
+            ) VALUES ('r-neuron-bad-settle','p1','neurons-day',100,500000,
+                      'micro_neurons','reserved',?,'model','family',5500,36400)
+        """, (NOW,))
+        self.db.execute("""
+            UPDATE quota_reservations SET dispatch_started_at_ms=?
+            WHERE reservation_id='r-neuron-bad-settle'
+        """, (NOW + 1,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("""
+                UPDATE quota_reservations
+                SET status='settled', actual_tokens=5, actual_units=100,
+                    input_tokens=2, output_tokens=3, settled_at_ms=?
+                WHERE reservation_id='r-neuron-bad-settle'
+            """, (NOW + 2,))
+        row = self.db.execute("""
+            SELECT status, actual_units FROM quota_reservations
+            WHERE reservation_id='r-neuron-bad-settle'
+        """).fetchone()
+        counters = self.db.execute("""
+            SELECT used_units, reserved_units FROM provider_quota_windows
+            WHERE provider_id='p1' AND window_id='neurons-day'
+        """).fetchone()
+        self.assertEqual(row, ("reserved", None))
+        self.assertEqual(counters, (0, 500000))
+
     def test_micro_neuron_model_requires_explicit_input_and_output_rates(self):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("""

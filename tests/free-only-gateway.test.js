@@ -209,13 +209,13 @@ test("reserves before dispatch and does not dispatch if reservation is denied", 
   assert.equal(calls.dispatched, 0);
 });
 
-test("does not call a provider when the pre-dispatch marker cannot be confirmed", async () => {
+test("does not call a provider or release when the dispatch marker write is uncertain", async () => {
   const { handler, calls } = makeHarness({ dispatchStartError: new Error("D1 unavailable") });
   const response = await handler(request({prompt:"Hello",role:"analysis",dataClassification:"PUBLIC"}));
   assert.equal(response.status,503);
-  assert.equal((await response.json()).error,"DISPATCH_MARKER_FAILED_NO_PROVIDER_REQUEST_SENT");
+  assert.equal((await response.json()).error,"DISPATCH_MARKER_UNCONFIRMED_NO_RETRY");
   assert.equal(calls.dispatched,0);
-  assert.equal(calls.released,1);
+  assert.equal(calls.released,0);
 });
 
 test("bounds a stalled provider request and records an unknown outcome without retry", async () => {

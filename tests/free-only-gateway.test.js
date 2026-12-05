@@ -344,6 +344,8 @@ test("reservation and settlement carry exact model identity and usage", async ()
     estimatedTokens: 612,
     estimatedUnits: 612,
     quotaUnit: "tokens",
+    inputUnitsPerToken: 1,
+    outputUnitsPerToken: 1,
     modelId: candidate.modelId,
     familyId: candidate.familyId,
     now: NOW,

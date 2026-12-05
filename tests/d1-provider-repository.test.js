@@ -182,6 +182,7 @@ test("provider snapshot returns explicit micro-neuron units without treating the
   );
   assert.equal(snapshot.quota.quotaUnit, "micro_neurons");
   assert.equal(snapshot.quota.remainingUnits, 9_997_000_000);
+  assert.equal(snapshot.quota.remainingTokens, null);
   assert.equal(checkDispatchEligibility(snapshot, NOW).allowed, true);
 });
 

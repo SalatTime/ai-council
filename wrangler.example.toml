@@ -1,0 +1,28 @@
+# STAGING-ONLY Worker configuration.
+# Never point this example at the production database ai-council-db.
+# Replace the UUID only with the verified ai-council-staging database id.
+# Never add billing, Paid plan settings, or API key values here.
+#
+# Required non-secret Worker variables must be configured in the dashboard:
+# OIDC_ISSUER              Exact HTTPS issuer URL from the identity provider.
+# OIDC_AUDIENCE            API audience that the provider puts in access tokens.
+# OIDC_JWKS_URL            Fixed HTTPS URL of the provider's signing-key set.
+# OIDC_ALLOWED_SUBJECTS    Exact comma-separated sub claim(s) allowed to use Council.
+# OIDC_ALLOWED_CLIENT_IDS  Exact native-app azp/client_id claim(s) allowed to call the API.
+# Do not put access tokens, refresh tokens, client secrets, or provider API keys here.
+name = "ai-council-staging"
+main = "worker/index.js"
+compatibility_date = "2026-12-04"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ai-council-staging"
+database_id = "REPLACE_WITH_STAGING_DATABASE_UUID"
+migrations_dir = "migrations"
+
+[observability]
+enabled = false
+
+[triggers]
+# Free-plan stale-reservation reconciliation, every five minutes UTC.
+crons = ["*/5 * * * *"]

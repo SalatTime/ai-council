@@ -627,9 +627,10 @@ class QuotaMigrationTests(unittest.TestCase):
         self.db.execute("""
             INSERT INTO quota_reservations (
               reservation_id, provider_id, window_id, estimated_tokens,
-              estimated_units, quota_unit, status, created_at_ms, model_id, family_id
+              estimated_units, quota_unit, status, created_at_ms, model_id, family_id,
+              input_units_per_token, output_units_per_token
             ) VALUES ('r-neuron-settle','p1','neurons-day',600,30000000,
-                      'micro_neurons','reserved',?,'@cf/zai-org/glm-4.7-flash','zai')
+                      'micro_neurons','reserved',?,'@cf/zai-org/glm-4.7-flash','zai',5500,36400)
         """, (NOW,))
         self.db.execute("""
             UPDATE quota_reservations SET dispatch_started_at_ms=?
@@ -664,9 +665,10 @@ class QuotaMigrationTests(unittest.TestCase):
             self.db.execute("""
                 INSERT INTO quota_reservations (
                   reservation_id, provider_id, window_id, estimated_tokens,
-                  estimated_units, quota_unit, status, created_at_ms, model_id, family_id
+                  estimated_units, quota_unit, status, created_at_ms, model_id, family_id,
+                  input_units_per_token, output_units_per_token
                 ) VALUES ('r-neuron-over-limit','p1','neurons-day',10,1001,
-                          'micro_neurons','reserved',?,'model','family')
+                          'micro_neurons','reserved',?,'model','family',5500,36400)
             """, (NOW,))
         row = self.db.execute("""
             SELECT reserved_requests, reserved_units
@@ -690,9 +692,10 @@ class QuotaMigrationTests(unittest.TestCase):
         self.db.execute("""
             INSERT INTO quota_reservations (
               reservation_id, provider_id, window_id, estimated_tokens,
-              estimated_units, quota_unit, status, created_at_ms, model_id, family_id
+              estimated_units, quota_unit, status, created_at_ms, model_id, family_id,
+              input_units_per_token, output_units_per_token
             ) VALUES ('r-neuron-unknown','p1','neurons-day',400,8000000,
-                      'micro_neurons','reserved',?,'model','family')
+                      'micro_neurons','reserved',?,'model','family',5500,36400)
         """, (NOW,))
         self.db.execute("""
             UPDATE quota_reservations SET dispatch_started_at_ms=?
@@ -719,9 +722,10 @@ class QuotaMigrationTests(unittest.TestCase):
         self.db.execute("""
             INSERT INTO quota_reservations (
               reservation_id, provider_id, window_id, estimated_tokens,
-              estimated_units, quota_unit, status, created_at_ms, model_id, family_id
+              estimated_units, quota_unit, status, created_at_ms, model_id, family_id,
+              input_units_per_token, output_units_per_token
             ) VALUES ('r-neuron-overrun','p1','neurons-day',100,50000,
-                      'micro_neurons','reserved',?,'model','family')
+                      'micro_neurons','reserved',?,'model','family',5500,36400)
         """, (NOW,))
         self.db.execute("""
             UPDATE quota_reservations SET dispatch_started_at_ms=?
@@ -744,9 +748,10 @@ class QuotaMigrationTests(unittest.TestCase):
         self.db.execute("""
             INSERT INTO quota_reservations (
               reservation_id, provider_id, window_id, estimated_tokens,
-              estimated_units, quota_unit, status, created_at_ms, model_id, family_id
+              estimated_units, quota_unit, status, created_at_ms, model_id, family_id,
+              input_units_per_token, output_units_per_token
             ) VALUES ('r-neuron-double-overrun','p1','neurons-day',1,50000,
-                      'micro_neurons','reserved',?,'model','family')
+                      'micro_neurons','reserved',?,'model','family',5500,36400)
         """, (NOW,))
         self.db.execute("""
             UPDATE quota_reservations SET dispatch_started_at_ms=?

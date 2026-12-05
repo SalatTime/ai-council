@@ -1,5 +1,6 @@
-# Copy to wrangler.toml only after the user has verified Cloudflare Workers Free.
-# Replace the database_id only after creating ONE D1 database on the Free plan.
+# STAGING-ONLY Worker configuration.
+# Never point this example at the production database ai-council-db.
+# Replace the UUID only with the verified ai-council-staging database id.
 # Never add billing, Paid plan settings, or API key values here.
 #
 # Required non-secret Worker variables must be configured in the dashboard:
@@ -8,14 +9,14 @@
 # OIDC_JWKS_URL            Fixed HTTPS URL of the provider's signing-key set.
 # OIDC_ALLOWED_SUBJECTS    Exact comma-separated sub claim(s) allowed to use Council.
 # Do not put access tokens, refresh tokens, client secrets, or provider API keys here.
-name = "ai-council"
+name = "ai-council-staging"
 main = "worker/index.js"
 compatibility_date = "2026-12-04"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "ai-council-db"
-database_id = "REPLACE_AFTER_FREE_D1_CREATION"
+database_name = "ai-council-staging"
+database_id = "REPLACE_WITH_STAGING_DATABASE_UUID"
 migrations_dir = "migrations"
 
 [observability]

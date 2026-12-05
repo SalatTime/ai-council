@@ -58,6 +58,10 @@ test("candidate selection is server-filtered by role, verified free state and cu
   assert.match(db.last.sql, /pending\.provider_id = m\.provider_id/);
   assert.match(db.last.sql, /pending\.status = 'reserved'/);
   assert.match(db.last.sql, /q\.used_requests \+ q\.reserved_requests < q\.request_limit/);
+  assert.match(db.last.sql, /q\.quota_unit = m\.quota_unit/);
+  assert.match(db.last.sql, /q\.used_units \+ q\.reserved_units < q\.unit_limit/);
+  assert.equal(candidates[0].quotaUnit, "tokens");
+  assert.equal(candidates[0].inputUnitsPerToken, 1);
   assert.deepEqual(db.last.values.slice(0, 5), ["analysis", NOW, NOW, NOW, NOW]);
 });
 
@@ -104,8 +108,10 @@ test("provider snapshot maps storage state into the free-only dispatch guard", a
   };
   const repo = new D1ProviderRepository(db);
   const snapshot = await repo.getSnapshot("groq-account", "day-2026-12-04", NOW);
+  assert.equal(snapshot.quota.quotaUnit, "tokens");
   assert.equal(snapshot.quota.remainingRequests, 88);
   assert.equal(snapshot.quota.remainingTokens, 75000);
+  assert.equal(snapshot.quota.remainingUnits, 75000);
   assert.equal(checkDispatchEligibility(snapshot, NOW).allowed, true);
 });
 
@@ -155,3 +161,46 @@ test("secret store returns null when Worker secret is absent", async () => {
   assert.equal(await store.getApiKey("groq-account"), null);
 });
 
+test("provider snapshot returns explicit micro-neuron units without treating them as tokens", async () => {
+  const db = new FakeD1();
+  db.row = {
+    provider_id: "cloudflare-account", free_status: "VERIFIED_FREE", enabled: 1,
+    billing_verified: 1, official_evidence_verified: 1,
+    registry_evidence_valid_until_ms: NOW + 7 * 86_400_000,
+    human_approved: 1, trial_approved: 0, trial_ends_at_ms: null,
+    restrictions_acknowledged: 0, paid_path_enabled: 0,
+    auto_recharge_enabled: 0, card_required: 0, card_present: 0, dispatch_hold: 0,
+    quota_state: "available", evidence_source: "provider_dashboard",
+    evidence_checked_at_ms: NOW - 1000, evidence_valid_until_ms: NOW + 60_000,
+    request_limit: 100, token_limit: 0, used_requests: 2, used_tokens: 40,
+    reserved_requests: 1, reserved_tokens: 100,
+    quota_unit: "micro_neurons", unit_limit: 10_000_000_000,
+    used_units: 2_000_000, reserved_units: 1_000_000,
+  };
+  const snapshot = await new D1ProviderRepository(db).getSnapshot(
+    "cloudflare-account", "day-2026-12-05", NOW,
+  );
+  assert.equal(snapshot.quota.quotaUnit, "micro_neurons");
+  assert.equal(snapshot.quota.remainingUnits, 9_997_000_000);
+  assert.equal(checkDispatchEligibility(snapshot, NOW).allowed, true);
+});
+
+test("candidate selection exposes server-controlled resource-unit model rates", async () => {
+  const db = new FakeD1();
+  db.rows = [{
+    providerId: "cloudflare-account",
+    adapterId: "cloudflare-workers-ai",
+    modelId: "@cf/zai-org/glm-4.7-flash",
+    familyId: "zai",
+    windowId: "day-2026-12-05",
+    quotaUnit: "micro_neurons",
+    inputUnitsPerToken: 5500,
+    outputUnitsPerToken: 36400,
+  }];
+  const candidates = await new D1ProviderRepository(db).selectCandidates({
+    role: "analysis", dataClassification: "PUBLIC", now: NOW,
+  });
+  assert.equal(candidates[0].quotaUnit, "micro_neurons");
+  assert.equal(candidates[0].inputUnitsPerToken, 5500);
+  assert.equal(candidates[0].outputUnitsPerToken, 36400);
+});

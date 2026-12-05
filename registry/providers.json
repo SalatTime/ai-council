@@ -30,12 +30,12 @@
       "discoverySources": [
         {
           "url": "https://console.groq.com/docs/rate-limits",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         },
         {
           "url": "https://console.groq.com/docs/billing-faqs",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         }
       ],
@@ -49,22 +49,22 @@
       "discoverySources": [
         {
           "url": "https://ai.google.dev/gemini-api/docs/pricing",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         },
         {
           "url": "https://ai.google.dev/gemini-api/docs/rate-limits",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         },
         {
           "url": "https://ai.google.dev/gemini-api/docs/available-regions",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         },
         {
           "url": "https://ai.google.dev/gemini-api/docs/terms",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         }
       ],
@@ -78,17 +78,17 @@
       "discoverySources": [
         {
           "url": "https://openrouter.ai/collections/free-models",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         },
         {
           "url": "https://openrouter.ai/pricing",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         },
         {
           "url": "https://openrouter.ai/support",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         }
       ],
@@ -102,32 +102,32 @@
       "discoverySources": [
         {
           "url": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         },
         {
           "url": "https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         },
         {
           "url": "https://developers.cloudflare.com/d1/platform/limits/",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         },
         {
           "url": "https://developers.cloudflare.com/d1/reference/faq/",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         },
         {
           "url": "https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         },
         {
           "url": "https://developers.cloudflare.com/workers/platform/limits/",
-          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         }
       ],

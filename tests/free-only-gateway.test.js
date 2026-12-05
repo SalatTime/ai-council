@@ -252,17 +252,36 @@ test("does not retry after an unknown provider outcome and places provider on ho
   assert.equal(calls.held, 1);
 });
 
-test("releases reservation only when adapter guarantees request was not sent", async () => {
-  const error = new Error("local validation failed");
+test("treats adapter not-sent claims after dispatch as unknown and holds provider", async () => {
+  const error = new Error("adapter claims not sent after dispatch marker");
   error.dispatchState = "not_sent";
   const { handler, calls } = makeHarness({ adapterError: error });
   const response = await handler(request({
     prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
   }));
   assert.equal(response.status, 502);
-  assert.equal(calls.released, 1);
-  assert.equal(calls.unknown, 0);
+  assert.equal(calls.released, 0);
+  assert.equal(calls.unknown, 1);
+  assert.equal(calls.held, 1);
   assert.equal(calls.dispatched, 1);
+});
+
+test("rejects zero input usage as unverified after a non-empty prompt", async () => {
+  const { handler, calls } = makeHarness({
+    adapterResult: {
+      text: "A response was returned",
+      modelId: "openai/gpt-oss-120b",
+      usage: { inputTokens: 0, outputTokens: 0 },
+    },
+  });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 502);
+  assert.equal(calls.settled, 0);
+  assert.equal(calls.released, 0);
+  assert.equal(calls.unknown, 1);
+  assert.equal(calls.held, 1);
 });
 
 test("holds provider if returned model identity differs from selected model", async () => {

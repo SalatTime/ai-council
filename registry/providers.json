@@ -26,32 +26,111 @@
       "providerId": "groq",
       "displayName": "Groq",
       "status": "BILLING_RISK",
-      "reason": "Candidate only; re-verify current account, model, quota and billing terms before activation.",
-      "discoverySources": [],
+      "reason": "BILLING_RISK: Free tier exists, but published table shows Developer-tier base limits and exact organization limits are account-specific. Developer upgrade requires a valid payment method. Free quota and account signup/card conditions remain unverified.",
+      "discoverySources": [
+        {
+          "url": "https://console.groq.com/docs/rate-limits",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        },
+        {
+          "url": "https://console.groq.com/docs/billing-faqs",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        }
+      ],
       "officialEvidence": []
     },
     {
       "providerId": "google-gemini",
       "displayName": "Google Gemini API",
       "status": "BILLING_RISK",
-      "reason": "Candidate only; verify the exact free-tier model, regional eligibility, data-use terms and quota before activation.",
-      "discoverySources": [],
+      "reason": "BILLING_RISK: Free access is limited to selected models; Free-tier content may be used to improve Google products. Algeria is supported, but this project's exact model quota, verification requirements, and billing/card state are unverified.",
+      "discoverySources": [
+        {
+          "url": "https://ai.google.dev/gemini-api/docs/pricing",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        },
+        {
+          "url": "https://ai.google.dev/gemini-api/docs/rate-limits",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        },
+        {
+          "url": "https://ai.google.dev/gemini-api/docs/available-regions",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        },
+        {
+          "url": "https://ai.google.dev/gemini-api/docs/terms",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        }
+      ],
       "officialEvidence": []
     },
     {
       "providerId": "openrouter",
       "displayName": "OpenRouter",
       "status": "BILLING_RISK",
-      "reason": "Candidate only; verify the exact :free model, request limits and no-credit/no-paid-fallback behavior.",
-      "discoverySources": [],
+      "reason": "BILLING_RISK: Exact :free variants are $0 without a credit purchase, but default limit is 50 requests/day and 20/minute; 1,000/day requires buying $10 credits, forbidden here. One API key can access both Free and Paid models; exact model/provider routing must be strictly allowlisted.",
+      "discoverySources": [
+        {
+          "url": "https://openrouter.ai/collections/free-models",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        },
+        {
+          "url": "https://openrouter.ai/pricing",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        },
+        {
+          "url": "https://openrouter.ai/support",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        }
+      ],
       "officialEvidence": []
     },
     {
       "providerId": "cloudflare-workers-ai",
       "displayName": "Cloudflare Workers AI",
       "status": "BILLING_RISK",
-      "reason": "Candidate only; verify account eligibility, daily quota, billing controls and exact model availability.",
-      "discoverySources": [],
+      "reason": "BILLING_RISK: Workers Free includes 10,000 Neurons/day and fails after quota exhaustion, but some models require a paid plan or billing method. Exact free model, account billing/card state, and D1 staging eligibility remain unverified.",
+      "discoverySources": [
+        {
+          "url": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        },
+        {
+          "url": "https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        },
+        {
+          "url": "https://developers.cloudflare.com/d1/platform/limits/",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        },
+        {
+          "url": "https://developers.cloudflare.com/d1/reference/faq/",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        },
+        {
+          "url": "https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        },
+        {
+          "url": "https://developers.cloudflare.com/workers/platform/limits/",
+          "discoveredAt": "2026-12-05T12:30:00+01:00",
+          "proofOfFreeAccess": false
+        }
+      ],
       "officialEvidence": []
     }
   ]

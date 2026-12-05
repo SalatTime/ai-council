@@ -106,7 +106,7 @@ export class D1QuotaLedger {
     ) throw new TypeError("Invalid reservation release input.");
     const result = await this.database.prepare(
       "UPDATE quota_reservations SET status='released', terminal_reason=?, settled_at_ms=? " +
-      "WHERE reservation_id=? AND status='reserved'",
+      "WHERE reservation_id=? AND status='reserved' AND dispatch_started_at_ms IS NULL",
     ).bind(reason, now, reservationId).run();
     if (!result?.meta || result.meta.changes !== 1) throw new Error("QUOTA_RESERVATION_RELEASE_NOT_APPLIED");
   }

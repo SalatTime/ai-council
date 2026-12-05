@@ -148,16 +148,31 @@ async function seedFixture() {
 }
 
 async function cleanupFixture() {
-  // This is a unique, synthetic provider used only by this script.
-  await query("DELETE FROM quota_reservations WHERE provider_id=?", [providerId]);
-  await query("DELETE FROM provider_audit_events WHERE provider_id=?", [providerId]);
-  await query("DELETE FROM provider_models WHERE provider_id=?", [providerId]);
-  await query("DELETE FROM provider_quota_windows WHERE provider_id=?", [providerId]);
-  await query("DELETE FROM provider_controls WHERE provider_id=?", [providerId]);
+  // Keep the dependency order, but attempt every cleanup even if one fails.
+  // This avoids abandoning later synthetic rows after a partial cleanup error.
+  const statements = [
+    ["DELETE FROM quota_reservations WHERE provider_id=?", [providerId]],
+    ["DELETE FROM provider_audit_events WHERE provider_id=?", [providerId]],
+    ["DELETE FROM provider_models WHERE provider_id=?", [providerId]],
+    ["DELETE FROM provider_quota_windows WHERE provider_id=?", [providerId]],
+    ["DELETE FROM provider_controls WHERE provider_id=?", [providerId]],
+  ];
+  const failures = [];
+  for (const [sql, params] of statements) {
+    try {
+      await query(sql, params);
+    } catch (error) {
+      failures.push(String(error?.message || error));
+    }
+  }
+  if (failures.length > 0) {
+    throw new Error("Synthetic fixture cleanup incomplete: " + failures.join(" | ").slice(0, 1200));
+  }
 }
 
 async function main() {
   let fixtureStarted = false;
+  let primaryError = null;
   try {
     const metadata = await apiGet("");
     if (metadata.name !== DATABASE_NAME) {
@@ -171,7 +186,9 @@ async function main() {
     fixtureStarted = true;
     await seedFixture();
 
-    const attempts = await Promise.all(reservationIds.map(async (reservationId, index) => {
+    // allSettled is deliberate: never begin fixture cleanup while another
+    // concurrent D1 write might still be in flight after an early rejection.
+    const attemptResults = await Promise.allSettled(reservationIds.map(async (reservationId, index) => {
       const windowId = windowIds[index % windowIds.length];
       try {
         await query(
@@ -189,6 +206,14 @@ async function main() {
         throw error;
       }
     }));
+    const failedAttempts = attemptResults.filter((item) => item.status === "rejected");
+    if (failedAttempts.length > 0) {
+      throw new AggregateError(
+        failedAttempts.map((item) => item.reason),
+        "One or more concurrent staging D1 inserts failed unexpectedly.",
+      );
+    }
+    const attempts = attemptResults.map((item) => item.value);
 
     const saved = await query(
       "SELECT reservation_id,window_id,status FROM quota_reservations WHERE provider_id=?",
@@ -249,10 +274,21 @@ async function main() {
     console.log("PASS: 12 concurrent remote D1 reservations produced exactly one winner.");
     console.log("PASS: pending reservations blocked across both quota windows.");
     console.log("PASS: unknown outcome retained 100 reserved tokens, held the provider, and wrote one audit row.");
+  } catch (error) {
+    primaryError = error;
+    throw error;
   } finally {
     if (fixtureStarted) {
-      await cleanupFixture();
-      console.log("PASS: synthetic staging rows cleaned up.");
+      try {
+        await cleanupFixture();
+        console.log("PASS: synthetic staging rows cleaned up.");
+      } catch (cleanupError) {
+        if (primaryError) {
+          console.error("STAGING D1 CLEANUP ALSO FAILED:", cleanupError.message);
+        } else {
+          throw cleanupError;
+        }
+      }
     }
   }
 }

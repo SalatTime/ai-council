@@ -354,7 +354,7 @@ test("reservation and settlement carry exact model identity and usage", async ()
     reservationId: "reservation-123456",
     usage: { inputTokens: 40, outputTokens: 60 },
     now: NOW,
-    resource: { actualUnits: 100 },
+    resource: { actualUnits: 100, quotaUnit: "tokens" },
   });
 });
 

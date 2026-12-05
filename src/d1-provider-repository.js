@@ -85,8 +85,12 @@ export class D1ProviderRepository {
       familyId: row.familyId,
       windowId: row.windowId,
       quotaUnit: row.quotaUnit || "tokens",
-      inputUnitsPerToken: Number.isSafeInteger(row.inputUnitsPerToken) ? row.inputUnitsPerToken : 1,
-      outputUnitsPerToken: Number.isSafeInteger(row.outputUnitsPerToken) ? row.outputUnitsPerToken : 1,
+      inputUnitsPerToken: Number.isSafeInteger(row.inputUnitsPerToken)
+        ? row.inputUnitsPerToken
+        : (row.quotaUnit || "tokens") === "tokens" ? 1 : null,
+      outputUnitsPerToken: Number.isSafeInteger(row.outputUnitsPerToken)
+        ? row.outputUnitsPerToken
+        : (row.quotaUnit || "tokens") === "tokens" ? 1 : null,
     }));
   }
 

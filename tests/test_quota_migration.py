@@ -722,6 +722,43 @@ class QuotaMigrationTests(unittest.TestCase):
         """).fetchone()
         self.assertEqual(hold, (1, "resource_usage_exceeded_reservation"))
 
+    def test_micro_neuron_overrun_uses_resource_hold_reason_not_token_reason(self):
+        self.create_neuron_window()
+        self.db.execute("""
+            INSERT INTO quota_reservations (
+              reservation_id, provider_id, window_id, estimated_tokens,
+              estimated_units, quota_unit, status, created_at_ms, model_id, family_id
+            ) VALUES ('r-neuron-double-overrun','p1','neurons-day',1,50000,
+                      'micro_neurons','reserved',?,'model','family')
+        """, (NOW,))
+        self.db.execute("""
+            UPDATE quota_reservations SET dispatch_started_at_ms=?
+            WHERE reservation_id='r-neuron-double-overrun'
+        """, (NOW + 1,))
+        self.db.execute("""
+            UPDATE quota_reservations
+            SET status='settled', actual_tokens=4, actual_units=120200,
+                input_tokens=2, output_tokens=2, settled_at_ms=?
+            WHERE reservation_id='r-neuron-double-overrun'
+        """, (NOW + 2,))
+        hold = self.db.execute("""
+            SELECT dispatch_hold, hold_reason FROM provider_controls WHERE provider_id='p1'
+        """).fetchone()
+        self.assertEqual(hold, (1, "resource_usage_exceeded_reservation"))
+
+    def test_token_unit_overrun_keeps_legacy_hold_reason(self):
+        self.reserve("r-token-overrun-reason", 100)
+        self.db.execute("""
+            UPDATE quota_reservations
+            SET status='settled', actual_tokens=200, actual_units=200,
+                input_tokens=120, output_tokens=80, settled_at_ms=?
+            WHERE reservation_id='r-token-overrun-reason'
+        """, (NOW + 2,))
+        hold = self.db.execute("""
+            SELECT dispatch_hold, hold_reason FROM provider_controls WHERE provider_id='p1'
+        """).fetchone()
+        self.assertEqual(hold, (1, "usage_exceeded_reservation"))
+
     def test_micro_neuron_model_requires_explicit_input_and_output_rates(self):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("""

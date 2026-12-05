@@ -263,3 +263,37 @@ test("blocks when human approval is missing rather than treating it as implicit"
     "HUMAN_APPROVAL_REQUIRED",
   );
 });
+
+test("allows a fresh micro-neuron quota using resource units rather than token counts", () => {
+  const provider = eligibleProvider({
+    quota: {
+      ...eligibleProvider().quota,
+      quotaUnit: "micro_neurons",
+      remainingUnits: 9_997_000_000,
+      remainingTokens: 0,
+    },
+  });
+  assert.equal(checkDispatchEligibility(provider, NOW).allowed, true);
+});
+
+test("fails closed when a micro-neuron snapshot omits its resource-unit balance", () => {
+  const provider = eligibleProvider({
+    quota: {
+      ...eligibleProvider().quota,
+      quotaUnit: "micro_neurons",
+      remainingTokens: 5000,
+    },
+  });
+  assert.equal(checkDispatchEligibility(provider, NOW).reason, "QUOTA_REMAINING_UNKNOWN");
+});
+
+test("rejects unknown quota units instead of assuming tokens", () => {
+  const provider = eligibleProvider({
+    quota: {
+      ...eligibleProvider().quota,
+      quotaUnit: "credits",
+      remainingUnits: 100,
+    },
+  });
+  assert.equal(checkDispatchEligibility(provider, NOW).reason, "QUOTA_UNIT_UNKNOWN");
+});

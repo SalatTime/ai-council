@@ -5,7 +5,30 @@ const MAX_TOKEN_LIFETIME_SECONDS = 60 * 60;
 const MAX_TOKEN_AGE_SECONDS = 60 * 60;
 const CLOCK_SKEW_SECONDS = 60;
 const MAX_JWKS_CACHE_SECONDS = 5 * 60;
+const JWKS_MIN_FETCH_INTERVAL_MS = 1_000;
+const JWKS_UNKNOWN_KID_REFRESH_COOLDOWN_MS = 30_000;
+const JWKS_FETCH_FAILURE_BACKOFF_MS = 5_000;
 const moduleJwksCache = new Map();
+const moduleJwksState = new WeakMap();
+
+function jwksStateFor(cache, url) {
+  let stateByUrl = moduleJwksState.get(cache);
+  if (!stateByUrl) {
+    stateByUrl = new Map();
+    moduleJwksState.set(cache, stateByUrl);
+  }
+  let state = stateByUrl.get(url);
+  if (!state) {
+    state = {
+      inFlight: null,
+      nextFetchAt: 0,
+      nextUnknownKidRefreshAt: 0,
+      retryAt: 0,
+    };
+    stateByUrl.set(url, state);
+  }
+  return state;
+}
 
 function decodeBase64Url(value) {
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) {
@@ -111,19 +134,7 @@ async function readJwksBodyLimited(response) {
   }
 }
 
-async function loadJwks(
-  url,
-  fetchImpl,
-  cache,
-  now,
-  forceRefresh = false,
-  fetchTimeoutMs = MAX_JWKS_FETCH_TIMEOUT_MS,
-) {
-  const cached = cache.get(url);
-  if (!forceRefresh && cached && cached.expiresAt > now) {
-    return { keys: cached.keys, fromCache: true };
-  }
-
+async function fetchJwksKeys(url, fetchImpl, cache, now, fetchTimeoutMs) {
   const controller = new AbortController();
   let timeoutId;
   const fetchAndRead = async () => {
@@ -212,7 +223,52 @@ async function loadJwks(
     keys,
     expiresAt: now + Math.max(0, maxAge) * 1000,
   });
-  return { keys, fromCache: false };
+  return keys;
+}
+
+async function loadJwks(
+  url,
+  fetchImpl,
+  cache,
+  now,
+  forceRefresh = false,
+  fetchTimeoutMs = MAX_JWKS_FETCH_TIMEOUT_MS,
+) {
+  const state = jwksStateFor(cache, url);
+  const cached = cache.get(url);
+  if (!forceRefresh && cached && cached.expiresAt > now) {
+    return { keys: cached.keys, fromCache: true };
+  }
+
+  if (state.inFlight) {
+    const keys = await state.inFlight;
+    return { keys, fromCache: false };
+  }
+
+  if (state.retryAt > now) {
+    throw new Error("OIDC_JWKS_UNAVAILABLE");
+  }
+
+  // Bound outbound JWKS traffic per URL even when the provider disables HTTP
+  // caching. Within the interval, reuse the last successful key set.
+  if (state.nextFetchAt > now) {
+    if (cached) return { keys: cached.keys, fromCache: true };
+    throw new Error("OIDC_JWKS_UNAVAILABLE");
+  }
+
+  const fetchPromise = fetchJwksKeys(url, fetchImpl, cache, now, fetchTimeoutMs);
+  state.inFlight = fetchPromise;
+  try {
+    const keys = await fetchPromise;
+    state.retryAt = 0;
+    return { keys, fromCache: false };
+  } catch (error) {
+    state.retryAt = now + JWKS_FETCH_FAILURE_BACKOFF_MS;
+    throw error;
+  } finally {
+    state.nextFetchAt = now + JWKS_MIN_FETCH_INTERVAL_MS;
+    if (state.inFlight === fetchPromise) state.inFlight = null;
+  }
 }
 
 function tokenClaimsAreValid(claims, issuer, audience, allowedSubjects, allowedClientIds, nowSeconds) {
@@ -355,8 +411,32 @@ export function createOidcAuthenticator({
     const initial = await loadJwks(jwksUrl, fetchImpl, cache, currentTime, false, fetchTimeoutMs);
     let matchingKeys = initial.keys.filter((key) => key.kid === header.kid);
     if (matchingKeys.length === 0 && initial.fromCache) {
-      const refreshed = await loadJwks(jwksUrl, fetchImpl, cache, currentTime, true, fetchTimeoutMs);
-      matchingKeys = refreshed.keys.filter((key) => key.kid === header.kid);
+      const state = jwksStateFor(cache, jwksUrl);
+      if (state.inFlight) {
+        // Join the single refresh already permitted for this URL.
+        const keys = await state.inFlight;
+        matchingKeys = keys.filter((key) => key.kid === header.kid);
+      } else if (
+        currentTime < state.nextUnknownKidRefreshAt ||
+        currentTime < state.nextFetchAt
+      ) {
+        // An unknown key ID may be a rotation, but unauthenticated requests
+        // must not force one outbound JWKS fetch each.
+        return null;
+      } else {
+        state.nextUnknownKidRefreshAt =
+          currentTime + JWKS_UNKNOWN_KID_REFRESH_COOLDOWN_MS;
+        try {
+          const refreshed = await loadJwks(
+            jwksUrl, fetchImpl, cache, currentTime, true, fetchTimeoutMs,
+          );
+          matchingKeys = refreshed.keys.filter((key) => key.kid === header.kid);
+        } catch (error) {
+          state.nextUnknownKidRefreshAt =
+            currentTime + JWKS_FETCH_FAILURE_BACKOFF_MS;
+          throw error;
+        }
+      }
     }
     if (matchingKeys.length !== 1) return null;
     const jwk = matchingKeys[0];

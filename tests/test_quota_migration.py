@@ -724,7 +724,7 @@ class QuotaMigrationTests(unittest.TestCase):
               reservation_id, provider_id, window_id, estimated_tokens,
               estimated_units, quota_unit, status, created_at_ms, model_id, family_id,
               input_units_per_token, output_units_per_token
-            ) VALUES ('r-neuron-overrun','p1','neurons-day',100,50000,
+            ) VALUES ('r-neuron-overrun','p1','neurons-day',100,30000,
                       'micro_neurons','reserved',?,'model','family',5500,36400)
         """, (NOW,))
         self.db.execute("""
@@ -733,7 +733,7 @@ class QuotaMigrationTests(unittest.TestCase):
         """, (NOW + 1,))
         self.db.execute("""
             UPDATE quota_reservations
-            SET status='settled', actual_tokens=2, actual_units=60000,
+            SET status='settled', actual_tokens=2, actual_units=41900,
                 input_tokens=1, output_tokens=1, settled_at_ms=?
             WHERE reservation_id='r-neuron-overrun'
         """, (NOW + 2,))
@@ -759,7 +759,7 @@ class QuotaMigrationTests(unittest.TestCase):
         """, (NOW + 1,))
         self.db.execute("""
             UPDATE quota_reservations
-            SET status='settled', actual_tokens=4, actual_units=120200,
+            SET status='settled', actual_tokens=4, actual_units=83800,
                 input_tokens=2, output_tokens=2, settled_at_ms=?
             WHERE reservation_id='r-neuron-double-overrun'
         """, (NOW + 2,))

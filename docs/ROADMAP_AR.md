@@ -157,7 +157,7 @@ Auth0 Free هو المرشح الحالي بعد مراجعة صفحة التس�
 - أحدث commit في الفرع: `e9d6b5ec3f5c226e6f47d9a3fb9d8b1d0576872a`.
 - أضيف اختبار ضغط محلي يفتح 16 اتصال SQLite مستقلًا؛ يفوز حجز واحد فقط وتُرفض الحجوزات الـ15 الأخرى بقفل الحجز المعلّق.
 - أُعدت بيئة staging منفصلة باسم `ai-council-staging` من خلال `wrangler.staging.example.toml`، دون Worker entry point ودون نشر.
-- أُعد السكربت `scripts/run-d1-staging-concurrency.js` لاختبار 12 حجزًا متزامنًا عبر D1 API. يرفض أي قاعدة لا يحمل اسمها الدقيق `ai-council-staging`، ثم يتحقق من winner واحد ومن حالة `unknown` والاحتفاظ بالحصة وإيقاف المزود وسجل التدقيق. ينظف صفوف المزود الاصطناعي فقط.
+- كان قد أُعد مسار اختبار مباشر عبر D1 API، لكنه أُزيل من المستودع لأنه يتطلب D1 Write API Token على حساب يحتوي قاعدة الإنتاج. لا تستخدم هذا المسار؛ البديل الوحيد المعتمد هو Worker staging المعزول عبر OIDC في PR #2.
 - عُزز السكربت ليجمع نتائج جميع عمليات الإدراج المتزامنة قبل بدء التنظيف، ويواصل محاولات التنظيف المرتبة عند حدوث فشل، ولا يستبدل سبب الفشل الأصلي بخطأ التنظيف.
 - نجح CI على كل من push وPR: فحص الصياغة، **87/87 Node**، **33/33 SQLite**، واختبار التزامن المحلي. ونجح تدقيق السجل: **0 مزود نشط** و4 مرشحين في قائمة الاكتشاف.
 - أُنشئت قاعدة `ai-council-staging` في حساب Cloudflare الموجود، وتم التحقق قراءةً من UUID. لم تُجرَ عليها أي كتابة بعد: لا guard marker ولا migrations ولا smoke test. مسار الاختبار المعتمد الآن هو Worker المعزول عبر OIDC في PR #2؛ لا تُنشئ D1 Write API Token ولا تشغّل سكربت D1 API القديم على هذا الحساب.
@@ -216,6 +216,6 @@ Auth0 Free هو المرشح الحالي بعد مراجعة صفحة التس�
 - فُصلت محفزات تجاوز التوكنات عن محفز تجاوز Neurons حتى يُحفظ سبب الإيقاف الصحيح لكل وحدة.
 - GitHub Actions نجحت على HEAD `89f5daa8`: **116/116 Node**، **45/45 SQLite**، اختبار التزامن المحلي، فحص الصياغة، وتدقيق السجل. سجلات CI: [push 47517792565](https://github.com/SalatTime/ai-council/actions/runs/47517792565)، [PR tests 47517796268](https://github.com/SalatTime/ai-council/actions/runs/47517796268)، [registry audit 47517796362](https://github.com/SalatTime/ai-council/actions/runs/47517796362).
 - هذه اختبارات SQLite/CI محلية؛ لم تُختبر D1 البعيدة أو reset boundary في Cloudflare. migration 0009 لم تُطبق على قاعدة `ai-council-db` الإنتاجية أو قاعدة staging. قاعدة `ai-council-staging` أُنشئت لكن لا migrations أو guard marker عليها. مسار D1 API Token القديم مهجور وغير آمن لهذا الحساب؛ المسار المعتمد هو PR #2 وWorker معزول. لا Worker منشور، ولا Adapter حي، ولا نموذج GLM مضاف إلى provider_models، ولا مزود نشط.
-- تم توسيع `scripts/run-d1-staging-concurrency.js` ليختبر 12 حجز tokens و12 حجز micro_neurons عبر نافذتين لكل وحدة، ويرفض التسوية ذات مبلغ Neurons غير الصحيح، ثم يتحقق من التسوية الصحيحة وحالة overrun. أضيفت اختبارات Node ساكنة لحد قاعدة staging والتنظيف المقيد. لم يُشغّل الاختبار البعيد لأنه لا توجد قاعدة staging أو بيانات اتصال Cloudflare في بيئة العمل.
+- اختبارات tokens وmicro_neurons البعيدة تُنفذ الآن عبر smoke route داخل Worker staging، بعد migrations، باستخدام OIDC وD1 binding وحيد. لم يُشغّل هذا الاختبار بعد؛ قاعدة staging موجودة لكن لا guard marker أو migrations أو Worker منشور. أزيل سكربت D1 API القديم حتى لا يُستخدم بالخطأ.
 - لا تُفعّل GLM-4.7-Flash قبل فحص حصة Neurons الفعلية وحالة الخطة والبطاقة، وإكمال D1 staging واختبارها، وتأكيد حدّ التقدير المحافظ لمدخلات Adapter.
 

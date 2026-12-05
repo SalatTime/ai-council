@@ -1,7 +1,7 @@
-# تصميم دفتر حصة Workers AI بوحدة Neurons — مسودة غير مفعّلة
+# دفتر حصة Workers AI بوحدة Neurons — تنفيذ أولي في فرع التطوير
 
 **التاريخ:** 5 ديسمبر 2026  
-**الحالة:** تصميم هندسي فقط؛ لا migration جديدة مطبقة، ولا Cloudflare binding أو token أو Worker حي.
+**الحالة:** نُفذت migration `0009_resource_quota_units.sql` وربط أولي بالـ D1 repository والبوابة في فرع التطوير، واختُبرت محليًا عبر SQLite/CI. لم تُطبّق على D1 الإنتاج أو D1 staging البعيدة، ولا يوجد Cloudflare binding أو API token أو Worker حي.
 
 ## 1. لماذا نحتاج وحدة مستقلة؟
 
@@ -35,7 +35,7 @@ estimated_units = (conservative_input_token_bound * 5500) + (max_output_tokens *
 
 ## 3. امتداد قاعدة البيانات المقترح
 
-هذه أسماء تصميمية أولية وليست migration جاهزة للتطبيق:
+أُضيفت هذه الأعمدة في migration `0009_resource_quota_units.sql` على فرع التطوير فقط. يجب مراجعة migration واختبارها على D1 staging مستقلة قبل أي موافقة على التطبيق في بيئة أخرى:
 
 ### provider_quota_windows
 - quota_unit: tokens أو micro_neurons.
@@ -45,10 +45,12 @@ estimated_units = (conservative_input_token_bound * 5500) + (max_output_tokens *
 
 ### quota_reservations
 - quota_unit.
-- estimated_units.
-- actual_units.
-- إبقاء estimated_tokens, actual_tokens, input_tokens, output_tokens كقيم توكن خام.
-- يجب أن تطابق وحدة الحجز وحدة نافذة الحصة، ويرفض DB أي عدم تطابق.
+- estimated_units وactual_units بوحدة نافذة الحصة.
+- input_units_per_token وoutput_units_per_token محفوظان داخل كل حجز، وغير قابلين للتغيير بعد إنشائه.
+- تبقى estimated_tokens وactual_tokens وinput_tokens وoutput_tokens كقيم توكن خام منفصلة.
+- ترفض قاعدة البيانات حجز Neurons ما لم يطابق سعرا الإدخال والإخراج سجل provider_models، وتتحقق عند التسوية أن:
+  actual_units = input_tokens × input_rate + output_tokens × output_rate.
+- وبذلك لا يؤدي تعديل أسعار نموذج لاحقًا إلى تغيير حساب حجز قديم.
 
 ### Migration/backfill
 - تحويل كل نافذة حالية إلى quota_unit='tokens'.
@@ -123,4 +125,4 @@ estimated_units = (conservative_input_token_bound * 5500) + (max_output_tokens *
 - مراجعة مفاتيح API/صلاحياتها وعدم كشفها.
 - الموافقة البشرية النهائية على تفعيل نموذج واحد واختبار محدود.
 
-**الحالة الآن:** لا migration 0009، ولا adapter حي، ولا Workers AI binding، ولا provider نشط. هذه وثيقة تصميم لا تفتح باب استدعاء.
+**الحالة الآن:** migration 0009 موجودة في فرع التطوير فقط، ومعها دعم أولي للحجز والتسوية حسب الوحدة واختبارات SQLite. لا adapter حي، ولا Workers AI binding، ولا `provider_models` row لـ GLM، ولا مزود نشط. قاعدة `ai-council-db` الإنتاجية لم تُلمس، وD1 staging البعيدة لم تُنشأ أو تُختبر. هذا التنفيذ لا يفتح باب استدعاء.

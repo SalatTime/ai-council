@@ -26,6 +26,7 @@ function makeHarness(options = {}) {
     modelId: "openai/gpt-oss-120b",
     familyId: "openai",
     windowId: "provider-window-2026-12-04",
+    ...options.candidate,
   };
 
   const snapshot = {
@@ -51,6 +52,7 @@ function makeHarness(options = {}) {
       validUntil: "2026-12-04T19:05:00.000Z",
       remainingRequests: 10,
       remainingTokens: 50000,
+      ...options.quota,
     },
     ...options.snapshot,
   };
@@ -91,9 +93,9 @@ function makeHarness(options = {}) {
         if (options.dispatchStartError) throw options.dispatchStartError;
         calls.dispatchStarted += 1;
       },
-      settle: async (reservationId, usage) => {
+      settle: async (reservationId, usage, now, resource) => {
         calls.settled += 1;
-        calls.settlementInput = { reservationId, usage };
+        calls.settlementInput = { reservationId, usage, now, resource };
       },
       releaseNotSent: async () => { calls.released += 1; },
       markUnknown: async () => { calls.unknown += 1; },
@@ -102,7 +104,7 @@ function makeHarness(options = {}) {
     audit: {
       record: async (entry) => { calls.audit.push(entry); },
     },
-    estimatePromptTokens: () => 100,
+    estimatePromptTokens: options.estimatePromptTokens || (() => 100),
     newId: () => "reservation-123456",
     clock: () => NOW,
     providerRequestTimeoutMs: options.providerRequestTimeoutMs,
@@ -514,6 +516,85 @@ test("enforces the request byte limit while streaming even without Content-Lengt
   assert.equal(response.status, 413);
   assert.equal((await response.json()).error, "REQUEST_TOO_LARGE");
   assert.equal(cancelled, true);
+  assert.equal(calls.reserved, 0);
+  assert.equal(calls.dispatched, 0);
+});
+
+test("micro-neuron candidate reserves and settles exact model-priced resource units", async () => {
+  const modelId = "@cf/zai-org/glm-4.7-flash";
+  const { handler, calls } = makeHarness({
+    candidate: {
+      modelId,
+      familyId: "zai",
+      quotaUnit: "micro_neurons",
+      inputUnitsPerToken: 5500,
+      outputUnitsPerToken: 36400,
+    },
+    quota: {
+      quotaUnit: "micro_neurons",
+      remainingUnits: 10_000_000_000,
+      remainingTokens: 0,
+    },
+    estimatePromptTokens: () => 10,
+    adapterResult: {
+      text: "verified test response",
+      modelId,
+      usage: { inputTokens: 2, outputTokens: 3 },
+    },
+  });
+
+  const response = await handler(request({
+    prompt: "اختبار عربي",
+    role: "analysis",
+    dataClassification: "PUBLIC",
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(calls.reservationInput.quotaUnit, "micro_neurons");
+  assert.equal(calls.reservationInput.estimatedTokens, 522);
+  assert.equal(calls.reservationInput.estimatedUnits, 18_691_800);
+  assert.equal(calls.settlementInput.resource.actualUnits, 120_200);
+  assert.equal(body.usage.quotaUnit, "micro_neurons");
+  assert.equal(body.usage.chargedUnits, 120_200);
+});
+
+test("gateway refuses to reserve when model and quota-window units disagree", async () => {
+  const { handler, calls } = makeHarness({
+    candidate: {
+      quotaUnit: "micro_neurons",
+      inputUnitsPerToken: 5500,
+      outputUnitsPerToken: 36400,
+    },
+    quota: {
+      quotaUnit: "tokens",
+      remainingUnits: 50000,
+    },
+  });
+  const response = await handler(request({
+    prompt: "Hello",
+    role: "analysis",
+    dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 503);
+  assert.equal(calls.reserved, 0);
+  assert.equal(calls.dispatched, 0);
+});
+
+test("gateway refuses Neuron candidates without explicit server-side model rates", async () => {
+  const { handler, calls } = makeHarness({
+    candidate: { quotaUnit: "micro_neurons" },
+    quota: {
+      quotaUnit: "micro_neurons",
+      remainingUnits: 10_000_000_000,
+    },
+  });
+  const response = await handler(request({
+    prompt: "Hello",
+    role: "analysis",
+    dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 503);
   assert.equal(calls.reserved, 0);
   assert.equal(calls.dispatched, 0);
 });

@@ -63,7 +63,9 @@ export async function handleWorkerRequest(request, env) {
     typeof env.OIDC_AUDIENCE !== "string" ||
     typeof env.OIDC_JWKS_URL !== "string" ||
     typeof env.OIDC_ALLOWED_SUBJECTS !== "string" ||
-    env.OIDC_ALLOWED_SUBJECTS.trim().length === 0
+    env.OIDC_ALLOWED_SUBJECTS.trim().length === 0 ||
+    typeof env.OIDC_ALLOWED_CLIENT_IDS !== "string" ||
+    env.OIDC_ALLOWED_CLIENT_IDS.trim().length === 0
   ) {
     return json(503, { error: "SERVER_NOT_CONFIGURED_FAIL_CLOSED" });
   }
@@ -75,6 +77,7 @@ export async function handleWorkerRequest(request, env) {
       audience: env.OIDC_AUDIENCE,
       jwksUrl: env.OIDC_JWKS_URL,
       allowedSubjects: env.OIDC_ALLOWED_SUBJECTS.split(",").map((value) => value.trim()).filter(Boolean),
+      allowedClientIds: env.OIDC_ALLOWED_CLIENT_IDS.split(",").map((value) => value.trim()).filter(Boolean),
     });
   } catch {
     return json(503, { error: "OIDC_CONFIGURATION_INVALID_FAIL_CLOSED" });

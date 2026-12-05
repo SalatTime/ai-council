@@ -29,6 +29,9 @@ export class D1ProviderRepository {
          m.model_id AS modelId,
          m.family_id AS familyId,
          q.window_id AS windowId,
+         q.quota_unit AS quotaUnit,
+         m.input_units_per_token AS inputUnitsPerToken,
+         m.output_units_per_token AS outputUnitsPerToken,
          m.priority AS priority
        FROM provider_models m
        JOIN provider_controls p ON p.provider_id = m.provider_id
@@ -64,7 +67,9 @@ export class D1ProviderRepository {
              AND pending.status = 'reserved'
          )
          AND q.used_requests + q.reserved_requests < q.request_limit
-         AND q.used_tokens + q.reserved_tokens < q.token_limit
+         AND q.quota_unit = m.quota_unit
+         AND (m.quota_unit = 'tokens' OR (m.input_units_per_token > 0 AND m.output_units_per_token > 0))
+         AND q.used_units + q.reserved_units < q.unit_limit
        ORDER BY m.priority ASC, m.provider_id ASC, m.model_id ASC
        LIMIT ?`,
     ).bind(role, now, now, now, now, now, now, limit).all();
@@ -79,6 +84,9 @@ export class D1ProviderRepository {
       modelId: row.modelId,
       familyId: row.familyId,
       windowId: row.windowId,
+      quotaUnit: row.quotaUnit || "tokens",
+      inputUnitsPerToken: Number.isSafeInteger(row.inputUnitsPerToken) ? row.inputUnitsPerToken : 1,
+      outputUnitsPerToken: Number.isSafeInteger(row.outputUnitsPerToken) ? row.outputUnitsPerToken : 1,
     }));
   }
 
@@ -117,7 +125,11 @@ export class D1ProviderRepository {
          q.used_requests,
          q.used_tokens,
          q.reserved_requests,
-         q.reserved_tokens
+         q.reserved_tokens,
+         q.quota_unit,
+         q.unit_limit,
+         q.used_units,
+         q.reserved_units
        FROM provider_controls p
        JOIN provider_quota_windows q ON q.provider_id = p.provider_id
        WHERE p.provider_id = ? AND q.window_id = ?`,
@@ -134,10 +146,15 @@ export class D1ProviderRepository {
       Number(row.request_limit) -
       Number(row.used_requests) -
       Number(row.reserved_requests);
+    const quotaUnit = row.quota_unit || "tokens";
     const remainingTokens =
       Number(row.token_limit) -
       Number(row.used_tokens) -
       Number(row.reserved_tokens);
+    const remainingUnits =
+      Number(row.unit_limit ?? row.token_limit) -
+      Number(row.used_units ?? row.used_tokens) -
+      Number(row.reserved_units ?? row.reserved_tokens);
 
     return {
       providerId: row.provider_id,
@@ -165,8 +182,10 @@ export class D1ProviderRepository {
         evidenceSource: row.evidence_source,
         checkedAt: toIso(row.evidence_checked_at_ms),
         validUntil: toIso(row.evidence_valid_until_ms),
+        quotaUnit,
         remainingRequests,
         remainingTokens,
+        remainingUnits,
       },
     };
   }

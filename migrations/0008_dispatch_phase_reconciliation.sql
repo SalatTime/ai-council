@@ -45,8 +45,7 @@ BEGIN
     OR NEW.terminal_reason NOT IN ('adapter_confirmed_not_sent','reservation_expired_before_dispatch')
   ) THEN RAISE(ABORT,'RELEASE_REQUIRES_CONFIRMED_NOT_SENT') END;
   SELECT CASE WHEN NEW.status='released' AND OLD.dispatch_started_at_ms IS NOT NULL
-    AND NEW.terminal_reason <> 'adapter_confirmed_not_sent'
-    THEN RAISE(ABORT,'DISPATCHED_RESERVATION_REQUIRES_ADAPTER_NOT_SENT_PROOF') END;
+    THEN RAISE(ABORT,'DISPATCHED_RESERVATION_CANNOT_BE_RELEASED') END;
   SELECT CASE WHEN NEW.status='released' AND OLD.dispatch_started_at_ms IS NULL
     AND NEW.terminal_reason NOT IN ('adapter_confirmed_not_sent','reservation_expired_before_dispatch')
     THEN RAISE(ABORT,'INVALID_PRE_DISPATCH_RELEASE_REASON') END;

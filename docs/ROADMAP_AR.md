@@ -26,9 +26,9 @@
 | منع التجربة دون موافقة بشرية | منفذ ومختبر | اختبارات الحارس |
 | بوابة طلبات خادمية أولية | هيكل Offline، غير منشور | `src/free-only-gateway.js` |
 | رفض اختيار العميل للمزود/النموذج/المفتاح/النقطة النهائية | منفذ ومختبر | اختبارات Gateway |
-| حجز الحصة وتسويتها وحماية تجاوز التقدير وقفل الدفع | ثماني migrations واختبارات SQLite محلية | `migrations/0001..0007` و`src/d1-quota-ledger.js` |
+| حجز الحصة وتسويتها وحماية تجاوز التقدير وقفل الدفع | ثماني migrations واختبارات SQLite محلية | `migrations/0001..0008` و`src/d1-quota-ledger.js` |
 | قفل المزوّد عند وجود حجز معلّق عبر تبدل النوافذ اليومية | migration 0007 واختبارات SQLite محلية؛ اختبار D1 البعيدة مجهز ولم يُنفذ | `quota_reservations_no_parallel_pending` |
-| تسجيل هوية المحرك والاستخدام والحالات النهائية ذريًا | migration 0007 واختبارات SQLite وD1 | `provider_audit_events` triggers |
+| تسجيل هوية المحرك والاستخدام والحالات النهائية ذريًا | migration 0007 واختبارات SQLite محلية؛ اختبار D1 البعيدة لم يُنفذ | `provider_audit_events` triggers |
 | الاحتفاظ بالحجز عند نتيجة مجهولة وإيقاف المزود | منفذ ومختبر | اختبارات SQLite |
 | منع إعادة فتح الحجز أو تغيير هويته بعد إنشائه | منفذ ومختبر | `migrations/0005_reservation_lifecycle.sql` |
 | Free Provider Registry | سياسة وبيانات أولية | `registry/providers.json` |

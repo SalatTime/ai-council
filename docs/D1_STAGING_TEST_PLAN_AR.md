@@ -40,7 +40,7 @@ npx wrangler d1 migrations list ai-council-staging --remote --config wrangler.st
 
 ## 3. صلاحية API محدودة لتشغيل اختبار التزامن
 
-أنشئ Cloudflare API Token محدودًا للحساب الذي توجد به قاعدة staging، وبالصلاحيات اللازمة لقراءة بيانات D1 وقراءة وكتابة D1 فقط. لا تستخدم Global API Key ولا تضع الرمز في المستودع أو ملف TOML.
+أنشئ Cloudflare API Token محدودًا للحساب الذي توجد به قاعدة staging، وبصلاحيات `D1 Metadata Read` و`D1 Read` و`D1 Write` فقط، مع تقييد الموارد إلى حساب Cloudflare الذي يحتوي قاعدة staging. لا تستخدم Global API Key ولا تضع الرمز في المستودع أو ملف TOML.
 
 اضبط متغيرات البيئة في جلسة الطرفية فقط:
 

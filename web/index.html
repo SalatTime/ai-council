@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f6fb">
+  <meta name="description" content="واجهة AI Council — مجلس نماذج متعدد مع سياسة مجانية صارمة وأمان أولاً.">
+  <title>AI Council | مجلس النماذج الذكي</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">تجاوز إلى المحتوى</a>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="التنقل الرئيسي">
+      <a class="brand" href="#home" data-screen="home" aria-label="AI Council الصفحة الرئيسية">
+        <span class="brand-mark" aria-hidden="true">C</span>
+        <span class="brand-copy"><strong>AI Council</strong><small>مجلس النماذج الذكي</small></span>
+      </a>
+      <div class="sidebar-label">مساحة العمل</div>
+      <nav class="side-nav">
+        <button class="nav-item is-active" type="button" data-screen="home" aria-current="page"><span class="nav-icon">⌂</span><span>الرئيسية</span></button>
+        <button class="nav-item" type="button" data-screen="council"><span class="nav-icon">◎</span><span>غرفة المجلس</span><span class="nav-soon">قريبًا</span></button>
+        <button class="nav-item" type="button" data-screen="engines"><span class="nav-icon">◈</span><span>المحركات</span></button>
+        <button class="nav-item" type="button" data-screen="quota"><span class="nav-icon">◷</span><span>الحصص المجانية</span></button>
+      </nav>
+      <div class="sidebar-label sidebar-label-spaced">الإدارة</div>
+      <nav class="side-nav">
+        <button class="nav-item" type="button" data-screen="activity"><span class="nav-icon">≋</span><span>سجل النشاط</span></button>
+        <button class="nav-item" type="button" data-screen="settings"><span class="nav-icon">⚙</span><span>الإعدادات</span></button>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-safety">
+        <span class="safety-dot"></span>
+        <div><strong>وضع الحماية مفعّل</strong><small>لا إنفاق تلقائيًا</small></div>
+      </div>
+      <div class="sidebar-footer">نسخة الواجهة الأولية · محلية</div>
+    </aside>
+
+    <div class="mobile-topbar">
+      <a class="brand compact" href="#home" data-screen="home">
+        <span class="brand-mark" aria-hidden="true">C</span>
+        <span class="brand-copy"><strong>AI Council</strong><small>مجلس النماذج الذكي</small></span>
+      </a>
+      <span class="local-pill"><span class="safety-dot"></span> معاينة محلية</span>
+    </div>
+
+    <main class="main-area" id="main-content">
+      <header class="topbar">
+        <div class="breadcrumbs"><span>مساحة العمل</span><b>/</b><strong id="current-page-title">الرئيسية</strong></div>
+        <div class="topbar-actions">
+          <span class="environment-pill"><span class="safety-dot"></span> لا توجد اتصالات حية</span>
+          <button class="icon-button theme-toggle" type="button" aria-label="تبديل مظهر الواجهة" title="تبديل المظهر">◐</button>
+          <span class="user-avatar" aria-label="رئيس المجلس">م</span>
+        </div>
+      </header>
+
+      <section class="screen" data-screen-view="home">
+        <div class="page-heading">
+          <div><p class="eyebrow">مساحة القرار</p><h1>مرحبًا بك في مجلسك</h1><p class="page-subtitle">مساحة واحدة لتحليل مستقل، نقد متبادل، والتحقق من الأدلة قبل القرار.</p></div>
+          <span class="status-chip status-muted"><span class="status-dot"></span> النظام في وضع التجهيز</span>
+        </div>
+
+        <div class="notice-banner">
+          <span class="notice-icon" aria-hidden="true">!</span>
+          <div><strong>الحماية قبل التشغيل</strong><p>لا توجد محركات نشطة أو استدعاءات API حاليًا. لن تُرسل رسائلك إلى أي مزود من هذه الواجهة.</p></div>
+          <button class="text-button" type="button" data-screen="engines">عرض المحركات</button>
+        </div>
+
+        <div class="stats-grid">
+          <article class="stat-card"><div class="stat-top"><span>محركات نشطة</span><span class="stat-icon icon-violet">◈</span></div><strong class="stat-value">0</strong><small>لا يوجد مزود مؤهل للإرسال</small></article>
+          <article class="stat-card"><div class="stat-top"><span>مرشحون قيد التحقق</span><span class="stat-icon icon-blue">◇</span></div><strong class="stat-value">4</strong><small>جميعهم في حالة حجر احترازي</small></article>
+          <article class="stat-card"><div class="stat-top"><span>حالة الحصة المباشرة</span><span class="stat-icon icon-amber">◷</span></div><strong class="stat-value stat-word">غير متاحة</strong><small>لا توجد قراءة حية من المزودين</small></article>
+          <article class="stat-card"><div class="stat-top"><span>مسار الدفع</span><span class="stat-icon icon-green">✓</span></div><strong class="stat-value stat-word">مغلق</strong><small>لا بطاقة أو شحن أو fallback مدفوع</small></article>
+        </div>
+
+        <div class="content-grid">
+          <section class="panel">
+            <div class="panel-heading"><div><p class="eyebrow">خريطة العمل</p><h2>مراحل المجلس</h2></div><span class="panel-count">4 مراحل</span></div>
+            <div class="workflow-list">
+              <div class="workflow-step"><span class="step-number">01</span><div><strong>التحليل المستقل</strong><p>كل عائلة نموذج تقدم رأيها دون التأثر بالآراء الأخرى.</p></div><span class="step-state state-locked">بانتظار التوصيل</span></div>
+              <div class="workflow-step"><span class="step-number">02</span><div><strong>النقد المتبادل</strong><p>مراجعة الاعتراضات وكشف نقاط الضعف والتناقض.</p></div><span class="step-state state-locked">مقفل</span></div>
+              <div class="workflow-step"><span class="step-number">03</span><div><strong>التحقق من الأدلة</strong><p>فصل الحقائق عن الاستنتاجات والآراء مع مصادرها.</p></div><span class="step-state state-locked">مقفل</span></div>
+              <div class="workflow-step"><span class="step-number">04</span><div><strong>التقرير والتصويت</strong><p>نتيجة نهائية تحتفظ بالاعتراضات ويظل القرار لك.</p></div><span class="step-state state-locked">مقفل</span></div>
+            </div>
+            <button class="secondary-button wide-button" type="button" data-screen="council">استكشف غرفة المجلس <span aria-hidden="true">←</span></button>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading"><div><p class="eyebrow">حالة الحماية</p><h2>قواعد التشغيل</h2></div><span class="shield-mark">✓</span></div>
+            <ul class="rule-list">
+              <li><span class="rule-check">✓</span><span><strong>مجانية صارمة</strong><small>لا شراء ولا ترقية ولا إعادة شحن تلقائي.</small></span></li>
+              <li><span class="rule-check">✓</span><span><strong>الإيقاف عند الغموض</strong><small>الحصة المجهولة أو المنتهية تمنع الإرسال.</small></span></li>
+              <li><span class="rule-check">✓</span><span><strong>لا إعادة إرسال مجهولة</strong><small>الحجز يبقى محفوظًا حتى المصالحة.</small></span></li>
+              <li><span class="rule-check">✓</span><span><strong>موافقة بشرية</strong><small>لا تفعيل لمزود جديد دون موافقتك.</small></span></li>
+            </ul>
+            <div class="rule-footer"><span class="safety-dot"></span> سياسة Free-Only مفروضة في الخادم وقاعدة البيانات</div>
+          </section>
+        </div>
+
+        <section class="panel provider-preview">
+          <div class="panel-heading"><div><p class="eyebrow">قائمة الاكتشاف</p><h2>المحركات المرشحة</h2><p class="section-description">مرشح لا يعني محركًا متصلًا أو معتمدًا.</p></div><button class="text-button" type="button" data-screen="engines">عرض الكل ←</button></div>
+          <div class="provider-mini-grid">
+            <div class="provider-mini"><span class="provider-symbol groq">G</span><div><strong>Groq</strong><small>لم تكتمل أدلة الحصة المجانية</small></div><span class="status-chip status-risk">قيد الحجر</span></div>
+            <div class="provider-mini"><span class="provider-symbol gemini">✦</span><div><strong>Gemini API</strong><small>يلزم فحص النموذج وسياسة البيانات</small></div><span class="status-chip status-risk">قيد الحجر</span></div>
+            <div class="provider-mini"><span class="provider-symbol openrouter">O</span><div><strong>OpenRouter</strong><small>يلزم قفل معرفات النماذج المجانية</small></div><span class="status-chip status-risk">قيد الحجر</span></div>
+            <div class="provider-mini"><span class="provider-symbol cloudflare">C</span><div><strong>Cloudflare Workers AI</strong><small>دفتر Neurons لم يُنفذ بعد</small></div><span class="status-chip status-risk">قيد الحجر</span></div>
+          </div>
+        </section>
+      </section>
+
+      <section class="screen" data-screen-view="council" hidden>
+        <div class="page-heading"><div><p class="eyebrow">مساحة deliberation</p><h1>غرفة المجلس</h1><p class="page-subtitle">جهّز السؤال وشاهد كيف ستعمل مراحل المجلس عند اكتمال الربط.</p></div><span class="status-chip status-muted">غير متصل</span></div>
+        <div class="notice-banner"><span class="notice-icon">!</span><div><strong>إنشاء جلسة غير متاح بعد</strong><p>هذه الشاشة لا تستدعي نماذج ولا تنشئ جلسة خادمية. يمكنك حفظ مسودة السؤال محليًا على جهازك فقط.</p></div></div>
+        <div class="council-layout">
+          <section class="panel prompt-panel">
+            <div class="panel-heading"><div><p class="eyebrow">مسودة خاصة</p><h2>ما السؤال الذي تريد طرحه؟</h2></div><span class="local-only-tag">محلي فقط</span></div>
+            <label class="field-label" for="draft-prompt">السؤال أو المهمة</label>
+            <textarea id="draft-prompt" class="prompt-input" rows="8" maxlength="12000" placeholder="اكتب سؤالك هنا... لن يُرسل إلى أي محرك في هذه النسخة."></textarea>
+            <div class="field-footer"><span id="draft-count">0 / 12,000</span><span>المسودة لا تغادر متصفحك</span></div>
+            <div class="form-actions"><button class="primary-button" type="button" id="save-draft">حفظ المسودة محليًا</button><button class="secondary-button" type="button" id="clear-draft">مسح</button></div>
+            <p class="inline-feedback" id="draft-feedback" role="status" aria-live="polite"></p>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><div><p class="eyebrow">تدفق المداولة</p><h2>كيف ستُدار الجلسة؟</h2></div></div>
+            <div class="stage-rail">
+              <div class="stage-item"><span>1</span><div><strong>آراء مستقلة</strong><small>كل عائلة تجيب أولًا بمفردها</small></div></div>
+              <div class="stage-item"><span>2</span><div><strong>نقد ومراجعة</strong><small>تبادل الاعتراضات دون محو الاختلاف</small></div></div>
+              <div class="stage-item"><span>3</span><div><strong>تحقق الأدلة</strong><small>مصادر وتواريخ ومستوى ثقة</small></div></div>
+              <div class="stage-item"><span>4</span><div><strong>قرار المجلس</strong><small>تصويت وتقرير نهائي مع المخالفات</small></div></div>
+            </div>
+            <div class="callout-muted">لن تُعرض إجابة وهمية أو تصويت مصطنع. ستظهر نتائج كل محرك فقط بعد استدعائه واستلام رده فعليًا.</div>
+          </section>
+        </div>
+      </section>
+
+      <section class="screen" data-screen-view="engines" hidden>
+        <div class="page-heading"><div><p class="eyebrow">مركز التأهيل</p><h1>المحركات والمزودون</h1><p class="page-subtitle">قائمة مرشحين قابلة للتوسع، مع حجر كل مزود حتى يثبت استحقاقه.</p></div><span class="status-chip status-risk">0 مزود نشط</span></div>
+        <div class="notice-banner"><span class="notice-icon">!</span><div><strong>لا توجد مفاتيح أو موصلات حية</strong><p>تُعرض هنا حالة سجل المستودع، وليست فحصًا مباشرًا لحسابات المزودين.</p></div></div>
+        <div class="toolbar">
+          <label class="search-box"><span aria-hidden="true">⌕</span><input id="provider-search" type="search" placeholder="ابحث عن مزود..." aria-label="ابحث عن مزود"></label>
+          <div class="filter-group" role="group" aria-label="تصفية المحركات"><button class="filter-button is-selected" type="button" data-provider-filter="all">الكل <b>4</b></button><button class="filter-button" type="button" data-provider-filter="risk">قيد الحجر <b>4</b></button></div>
+        </div>
+        <div class="engine-grid" id="engine-grid">
+          <article class="engine-card" data-provider-card data-name="groq">
+            <div class="engine-head"><span class="provider-symbol groq">G</span><span class="status-chip status-risk">BILLING_RISK</span></div>
+            <h2>Groq</h2><p>مرشح للاستدلال السريع. حدود Free الدقيقة ومتطلبات الحساب لم تثبت بعد.</p>
+            <div class="engine-meta"><span>الدليل الرسمي</span><strong>جزئي</strong></div><div class="engine-meta"><span>حصة الحساب</span><strong>غير متحققة</strong></div><div class="engine-meta"><span>المفتاح</span><strong>غير موجود</strong></div>
+            <div class="engine-foot"><span>لا إرسال</span><span class="lock-label">مقفل احترازيًا</span></div>
+          </article>
+          <article class="engine-card" data-provider-card data-name="gemini">
+            <div class="engine-head"><span class="provider-symbol gemini">✦</span><span class="status-chip status-risk">BILLING_RISK</span></div>
+            <h2>Gemini API</h2><p>يدعم المنطقة، لكن النماذج والحدود وسياسة استخدام بيانات Free تحتاج مراجعة.</p>
+            <div class="engine-meta"><span>دعم الجزائر</span><strong>موثق</strong></div><div class="engine-meta"><span>حصة المشروع</span><strong>غير متحققة</strong></div><div class="engine-meta"><span>المفتاح</span><strong>غير موجود</strong></div>
+            <div class="engine-foot"><span>لا إرسال</span><span class="lock-label">مقفل احترازيًا</span></div>
+          </article>
+          <article class="engine-card" data-provider-card data-name="openrouter">
+            <div class="engine-head"><span class="provider-symbol openrouter">O</span><span class="status-chip status-risk">BILLING_RISK</span></div>
+            <h2>OpenRouter</h2><p>توجد نماذج مجانية، لكن المفتاح يمكنه الوصول إلى نماذج مدفوعة؛ يلزم قفل صارم.</p>
+            <div class="engine-meta"><span>نماذج :free</span><strong>موثقة</strong></div><div class="engine-meta"><span>حالة الرصيد</span><strong>غير متحققة</strong></div><div class="engine-meta"><span>المفتاح</span><strong>غير موجود</strong></div>
+            <div class="engine-foot"><span>لا إرسال</span><span class="lock-label">مقفل احترازيًا</span></div>
+          </article>
+          <article class="engine-card featured-candidate" data-provider-card data-name="cloudflare">
+            <div class="engine-head"><span class="provider-symbol cloudflare">C</span><span class="status-chip status-risk">BILLING_RISK</span></div>
+            <span class="candidate-tag">مرشح تقني أولي فقط</span><h2>Cloudflare Workers AI</h2><p>مرشح نموذج GLM-4.7-Flash؛ يتطلب دفتر Neurons منفصلًا ومراجعة حالة الحساب.</p>
+            <div class="engine-meta"><span>دعم Workers Free</span><strong>موثق للنموذج المحدد</strong></div><div class="engine-meta"><span>دفتر Neurons</span><strong>قيد التصميم</strong></div><div class="engine-meta"><span>الحساب والعداد</span><strong>غير متحققين</strong></div>
+            <div class="engine-foot"><span>لا إرسال</span><span class="lock-label">مقفل احترازيًا</span></div>
+          </article>
+        </div>
+        <p class="empty-state" id="provider-empty" hidden>لا توجد نتائج مطابقة للبحث.</p>
+      </section>
+
+      <section class="screen" data-screen-view="quota" hidden>
+        <div class="page-heading"><div><p class="eyebrow">الحصة والاستهلاك</p><h1>الحصص المجانية</h1><p class="page-subtitle">لا نعرض عدادًا إلا إذا ورد من مصدر موثوق وحديث.</p></div><span class="status-chip status-muted">لا توجد بيانات حية</span></div>
+        <div class="quota-empty panel"><div class="empty-illustration">◷</div><h2>لا توجد قراءات حصة متصلة بعد</h2><p>لم تُربط حسابات المزودين ولا توجد بيانات عدادات مباشرة. لذلك نعرض الحالة «غير معروفة» ولا نخمن الرصيد المتبقي.</p><button class="secondary-button" type="button" data-screen="engines">مراجعة المرشحين</button></div>
+        <div class="content-grid quota-notes">
+          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">قاعدة مهمة</p><h2>الوحدات لا تختلط</h2></div></div><p class="body-copy">حد Neurons لا يُسجّل كتوكِن. كل مزود يُراقب بوحدة الحصة التي يستخدمها فعلًا، مع حجز مسبق وتسوية بعد الرد.</p><span class="status-chip status-warning">دفتر Neurons قيد التصميم</span></section>
+          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">عند نفاد الحصة</p><h2>الإيقاف آمن</h2></div><span class="shield-mark">✓</span></div><ul class="compact-list"><li>إيقاف المزود فورًا.</li><li>عدم شراء رصيد أو الترقية.</li><li>عدم التحول إلى نموذج مدفوع.</li><li>عدم إعادة محاولة نتيجة مجهولة.</li></ul></section>
+        </div>
+      </section>
+
+      <section class="screen" data-screen-view="activity" hidden>
+        <div class="page-heading"><div><p class="eyebrow">شفافية ومراجعة</p><h1>سجل النشاط</h1><p class="page-subtitle">كل انتقال مهم يجب أن يكون قابلًا للمراجعة.</p></div><span class="status-chip status-muted">لا توجد أحداث حية</span></div>
+        <section class="panel empty-log"><div class="empty-illustration">≋</div><h2>لا توجد أحداث تشغيل بعد</h2><p>لم تُجرَ استدعاءات حقيقية. لن ننشئ أحداثًا أو استخدامًا وهميًا لإظهار سجل ممتلئ.</p></section>
+        <section class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">ما الذي سيسجل؟</p><h2>أحداث قابلة للتدقيق</h2></div></div>
+          <div class="audit-grid"><div><strong>هوية المحرك</strong><small>المزود والنموذج والعائلة</small></div><div><strong>الحصة</strong><small>الوحدة والحجز والتسوية</small></div><div><strong>الحالات المجهولة</strong><small>السبب والقفل والمصالحة</small></div><div><strong>القرار</strong><small>التصويت والاعتراضات ومصادرها</small></div></div>
+          <p class="privacy-note">لا نسجل نص السؤال أو مفاتيح API ضمن سجلات التدقيق.</p>
+        </section>
+      </section>
+
+      <section class="screen" data-screen-view="settings" hidden>
+        <div class="page-heading"><div><p class="eyebrow">التفضيلات والضوابط</p><h1>الإعدادات</h1><p class="page-subtitle">تحكم في مظهر الواجهة وتعرّف على حالة الضوابط الأساسية.</p></div><span class="status-chip status-muted">معاينة محلية</span></div>
+        <section class="panel settings-panel">
+          <div class="settings-row"><div><strong>مظهر الواجهة</strong><p>تبديل بين المظهر الفاتح والداكن.</p></div><button class="secondary-button" type="button" id="settings-theme">تبديل المظهر</button></div>
+          <div class="settings-row"><div><strong>اللغة واتجاه العرض</strong><p>العربية · من اليمين إلى اليسار (RTL).</p></div><span class="setting-value">العربية</span></div>
+          <div class="settings-row"><div><strong>تكيّف الشاشات</strong><p>هاتف صغير، هاتف كبير، جهاز لوحي، كمبيوتر وشاشات عريضة.</p></div><span class="setting-value setting-ok">متجاوب</span></div>
+          <div class="settings-row"><div><strong>حفظ مسودات المجلس</strong><p>تُحفظ محليًا في المتصفح فقط، ولا تُرسل للخادم.</p></div><span class="setting-value">محلي</span></div>
+        </section>
+        <section class="panel security-settings"><div class="panel-heading"><div><p class="eyebrow">ضوابط الأمان</p><h2>حالة التكامل</h2></div><span class="shield-mark">✓</span></div>
+          <div class="security-row"><span>مصادقة OIDC</span><strong class="value-pending">غير مضبوطة</strong></div>
+          <div class="security-row"><span>قاعدة D1 البعيدة</span><strong class="value-pending">غير مختبرة</strong></div>
+          <div class="security-row"><span>الموصلات الحية</span><strong class="value-safe">معطلة</strong></div>
+          <div class="security-row"><span>مسار الدفع التلقائي</span><strong class="value-safe">ممنوع</strong></div>
+        </section>
+      </section>
+
+      <footer class="main-footer"><span>AI Council</span><span>القرار النهائي لك · لا إجماع دون أدلة</span><span>واجهة أولية محلية</span></footer>
+    </main>
+  </div>
+
+  <nav class="mobile-bottom-nav" aria-label="التنقل على الهاتف">
+    <button type="button" data-screen="home" class="mobile-nav-item is-active" aria-current="page"><span>⌂</span><small>الرئيسية</small></button>
+    <button type="button" data-screen="council" class="mobile-nav-item"><span>◎</span><small>المجلس</small></button>
+    <button type="button" data-screen="engines" class="mobile-nav-item"><span>◈</span><small>المحركات</small></button>
+    <button type="button" data-screen="quota" class="mobile-nav-item"><span>◷</span><small>الحصص</small></button>
+    <button type="button" id="mobile-more-toggle" class="mobile-nav-item"><span>•••</span><small>المزيد</small></button>
+  </nav>
+  <div class="mobile-more-menu" id="mobile-more-menu" hidden>
+    <button type="button" data-screen="activity">سجل النشاط</button>
+    <button type="button" data-screen="settings">الإعدادات</button>
+  </div>
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

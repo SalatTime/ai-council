@@ -17,6 +17,49 @@ SET unit_limit = token_limit,
     reserved_units = reserved_tokens,
     quota_unit = 'tokens';
 
+CREATE TRIGGER IF NOT EXISTS provider_quota_windows_token_insert_sync
+AFTER INSERT ON provider_quota_windows
+WHEN NEW.quota_unit = 'tokens'
+BEGIN
+  UPDATE provider_quota_windows
+  SET unit_limit = NEW.token_limit,
+      used_units = NEW.used_tokens,
+      reserved_units = NEW.reserved_tokens
+  WHERE provider_id = NEW.provider_id AND window_id = NEW.window_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS provider_quota_windows_token_counter_sync
+AFTER UPDATE OF token_limit, used_tokens, reserved_tokens ON provider_quota_windows
+WHEN NEW.quota_unit = 'tokens'
+BEGIN
+  UPDATE provider_quota_windows
+  SET unit_limit = NEW.token_limit,
+      used_units = NEW.used_tokens,
+      reserved_units = NEW.reserved_tokens
+  WHERE provider_id = NEW.provider_id AND window_id = NEW.window_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS provider_quota_windows_neuron_limit_required_insert
+BEFORE INSERT ON provider_quota_windows
+WHEN NEW.quota_unit = 'micro_neurons' AND NEW.unit_limit <= 0
+BEGIN
+  SELECT RAISE(ABORT, 'RESOURCE_UNIT_LIMIT_REQUIRED');
+END;
+
+CREATE TRIGGER IF NOT EXISTS provider_quota_windows_neuron_limit_required_update
+BEFORE UPDATE OF quota_unit, unit_limit ON provider_quota_windows
+WHEN NEW.quota_unit = 'micro_neurons' AND NEW.unit_limit <= 0
+BEGIN
+  SELECT RAISE(ABORT, 'RESOURCE_UNIT_LIMIT_REQUIRED');
+END;
+
+CREATE TRIGGER IF NOT EXISTS provider_quota_windows_unit_immutable
+BEFORE UPDATE OF quota_unit ON provider_quota_windows
+WHEN NEW.quota_unit IS NOT OLD.quota_unit
+BEGIN
+  SELECT RAISE(ABORT, 'QUOTA_WINDOW_UNIT_IMMUTABLE');
+END;
+
 ALTER TABLE quota_reservations
   ADD COLUMN quota_unit TEXT NOT NULL DEFAULT 'tokens'
   CHECK (quota_unit IN ('tokens', 'micro_neurons'));
@@ -74,6 +117,10 @@ BEGIN
   SELECT CASE WHEN NEW.quota_unit = 'micro_neurons'
     AND (NEW.estimated_units IS NULL OR NEW.estimated_units <= 0)
     THEN RAISE(ABORT, 'RESOURCE_UNIT_ESTIMATE_REQUIRED') END;
+  SELECT CASE WHEN NEW.quota_unit = 'tokens'
+    AND NEW.estimated_units IS NOT NULL
+    AND NEW.estimated_units <> NEW.estimated_tokens
+    THEN RAISE(ABORT, 'TOKEN_UNIT_ESTIMATE_MISMATCH') END;
 
   SELECT CASE WHEN NOT EXISTS (
     SELECT 1
@@ -261,7 +308,7 @@ BEGIN
     OR (
       NEW.quota_unit = 'tokens'
       AND NEW.actual_units IS NOT NULL
-      AND NEW.actual_units < 0
+      AND NEW.actual_units <> NEW.actual_tokens
     )
   ) THEN RAISE(ABORT, 'SETTLEMENT_REQUIRES_DISPATCH_AND_USAGE') END;
 

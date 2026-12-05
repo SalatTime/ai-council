@@ -1,5 +1,6 @@
 const MAX_TOKEN_BYTES = 16 * 1024;
 const MAX_JWKS_BYTES = 128 * 1024;
+const MAX_JWKS_FETCH_TIMEOUT_MS = 5_000;
 const MAX_TOKEN_LIFETIME_SECONDS = 60 * 60;
 const MAX_TOKEN_AGE_SECONDS = 60 * 60;
 const CLOCK_SKEW_SECONDS = 60;
@@ -62,40 +63,111 @@ function validJwksConfiguration(issuer, audience, jwksUrl) {
   }
 }
 
-async function loadJwks(url, fetchImpl, cache, now, forceRefresh = false) {
+async function readJwksBodyLimited(response) {
+  if (!response.body || typeof response.body.getReader !== "function") return "";
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let byteLength = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) {
+        throw new Error("OIDC_JWKS_INVALID");
+      }
+      byteLength += value.byteLength;
+      if (byteLength > MAX_JWKS_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {
+          // The response is already rejected; cancellation is best effort.
+        }
+        throw new Error("OIDC_JWKS_INVALID");
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (error?.message === "OIDC_JWKS_INVALID") throw error;
+    throw new Error("OIDC_JWKS_INVALID");
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // A failed stream may already have released its reader.
+    }
+  }
+
+  const bytes = new Uint8Array(byteLength);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("OIDC_JWKS_INVALID");
+  }
+}
+
+async function loadJwks(
+  url,
+  fetchImpl,
+  cache,
+  now,
+  forceRefresh = false,
+  fetchTimeoutMs = MAX_JWKS_FETCH_TIMEOUT_MS,
+) {
   const cached = cache.get(url);
   if (!forceRefresh && cached && cached.expiresAt > now) {
     return { keys: cached.keys, fromCache: true };
   }
 
-  let response;
+  const controller = new AbortController();
+  let timeoutId;
+  const fetchAndRead = async () => {
+    let response;
+    try {
+      response = await fetchImpl(url, {
+        method: "GET",
+        headers: { accept: "application/json" },
+        redirect: "error",
+        signal: controller.signal,
+      });
+    } catch {
+      throw new Error("OIDC_JWKS_UNAVAILABLE");
+    }
+
+    if (!response || response.ok !== true) {
+      throw new Error("OIDC_JWKS_UNAVAILABLE");
+    }
+
+    let raw;
+    try {
+      raw = await readJwksBodyLimited(response);
+    } catch {
+      throw new Error("OIDC_JWKS_INVALID");
+    }
+    return { response, raw };
+  };
+
+  let fetched;
   try {
-    response = await fetchImpl(url, {
-      method: "GET",
-      headers: { accept: "application/json" },
-      redirect: "error",
-    });
-  } catch {
-    throw new Error("OIDC_JWKS_UNAVAILABLE");
+    fetched = await Promise.race([
+      fetchAndRead(),
+      new Promise((_, reject) => {
+        timeoutId = setTimeout(() => {
+          controller.abort();
+          reject(new Error("OIDC_JWKS_UNAVAILABLE"));
+        }, fetchTimeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timeoutId);
   }
 
-  if (!response || response.ok !== true) {
-    throw new Error("OIDC_JWKS_UNAVAILABLE");
-  }
-
-  let raw;
-  try {
-    raw = await response.text();
-  } catch {
-    throw new Error("OIDC_JWKS_INVALID");
-  }
-  if (
-    typeof raw !== "string" ||
-    new TextEncoder().encode(raw).byteLength > MAX_JWKS_BYTES
-  ) {
-    throw new Error("OIDC_JWKS_INVALID");
-  }
-
+  const { response, raw } = fetched;
   let document;
   try {
     document = JSON.parse(raw);
@@ -198,6 +270,7 @@ export function createOidcAuthenticator({
   fetchImpl = globalThis.fetch,
   now = () => Date.now(),
   cache = moduleJwksCache,
+  fetchTimeoutMs = MAX_JWKS_FETCH_TIMEOUT_MS,
 } = {}) {
   validJwksConfiguration(issuer, audience, jwksUrl);
   if (
@@ -209,7 +282,14 @@ export function createOidcAuthenticator({
     throw new TypeError("At least one exact OIDC subject allow-list entry is required.");
   }
   const subjectAllowList = new Set(allowedSubjects);
-  if (typeof fetchImpl !== "function" || typeof now !== "function" || !cache) {
+  if (
+    typeof fetchImpl !== "function" ||
+    typeof now !== "function" ||
+    !cache ||
+    !Number.isSafeInteger(fetchTimeoutMs) ||
+    fetchTimeoutMs < 1 ||
+    fetchTimeoutMs > 10_000
+  ) {
     throw new TypeError("Invalid OIDC authenticator dependencies.");
   }
 
@@ -251,10 +331,10 @@ export function createOidcAuthenticator({
     const nowSeconds = Math.floor(currentTime / 1000);
     if (!tokenClaimsAreValid(claims, issuer, audience, subjectAllowList, nowSeconds)) return null;
 
-    const initial = await loadJwks(jwksUrl, fetchImpl, cache, currentTime);
+    const initial = await loadJwks(jwksUrl, fetchImpl, cache, currentTime, false, fetchTimeoutMs);
     let matchingKeys = initial.keys.filter((key) => key.kid === header.kid);
     if (matchingKeys.length === 0 && initial.fromCache) {
-      const refreshed = await loadJwks(jwksUrl, fetchImpl, cache, currentTime, true);
+      const refreshed = await loadJwks(jwksUrl, fetchImpl, cache, currentTime, true, fetchTimeoutMs);
       matchingKeys = refreshed.keys.filter((key) => key.kid === header.kid);
     }
     if (matchingKeys.length !== 1) return null;

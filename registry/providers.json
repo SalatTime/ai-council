@@ -98,7 +98,7 @@
       "providerId": "cloudflare-workers-ai",
       "displayName": "Cloudflare Workers AI",
       "status": "BILLING_RISK",
-      "reason": "BILLING_RISK: Workers Free includes 10,000 Neurons/day and fails after quota exhaustion, but some models require a paid plan or billing method. Exact free model, account billing/card state, and D1 staging eligibility remain unverified.",
+      "reason": "BILLING_RISK: GLM-4.7-Flash is a strong conditional model candidate explicitly listed for Workers Free, with multilingual/function-calling/reasoning support and Cloudflare's standard-inference no-retention/no-training commitments. The user's actual plan, billing/card state, live Neuron quota, and D1 staging access are not verified.",
       "discoverySources": [
         {
           "url": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
@@ -127,6 +127,16 @@
         },
         {
           "url": "https://developers.cloudflare.com/workers/platform/limits/",
+          "discoveredAt": "2026-12-05",
+          "proofOfFreeAccess": false
+        },
+        {
+          "url": "https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/",
+          "discoveredAt": "2026-12-05",
+          "proofOfFreeAccess": false
+        },
+        {
+          "url": "https://developers.cloudflare.com/workers-ai/platform/data-usage/",
           "discoveredAt": "2026-12-05",
           "proofOfFreeAccess": false
         }

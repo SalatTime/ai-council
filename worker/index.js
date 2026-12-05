@@ -1,0 +1,123 @@
+import { createCouncilGateway } from "../src/free-only-gateway.js";
+import { D1QuotaLedger } from "../src/d1-quota-ledger.js";
+import { createOidcAuthenticator } from "../src/oidc-auth.js";
+import {
+  D1ProviderRepository,
+  D1SecretStore,
+} from "../src/d1-provider-repository.js";
+
+function json(status, payload) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
+
+export function createDisabledAdapters() {
+  return {
+    get(adapterId) {
+      if (typeof adapterId !== "string" || adapterId.length === 0) return null;
+      return {
+        async complete() {
+          const error = new Error("LIVE_CONNECTORS_DISABLED");
+          error.dispatchState = "not_sent";
+          throw error;
+        },
+      };
+    },
+  };
+}
+
+function estimatePromptTokensConservatively(prompt) {
+  // Byte-level tokenizers cannot emit more content tokens than UTF-8 bytes.
+  // Reserve an additional fixed allowance for message/template overhead.
+  // Provider/model-specific pricing then converts this bound into its quota unit.
+  const utf8Bytes = new TextEncoder().encode(prompt).byteLength;
+  return Math.max(1, utf8Bytes + 256);
+}
+
+export async function handleWorkerRequest(request, env) {
+  const url = new URL(request.url);
+  if (url.pathname === "/health") {
+    return json(200, {
+      service: "ai-council",
+      mode: "scaffold-only",
+      liveProviderCalls: "disabled",
+    });
+  }
+
+  if (url.pathname !== "/v1/respond") return json(404, { error: "NOT_FOUND" });
+
+  // D1 and trusted OIDC configuration are mandatory. No shared client
+  // bearer secret and no in-memory quota fallback are accepted.
+  if (
+    !env ||
+    !env.DB ||
+    typeof env.DB.prepare !== "function" ||
+    typeof env.OIDC_ISSUER !== "string" ||
+    typeof env.OIDC_AUDIENCE !== "string" ||
+    typeof env.OIDC_JWKS_URL !== "string" ||
+    typeof env.OIDC_ALLOWED_SUBJECTS !== "string" ||
+    env.OIDC_ALLOWED_SUBJECTS.trim().length === 0
+  ) {
+    return json(503, { error: "SERVER_NOT_CONFIGURED_FAIL_CLOSED" });
+  }
+
+  let authenticate;
+  try {
+    authenticate = createOidcAuthenticator({
+      issuer: env.OIDC_ISSUER,
+      audience: env.OIDC_AUDIENCE,
+      jwksUrl: env.OIDC_JWKS_URL,
+      allowedSubjects: env.OIDC_ALLOWED_SUBJECTS.split(",").map((value) => value.trim()).filter(Boolean),
+    });
+  } catch {
+    return json(503, { error: "OIDC_CONFIGURATION_INVALID_FAIL_CLOSED" });
+  }
+
+  const repository = new D1ProviderRepository(env.DB);
+  const ledger = new D1QuotaLedger(env.DB);
+
+  const gateway = createCouncilGateway({
+    authenticate,
+    selectCandidates: (input) => repository.selectCandidates(input),
+    getProviderSnapshot: (providerId, windowId) =>
+      repository.getSnapshot(providerId, windowId),
+    secretStore: new D1SecretStore(env.DB, env),
+    adapters: createDisabledAdapters(),
+    quotaLedger: ledger,
+    estimatePromptTokens: estimatePromptTokensConservatively,
+    newId: () => crypto.randomUUID(),
+  });
+
+  try {
+    return await gateway(request);
+  } catch {
+    // Never expose database details, binding names, or secret material.
+    return json(503, { error: "GATEWAY_INTERNAL_ERROR_FAIL_CLOSED" });
+  }
+}
+
+export async function handleScheduledReconciliation(controller, env) {
+  if (!env || !env.DB || typeof env.DB.prepare !== "function") {
+    throw new Error("D1 binding is required for scheduled reconciliation.");
+  }
+  const now = controller && Number.isSafeInteger(controller.scheduledTime)
+    ? controller.scheduledTime
+    : Date.now();
+  return new D1QuotaLedger(env.DB).reconcileStaleReservations({ now, batchSize: 5 });
+}
+
+export default {
+  fetch(request, env) {
+    return handleWorkerRequest(request, env);
+  },
+  scheduled(controller, env, ctx) {
+    ctx.waitUntil(handleScheduledReconciliation(controller, env));
+  },
+};

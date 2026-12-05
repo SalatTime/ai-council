@@ -1,0 +1,26 @@
+# Copy to wrangler.toml only after the user has verified Cloudflare Workers Free.
+# Replace the database_id only after creating ONE D1 database on the Free plan.
+# Never add billing, Paid plan settings, or API key values here.
+#
+# Required non-secret Worker variables must be configured in the dashboard:
+# OIDC_ISSUER              Exact HTTPS issuer URL from the identity provider.
+# OIDC_AUDIENCE            API audience that the provider puts in access tokens.
+# OIDC_JWKS_URL            Fixed HTTPS URL of the provider's signing-key set.
+# OIDC_ALLOWED_SUBJECTS    Exact comma-separated sub claim(s) allowed to use Council.
+# Do not put access tokens, refresh tokens, client secrets, or provider API keys here.
+name = "ai-council"
+main = "worker/index.js"
+compatibility_date = "2026-12-04"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ai-council-db"
+database_id = "REPLACE_AFTER_FREE_D1_CREATION"
+migrations_dir = "migrations"
+
+[observability]
+enabled = false
+
+[triggers]
+# Free-plan stale-reservation reconciliation, every five minutes UTC.
+crons = ["*/5 * * * *"]

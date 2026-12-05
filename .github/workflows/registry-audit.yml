@@ -1,0 +1,40 @@
+name: Free provider registry audit
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  push:
+    branches:
+      - main
+      - "setup/**"
+    paths:
+      - "registry/**"
+      - "src/provider-registry.js"
+      - "scripts/check-provider-registry.js"
+      - "tests/provider-registry.test.js"
+      - ".github/workflows/registry-audit.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "registry/**"
+      - "src/provider-registry.js"
+      - "scripts/check-provider-registry.js"
+      - "tests/provider-registry.test.js"
+      - ".github/workflows/registry-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Validate evidence and quarantine unsafe entries
+        run: npm run registry:check

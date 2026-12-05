@@ -1,0 +1,11 @@
+# D1-migrations-only configuration for the isolated staging database.
+# Do not add a Worker entry point and do not run `wrangler deploy` with this file.
+# Create a separate D1 database named exactly ai-council-staging, then replace the UUID.
+# This file must never reference ai-council-db.
+name = "ai-council-staging-db-migrations-only"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ai-council-staging"
+database_id = "REPLACE_WITH_STAGING_DATABASE_UUID"
+migrations_dir = "migrations"

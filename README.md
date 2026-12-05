@@ -17,3 +17,40 @@ A provider may be called only while its free allowance is positively verified as
 This repository is being initialized. Live provider calls are disabled until the server-side security and free-only enforcement layers are implemented and tested.
 
 API keys and other secrets must never be committed to this repository, exposed in client applications, or included in logs.
+
+
+## Permanent project decisions
+
+- [Decision log](docs/PROJECT_DECISIONS_AR.md)
+- [Free Provider Registry policy](docs/FREE_PROVIDER_REGISTRY_AR.md)
+- [Provider registry data](registry/providers.json)
+
+The registry starts fail-closed: newly discovered providers are quarantined as `BILLING_RISK` until official evidence and human approval are recorded.
+
+- [Project roadmap and current implementation status](docs/ROADMAP_AR.md)
+
+- [Free hosting decision: Cloudflare Workers + D1](docs/HOSTING_DECISION_AR.md)
+
+- [Cloudflare Worker runtime scaffold and activation checklist](docs/WORKER_RUNTIME_AR.md)
+- [Cloudflare Worker configuration template](wrangler.example.toml) (placeholder only; do not deploy before free account verification)
+- [Isolated D1 staging and concurrency test plan](docs/D1_STAGING_TEST_PLAN_AR.md) (separate database only; no Worker deployment)
+
+
+- [Auth0 Free OIDC setup guide (manual, not configured)](docs/AUTH0_FREE_SETUP_AR.md)
+
+- [واجهة AI Council العربية المتجاوبة](web/index.html) — واجهة أولية محلية تشمل لوحة القيادة وغرفة المجلس والمحركات والحصص وسجل النشاط والإعدادات. لا تتصل بالخادم ولا تستدعي أي نموذج.
+- [تصميم وتنفيذ دفتر حصص Neurons](docs/NEURON_QUOTA_DESIGN_AR.md) — وحدة micro_neurons، تثبيت أسعار النموذج داخل الحجز، والتحقق الذري من التسوية.
+- [قواعد تصميم الشاشات واختبارها](tests/ui-responsive.test.js) — RTL، هواتف بعرض 320px فأكثر، الأجهزة اللوحية، والحواسيب والشاشات العريضة.
+- [دليل المصفوفة المتجاوبة والفحص البصري](docs/UI_RESPONSIVE_GUIDE_AR.md) — أحجام العرض المستهدفة ومعايير قبول الواجهة قبل النشر.
+
+## معاينة الواجهة محليًا
+
+يمكن فتح الواجهة دون تثبيت مكتبات إضافية:
+
+\`\`\`sh
+cd web
+python3 -m http.server 4173
+\`\`\`
+
+ثم افتح \`http://localhost:4173\` في المتصفح. هذه معاينة محلية؛ لا يوجد تسجيل دخول أو API متصل حتى الآن. المسودات تحفظ في تخزين المتصفح على الجهاز فقط.
+

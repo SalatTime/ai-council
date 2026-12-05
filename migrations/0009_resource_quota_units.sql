@@ -69,11 +69,19 @@ ALTER TABLE quota_reservations
 ALTER TABLE quota_reservations
   ADD COLUMN actual_units INTEGER
   CHECK (actual_units IS NULL OR actual_units >= 0);
+ALTER TABLE quota_reservations
+  ADD COLUMN input_units_per_token INTEGER NOT NULL DEFAULT 1
+  CHECK (input_units_per_token > 0);
+ALTER TABLE quota_reservations
+  ADD COLUMN output_units_per_token INTEGER NOT NULL DEFAULT 1
+  CHECK (output_units_per_token > 0);
 
 UPDATE quota_reservations
 SET quota_unit = 'tokens',
     estimated_units = estimated_tokens,
-    actual_units = actual_tokens;
+    actual_units = actual_tokens,
+    input_units_per_token = 1,
+    output_units_per_token = 1;
 
 ALTER TABLE provider_models
   ADD COLUMN quota_unit TEXT NOT NULL DEFAULT 'tokens'
@@ -121,6 +129,17 @@ BEGIN
     AND NEW.estimated_units IS NOT NULL
     AND NEW.estimated_units <> NEW.estimated_tokens
     THEN RAISE(ABORT, 'TOKEN_UNIT_ESTIMATE_MISMATCH') END;
+  SELECT CASE WHEN NEW.quota_unit = 'micro_neurons' AND (
+    NEW.input_units_per_token <= 0 OR NEW.output_units_per_token <= 0
+    OR NOT EXISTS (
+      SELECT 1 FROM provider_models m
+      WHERE m.provider_id = NEW.provider_id
+        AND m.model_id = NEW.model_id
+        AND m.quota_unit = 'micro_neurons'
+        AND m.input_units_per_token = NEW.input_units_per_token
+        AND m.output_units_per_token = NEW.output_units_per_token
+    )
+  ) THEN RAISE(ABORT, 'RESERVATION_RESOURCE_RATES_UNVERIFIED') END;
 
   SELECT CASE WHEN NOT EXISTS (
     SELECT 1
@@ -275,6 +294,8 @@ BEGIN
     AND NEW.quota_unit IS OLD.quota_unit
     AND NEW.estimated_units IS OLD.estimated_units
     AND NEW.actual_units IS OLD.actual_units
+    AND NEW.input_units_per_token IS OLD.input_units_per_token
+    AND NEW.output_units_per_token IS OLD.output_units_per_token
   ) THEN RAISE(ABORT, 'DISPATCH_MARKER_ONLY_UPDATE_ALLOWED') END;
 
   SELECT CASE WHEN NEW.status NOT IN ('reserved', 'settled', 'released', 'unknown')
@@ -291,6 +312,8 @@ BEGIN
     OR NEW.family_id IS NOT OLD.family_id
     OR NEW.quota_unit IS NOT OLD.quota_unit
     OR NEW.estimated_units IS NOT OLD.estimated_units
+    OR NEW.input_units_per_token IS NOT OLD.input_units_per_token
+    OR NEW.output_units_per_token IS NOT OLD.output_units_per_token
   ) THEN RAISE(ABORT, 'RESERVATION_IDENTITY_IMMUTABLE') END;
 
   SELECT CASE WHEN NEW.status IN ('settled', 'released', 'unknown')
@@ -346,9 +369,16 @@ CREATE TRIGGER IF NOT EXISTS quota_reservations_validate_unit_settlement
 BEFORE UPDATE OF status ON quota_reservations
 WHEN OLD.status = 'reserved' AND NEW.status = 'settled'
   AND NEW.quota_unit = 'micro_neurons'
-  AND NEW.actual_units IS NULL
+  AND (
+    NEW.actual_units IS NULL
+    OR NEW.input_tokens IS NULL
+    OR NEW.output_tokens IS NULL
+    OR NEW.actual_units <>
+      NEW.input_tokens * OLD.input_units_per_token +
+      NEW.output_tokens * OLD.output_units_per_token
+  )
 BEGIN
-  SELECT RAISE(ABORT, 'RESOURCE_UNIT_ACTUAL_USAGE_REQUIRED');
+  SELECT RAISE(ABORT, 'RESOURCE_UNIT_ACTUAL_USAGE_MISMATCH');
 END;
 
 -- The legacy token overrun trigger is narrowed to token windows so its

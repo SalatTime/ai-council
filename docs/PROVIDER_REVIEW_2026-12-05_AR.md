@@ -83,6 +83,8 @@
 
 ## مانع تكامل مهم: وحدة الحصة لدى Cloudflare ليست Token
 
+التصميم الفني التفصيلي المقترح لتجاوز هذا المانع موثق في [تصميم دفتر حصة Neurons](./NEURON_QUOTA_DESIGN_AR.md).
+
 دفتر الحصص الحالي في AI Council مبني على token_limit وused_tokens وreserved_tokens، كما أن settlement يخزن input_tokens وoutput_tokens كلًّا على حدة. هذا مناسب للمزودين الذين يحدّون الاستخدام بعدّ الطلبات/التوكنات، لكنه **لا يطبق سقف Workers AI القائم على Neurons**.
 
 لا يجوز:

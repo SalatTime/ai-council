@@ -34,9 +34,11 @@ export function createDisabledAdapters() {
 }
 
 function estimatePromptTokensConservatively(prompt) {
-  // Reserve at least one token per UTF-16 code unit plus the fixed output cap.
-  // This deliberately over-reserves rather than risk daily quota overshoot.
-  return Math.max(1, prompt.length);
+  // Byte-level tokenizers cannot emit more content tokens than UTF-8 bytes.
+  // Reserve an additional fixed allowance for message/template overhead.
+  // Provider/model-specific pricing then converts this bound into its quota unit.
+  const utf8Bytes = new TextEncoder().encode(prompt).byteLength;
+  return Math.max(1, utf8Bytes + 256);
 }
 
 export async function handleWorkerRequest(request, env) {

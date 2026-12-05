@@ -13,7 +13,7 @@ test("reservation stores model and family identity",async()=>{
   const db=new FakeD1(),ledger=new D1QuotaLedger(db);
   const result=await ledger.reserve({providerId:"provider-1",windowId:"day-1",reservationId:"reservation-1",estimatedTokens:612,modelId:"vendor/model-1",familyId:"vendor-family",now:NOW});
   assert.equal(result.ok,true);assert.match(db.last.sql,/model_id, family_id/);
-  assert.deepEqual(db.last.values,["reservation-1","provider-1","day-1",612,NOW,"vendor/model-1","vendor-family","tokens",612]);
+  assert.deepEqual(db.last.values,["reservation-1","provider-1","day-1",612,NOW,"vendor/model-1","vendor-family","tokens",612,1,1]);
 });
 test("reservation rejects missing model identity before D1 write",async()=>{
   const db=new FakeD1(),ledger=new D1QuotaLedger(db);
@@ -74,6 +74,8 @@ test("micro-neuron reservation stores a distinct unit and integer estimate", asy
     estimatedTokens: 700,
     estimatedUnits: 30_000_000,
     quotaUnit: "micro_neurons",
+    inputUnitsPerToken: 5500,
+    outputUnitsPerToken: 36400,
     modelId: "@cf/zai-org/glm-4.7-flash",
     familyId: "zai",
     now: NOW,
@@ -83,6 +85,7 @@ test("micro-neuron reservation stores a distinct unit and integer estimate", asy
   assert.deepEqual(db.last.values, [
     "neuron-reservation-1", "cloudflare-account", "2026-12-05",
     700, NOW, "@cf/zai-org/glm-4.7-flash", "zai", "micro_neurons", 30_000_000,
+    5500, 36400,
   ]);
 });
 
@@ -92,7 +95,7 @@ test("micro-neuron settlement stores actual resource units separately from raw t
     "neuron-reservation-1",
     { inputTokens: 2, outputTokens: 3 },
     NOW,
-    { actualUnits: 120_200 },
+    { actualUnits: 120_200, quotaUnit: "micro_neurons" },
   );
   assert.match(db.last.sql, /actual_tokens=\?, actual_units=\?/);
   assert.deepEqual(db.last.values, [5, 120_200, 2, 3, NOW, "neuron-reservation-1"]);

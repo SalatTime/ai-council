@@ -218,3 +218,48 @@ test("requires the JWKS endpoint to share the issuer origin", () => {
     allowedSubjects: ["user-123"],
   }), /trusted HTTPS/);
 });
+
+test("bounds JWKS fetch duration and aborts a stalled identity-provider request", async () => {
+  let capturedSignal;
+  const verify = createOidcAuthenticator({
+    issuer: ISSUER,
+    audience: AUDIENCE,
+    jwksUrl: JWKS_URL,
+    allowedSubjects: ["user-123"],
+    fetchTimeoutMs: 20,
+    fetchImpl: async (_url, options) => {
+      capturedSignal = options.signal;
+      return new Promise(() => {});
+    },
+    now: () => NOW,
+    cache: new Map(),
+  });
+
+  await assert.rejects(
+    verify(request(await signedToken())),
+    /OIDC_JWKS_UNAVAILABLE/,
+  );
+  assert.equal(capturedSignal.aborted, true);
+});
+
+test("rejects oversized JWKS while streaming and cancels the response body", async () => {
+  let cancelled = false;
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(128 * 1024 + 1));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const verify = authenticator(async () => new Response(body, {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  }));
+
+  await assert.rejects(
+    verify(request(await signedToken())),
+    /OIDC_JWKS_INVALID/,
+  );
+  assert.equal(cancelled, true);
+});

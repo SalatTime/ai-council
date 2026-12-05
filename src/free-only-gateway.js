@@ -346,6 +346,8 @@ export function createCouncilGateway(deps) {
           estimatedTokens,
           estimatedUnits,
           quotaUnit,
+          inputUnitsPerToken,
+          outputUnitsPerToken,
           modelId: candidate.modelId,
           familyId: candidate.familyId,
           now: clock(),
@@ -442,7 +444,7 @@ export function createCouncilGateway(deps) {
 
       try {
         await deps.quotaLedger.settle(
-          reservationId, result.usage, clock(), { actualUnits },
+          reservationId, result.usage, clock(), { actualUnits, quotaUnit },
         );
       } catch {
         const safety = await markUnknownAndHold(

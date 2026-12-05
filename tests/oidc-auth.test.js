@@ -250,6 +250,7 @@ test("bounds JWKS fetch duration and aborts a stalled identity-provider request"
     audience: AUDIENCE,
     jwksUrl: JWKS_URL,
     allowedSubjects: ["user-123"],
+    allowedClientIds: ["native-mobile-client-id"],
     fetchTimeoutMs: 20,
     fetchImpl: async (_url, options) => {
       capturedSignal = options.signal;

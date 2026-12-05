@@ -307,8 +307,10 @@ export function createCouncilGateway(deps) {
         (snapshot.quota?.quotaUnit ?? "tokens") !== quotaUnit
       ) continue;
 
-      const inputUnitsPerToken = candidate.inputUnitsPerToken ?? 1;
-      const outputUnitsPerToken = candidate.outputUnitsPerToken ?? 1;
+      const inputUnitsPerToken = candidate.inputUnitsPerToken ??
+        (quotaUnit === "tokens" ? 1 : null);
+      const outputUnitsPerToken = candidate.outputUnitsPerToken ??
+        (quotaUnit === "tokens" ? 1 : null);
       if (
         !Number.isSafeInteger(inputUnitsPerToken) || inputUnitsPerToken <= 0 ||
         !Number.isSafeInteger(outputUnitsPerToken) || outputUnitsPerToken <= 0

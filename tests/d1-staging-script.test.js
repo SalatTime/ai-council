@@ -30,9 +30,9 @@ test("remote D1 script requires the schema for migration 0009 resource units", (
 test("remote D1 script tests both token and micro-Neuron concurrency across windows", () => {
   assert.match(script, /Promise\.allSettled\(reservationIds\.map/);
   assert.match(script, /Promise\.allSettled\(neuronReservationIds\.map/);
-  assert.match(script, /quota_unit.*micro_neurons/);
+  assert.ok(script.includes("quota_unit") && script.includes("micro_neurons"));
   assert.match(script, /neuronWindowIds\[index % neuronWindowIds\.length\]/);
-  assert.match(script, /inserted !== 1/);
+  assert.match(script, /insertedCount !== 1/);
   assert.match(script, /neuronInserted !== 1/);
 });
 

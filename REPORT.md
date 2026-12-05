@@ -6,6 +6,7 @@
 - Work branch: `fix/oidc-jwks-refresh-amplification`
 - Code commit: `327cca648b92f368a0a5da2f720335b994ecf578`
 - Pull request: https://github.com/SalatTime/ai-council/pull/3 (draft)
+- CI: `test` check passed (run `47573607665`)
 - Push status: succeeded (`origin/fix/oidc-jwks-refresh-amplification`)
 - `main`: not modified
 - `feature/staging-migrator-oidc`: inspected read-only; not modified

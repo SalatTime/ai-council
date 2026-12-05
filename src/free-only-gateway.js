@@ -377,10 +377,11 @@ export function createCouncilGateway(deps) {
       try {
         await deps.quotaLedger.markDispatchStarted(reservationId, clock());
       } catch {
-        if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId, clock()))) {
-          return json(503, { error: "DISPATCH_MARKER_UNCONFIRMED_NO_RETRY" });
-        }
-        return json(503, { error: "DISPATCH_MARKER_FAILED_NO_PROVIDER_REQUEST_SENT" });
+        // The adapter has not been invoked. The marker write itself may have
+        // committed even if its response was lost, so do not guess by releasing.
+        // Scheduled reconciliation will release an unmarked row or hold a
+        // possibly marked row conservatively.
+        return json(503, { error: "DISPATCH_MARKER_UNCONFIRMED_NO_RETRY" });
       }
 
       let result;

@@ -151,7 +151,6 @@ export class D1ProviderRepository {
       Number(row.used_requests) -
       Number(row.reserved_requests);
     const quotaUnit = row.quota_unit || "tokens";
-    const quotaUnit = row.quota_unit || "tokens";
     const remainingTokens = quotaUnit === "tokens"
       ? Number(row.token_limit) -
         Number(row.used_tokens) -

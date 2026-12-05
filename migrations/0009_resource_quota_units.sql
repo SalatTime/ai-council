@@ -354,8 +354,8 @@ END;
 CREATE TRIGGER IF NOT EXISTS quota_reservations_after_unit_overrun
 AFTER UPDATE OF status ON quota_reservations
 WHEN OLD.status = 'reserved' AND NEW.status = 'settled'
-  AND COALESCE(NEW.actual_units, NEW.actual_tokens) >
-      COALESCE(OLD.estimated_units, OLD.estimated_tokens)
+  AND NEW.quota_unit = 'micro_neurons'
+  AND NEW.actual_units > OLD.estimated_units
 BEGIN
   UPDATE provider_controls
   SET dispatch_hold = 1,

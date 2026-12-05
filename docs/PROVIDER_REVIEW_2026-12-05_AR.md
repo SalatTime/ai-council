@@ -81,6 +81,27 @@
 - https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/
 - https://developers.cloudflare.com/workers/platform/limits/
 
+## مانع تكامل مهم: وحدة الحصة لدى Cloudflare ليست Token
+
+دفتر الحصص الحالي في AI Council مبني على token_limit وused_tokens وreserved_tokens، كما أن settlement يخزن input_tokens وoutput_tokens كلًّا على حدة. هذا مناسب للمزودين الذين يحدّون الاستخدام بعدّ الطلبات/التوكنات، لكنه **لا يطبق سقف Workers AI القائم على Neurons**.
+
+لا يجوز:
+- وضع رقم 10,000 Neurons في token_limit.
+- جمع input tokens وoutput tokens كأن تكلفتهما متساوية.
+- اعتبار تقدير أحرف prompt أو حد output tokens تقديرًا موثوقًا لاستهلاك Neurons.
+- تفعيل GLM-4.7-Flash باستخدام ledger الحالي قبل بناء القياس والتحقق.
+
+وفق أسعار النموذج المنشورة، كل مليون input tokens تكلف 5,500 Neurons، وكل مليون output tokens تكلف 36,400 Neurons؛ أي إن output token الواحد يستهلك نحو 6.62 مرات كلفة input token. الحسبة النظرية اليومية التي تعادل 1.82 مليون input token فقط أو 274,700 output token فقط لا تشمل المزج ولا هوامش اختلاف الاستخدام.
+
+**العمل المطلوب قبل ربط Cloudflare:**
+1. تصميم دفتر quota يدعم quota_unit واضحًا بدل افتراض token، أو بناء عدّاد Neurons منفصل.
+2. تخزين تقدير الحجز والفعلي بوحدة integer دقيقة، مع تسجيل raw input/output token usage منفصلًا وعدم خلط الوحدتين.
+3. تقدير الحجز تحفظيًا من أسعار الموديل وحد الإخراج الأقصى، والتحقق من actual usage بعد الاستجابة. عند غياب usage أو اختلافه أو فقدان بيانات العداد، يبقى المزود محجوزًا/موقوفًا.
+4. إضافة اختبارات migration وconcurrency وsettlement وunknown outcome لوحدة Neurons، وتأكيد عدم تجاوز 10,000 Neurons اليومية دون أي fallback مدفوع.
+5. التحقق من عدّاد حساب Cloudflare الفعلي ومنطقة الحساب والخطة قبل إنشاء أي binding أو credential أو إجراء أي طلب حي.
+
+إلى أن يكتمل ذلك، يبقى Cloudflare وكل المرشحين في BILLING_RISK، ولا يُضاف نموذج GLM إلى provider_models.
+
 ## ما يلزم قبل تأهيل أي مزود
 
 1. إظهار حالة حساب المستخدم والخطة الحالية دون ترقية أو إدخال بطاقة أو شراء رصيد.

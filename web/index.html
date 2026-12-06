@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#080b16">
+  <meta name="theme-color" content="#0d0f14">
   <meta name="description" content="واجهة AI Council — مجلس نماذج متعدد مع سياسة مجانية صارمة وأمان أولاً.">
   <title>AI Council | مجلس النماذج الذكي</title>
   <link rel="stylesheet" href="./styles.css">
@@ -79,7 +79,7 @@
           </nav>
         </header>
 
-        <main class="command-main">
+        <div class="command-main">
           <div class="command-intro">
             <p class="command-kicker"><span></span> غرفة الأوامر <i>·</i> 01</p>
             <h1>ما الذي تريد أن <em>تفهمه بعمق؟</em></h1>
@@ -92,8 +92,8 @@
             <div class="command-attachments" id="command-attachments" hidden aria-live="polite"></div>
             <div class="command-controls">
               <div class="command-controls-left">
-                <label class="command-attach" for="command-files" title="إضافة ملفات من هذا الجهاز" aria-label="إضافة ملفات من هذا الجهاز">+</label>
-                <input id="command-files" type="file" multiple hidden>
+                <button class="command-attach" id="command-attach-button" type="button" aria-label="إضافة ملفات من هذا الجهاز" title="إضافة ملفات من هذا الجهاز">+</button>
+                <input id="command-files" type="file" multiple hidden aria-label="اختر ملفات محلية">
                 <div class="command-mode-picker">
                   <button class="command-pill" id="mode-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="mode-menu">
                     <span class="mode-symbol" aria-hidden="true">◌</span><span id="mode-label">Normal</span><span class="pill-chevron" aria-hidden="true">⌄</span>
@@ -169,7 +169,7 @@
             </div>
             <footer class="report-footer"><span>AI COUNCIL</span><span>الصدق في الحالة قبل سرعة العرض</span><span>LOCAL PREVIEW</span></footer>
           </section>
-        </main>
+        </div>
         <footer class="command-footer"><span>مساحة خاصة بالسؤال والبحث</span><span>لا إرسال خارجي في هذه النسخة</span></footer>
       </section>
 

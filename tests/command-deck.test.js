@@ -52,3 +52,29 @@ test("command presentation stays responsive and respects reduced motion", () => 
   assert.match(app, /root\.classList\.toggle\("command-mode"/);
   assert.match(app, /initialScreen : "command"/);
 });
+
+test("PR #35 navigation and five-tab report structure are preserved in the #37 implementation", () => {
+  assert.match(html, /data-screen="command"/);
+  assert.match(app, /command: "غرفة الأوامر"/);
+  for (const section of ["summary", "method", "evidence", "differences", "conclusion"]) {
+    assert.match(html, new RegExp('data-report-tab="' + section + '"'));
+    assert.match(html, new RegExp('data-report-panel="' + section + '"'));
+  }
+  assert.equal((html.match(/data-report-tab="/g) || []).length, 5);
+  assert.equal((html.match(/data-report-panel="/g) || []).length, 5);
+});
+
+test("local attachments preserve the filename-only privacy boundary", () => {
+  assert.match(html, /id="command-files"/);
+  assert.match(html, /id="command-attach-button"/);
+  assert.match(js, /fileInput\.files/);
+  assert.match(js, /file\.name/);
+  assert.match(js, /لا يتم رفع الملفات أو إرسال محتواها إلى الخادم/);
+  assert.doesNotMatch(js, /new FormData|FileReader|arrayBuffer\(|file\.text\(/);
+});
+
+test("the local draft fallback remains available under the versioned v2 storage key", () => {
+  assert.match(js, /ai-council-command-draft-v2/);
+  assert.match(js, /window\.localStorage\.setItem\(storageKey/);
+  assert.match(html, /maxlength="4000"/);
+});

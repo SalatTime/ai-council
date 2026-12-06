@@ -177,7 +177,7 @@ test("Android activity delegates to the Capacitor bridge", async () => {
   assert.match(activity, /package com\.salattime\.aicouncil;/);
 });
 
-test("CI workflow builds a debug APK on a free GitHub-hosted runner without secrets", () => {
+test("CI workflow builds a debug APK on a free GitHub-hosted runner with only optional PostHog project config", () => {
   assert.match(workflow, /runs-on: ubuntu-latest/);
   assert.match(workflow, /pull_request:/);
   assert.match(workflow, /workflow_dispatch:/);
@@ -192,6 +192,6 @@ test("CI workflow builds a debug APK on a free GitHub-hosted runner without secr
   assert.match(workflow, /app-debug\.apk/);
   const workflowSecretRefs = [...workflow.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((match) => match[1]);
   assert.deepEqual(workflowSecretRefs, ["POSTHOG_PROJECT_TOKEN"]);
-  assert.match(workflow, /POSTHOG_TELEMETRY_ENABLED: \\${\\{ vars\\.POSTHOG_TELEMETRY_ENABLED \\}\\}/);
+  assert.ok(workflow.includes("POSTHOG_TELEMETRY_ENABLED: ${{ vars.POSTHOG_TELEMETRY_ENABLED }}"));
   assert.doesNotMatch(workflow, /cloudflare|wrangler|d1\b|migration|deploy/i);
 });

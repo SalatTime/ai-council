@@ -53,3 +53,16 @@ test("runtime health is honest and diagnoses bindings and schema without provide
   assert.match(worker, /SELECT auth_mode FROM provider_models LIMIT 0/);
   assert.match(worker, /quota-and-approval-gated/);
 });
+
+
+test("staging deployment workflow is main-only and gated against paid paths", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/deploy-staging-workers.yml", import.meta.url), "utf8");
+  assert.match(workflow, /workflow_dispatch/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /STAGING_BILLING_NO_PAID_PATH_ACK/);
+  assert.match(workflow, /CLOUDFLARE_API_TOKEN/);
+  assert.match(workflow, /wrangler@4\.171\.0/);
+  assert.match(workflow, /staging-migrate\.yml/);
+  assert.match(workflow, /wrangler\.staging-migrator\.toml/);
+  assert.match(workflow, /wrangler\.staging\.toml/);
+});

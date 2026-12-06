@@ -177,6 +177,7 @@ jobs:
           const [a,b] = files[0].slice(1);
           const safe = p => /^(web|tests|docs)\/[A-Za-z0-9_./-]+$/.test(p) && !p.split('/').includes('..') && !p.includes('\\');
           if (a !== b || !safe(a)) throw new Error('Patch path is outside the allowlist or changes file identity.');
+          require('node:child_process').execFileSync('git',['ls-files','--error-unmatch',a],{stdio:'ignore'});
           if (/GIT binary patch|new file mode 120000|deleted file mode 120000|rename from|rename to/.test(patch)) throw new Error('Binary, symlink, and rename patches are forbidden.');
           fs.writeFileSync('validated-path.txt',a);
           NODE
@@ -232,7 +233,9 @@ jobs:
           if (files.length !== 1) throw new Error('Only one changed file is allowed.');
           const [a,b] = files[0].slice(1);
           const safe = p => /^(web|tests|docs)\/[A-Za-z0-9_./-]+$/.test(p) && !p.split('/').includes('..') && !p.includes('\\');
+          if (Buffer.byteLength(patch) > 40000) throw new Error('Patch exceeds the 40 KB limit.');
           if (a !== b || !safe(a) || /GIT binary patch|new file mode 120000|deleted file mode 120000|rename from|rename to/.test(patch)) throw new Error('Rejected unsafe patch.');
+          require('node:child_process').execFileSync('git',['ls-files','--error-unmatch',a],{stdio:'ignore'});
           NODE
           git apply --check candidate.patch
           git apply candidate.patch

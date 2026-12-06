@@ -45,10 +45,10 @@ function createClient({ config = enabledConfig, auth = true } = {}) {
 
 function makeResponse(events, options = {}) {
   const comments = (options.prefixComments || [])
-    .map((comment) => ":" + comment + "\\r\\n\\r\\n")
+    .map((comment) => ":" + comment + "\r\n\r\n")
     .join("");
   const text = comments + events.map(([name, data]) =>
-    "event: " + name + "\\r\\ndata: " + JSON.stringify(data) + "\\r\\n\\r\\n"
+    "event: " + name + "\r\ndata: " + JSON.stringify(data) + "\r\n\r\n"
   ).join("");
   const bytes = new TextEncoder().encode(text);
   const chunkSize = options.chunkSize || bytes.length;

@@ -5,7 +5,8 @@ import {
   D1ProviderRepository,
   D1SecretStore,
 } from "../src/d1-provider-repository.js";
-import { createDisabledAdapters } from "../src/provider-adapters.js";
+import { createAdapterRegistry, createDisabledAdapters } from "../src/provider-adapters.js";
+import { createCloudflareWorkersAIAdapter } from "../src/cloudflare-workers-ai-adapter.js";
 
 export { createDisabledAdapters };
 
@@ -74,13 +75,20 @@ export async function handleWorkerRequest(request, env) {
   const repository = new D1ProviderRepository(env.DB);
   const ledger = new D1QuotaLedger(env.DB);
 
+  const adapters = env.AI && typeof env.AI.run === "function"
+    ? createAdapterRegistry([{
+      adapterId: "cloudflare-workers-ai",
+      adapter: createCloudflareWorkersAIAdapter(env.AI),
+    }])
+    : createDisabledAdapters();
+
   const gateway = createCouncilGateway({
     authenticate,
     selectCandidates: (input) => repository.selectCandidates(input),
     getProviderSnapshot: (providerId, windowId) =>
       repository.getSnapshot(providerId, windowId),
     secretStore: new D1SecretStore(env.DB, env),
-    adapters: createDisabledAdapters(),
+    adapters,
     quotaLedger: ledger,
     estimatePromptTokens: estimatePromptTokensConservatively,
     newId: () => crypto.randomUUID(),

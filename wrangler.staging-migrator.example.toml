@@ -1,0 +1,16 @@
+# Dedicated staging-only Worker. Deploy only this configuration.
+# It declares exactly one D1 binding and no Cloudflare API token or secret.
+name = "ai-council-staging-migrator"
+main = "worker/staging-migrator.js"
+compatibility_date = "2026-12-05"
+account_id = "57186c678661d84bba29c4dcd2a7a25b"
+workers_dev = true
+preview_urls = false
+
+[[d1_databases]]
+binding = "STAGING_DB"
+database_name = "ai-council-staging"
+database_id = "d707fc82-baf8-4be4-85ae-69d403043ef8"
+
+[observability]
+enabled = false

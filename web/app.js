@@ -176,6 +176,20 @@ const councilStageNodes = new Map(
   Array.from(document.querySelectorAll("[data-council-stage]"))
     .map((node) => [node.dataset.councilStage, node])
 );
+const councilOrbStageSelectors = {
+  analysis: ".node-a",
+  critique: ".node-c",
+  alternative: ".node-b",
+  answer: ".node-d"
+};
+const councilOrbStages = new Map(
+  Object.entries(councilOrbStageSelectors).map(([id, selector]) => [
+    id,
+    document.querySelector(".council-orbit " + selector)
+  ])
+);
+const homeStageLiveLabel = document.getElementById("home-stage-live-label");
+const homeOrbCoreState = document.querySelector(".orbit-core .core-state");
 let councilAbortController = null;
 let councilRunning = false;
 
@@ -246,7 +260,26 @@ function resetCouncilStages() {
     const status = node.querySelector("small");
     if (status) status.textContent = "بانتظار حدث الخادم";
   }
+  for (const id of councilOrbStages.keys()) setOrbStageStatus(id, "pending");
+  setOrbCouncilState("STANDBY", "وضع الاستعداد الآمن");
 }
+function setOrbStageStatus(id, status) {
+  const node = councilOrbStages.get(id);
+  if (!node) return;
+  node.classList.toggle("is-active", status === "active");
+  node.classList.toggle("is-complete", status === "complete");
+  node.dataset.status = status;
+}
+
+function setOrbCouncilState(state, label) {
+  if (homeOrbCoreState) homeOrbCoreState.textContent = state;
+  if (homeStageLiveLabel && label) {
+    const indicator = homeStageLiveLabel.querySelector("i");
+    homeStageLiveLabel.textContent = label;
+    if (indicator) homeStageLiveLabel.prepend(indicator);
+  }
+}
+
 
 function setCouncilStageStatus(id, status, detail) {
   const node = councilStageNodes.get(id);
@@ -269,6 +302,7 @@ function councilEngineLabel(engine) {
 function handleCouncilEvent(name, data) {
   if (name === "session") {
     if (councilStatus) councilStatus.textContent = "بدأت الجلسة · أربع مراحل";
+    setOrbCouncilState("LIVE", "جلسة نشطة · تدفق حقيقي");
     if (councilConnectionChip) councilConnectionChip.textContent = "جلسة نشطة";
     if (councilConnectionTitle) councilConnectionTitle.textContent = "استقبل الخادم الجلسة";
     if (councilConnectionDescription) {
@@ -284,6 +318,7 @@ function handleCouncilEvent(name, data) {
     const label = councilStageNames[data.id] || "مرحلة المجلس";
     if (data.status === "started") {
       setCouncilStageStatus(data.id, "active", "جارٍ التنفيذ فعليًا");
+      setOrbStageStatus(data.id, "active");
       if (councilStatus) councilStatus.textContent = "جارٍ: " + label;
       setCouncilFeedback("بدأت مرحلة " + label + ".", "active");
     } else if (data.status === "completed") {
@@ -293,6 +328,7 @@ function handleCouncilEvent(name, data) {
         "complete",
         engineLabel ? "اكتملت · " + engineLabel : "اكتملت المرحلة"
       );
+      setOrbStageStatus(data.id, "complete");
       if (councilStatus) councilStatus.textContent = "اكتملت: " + label;
       setCouncilFeedback(
         "اكتملت " + label + (engineLabel ? " عبر " + engineLabel : "") + ".",
@@ -308,6 +344,7 @@ function handleCouncilEvent(name, data) {
       setCouncilStageStatus(data.failedStage, "failed", "توقفت المرحلة · بلا إعادة محاولة");
     }
     if (councilStatus) councilStatus.textContent = "توقفت الجلسة";
+    setOrbCouncilState("HALTED", "توقفت الجلسة بأمان");
     if (councilConnectionChip) councilConnectionChip.textContent = "توقف آمن";
     setCouncilFeedback(councilErrorMessages[code] || ("توقفت الجلسة: " + code), "error");
     return;
@@ -322,6 +359,7 @@ function handleCouncilEvent(name, data) {
         : "اكتملت";
     }
     if (councilStatus) councilStatus.textContent = "اكتملت المداولة";
+    setOrbCouncilState("COMPLETE", "اكتملت المداولة");
     if (councilConnectionChip) councilConnectionChip.textContent = "جلسة مكتملة";
     if (councilRunway) councilRunway.setAttribute("aria-busy", "false");
     setCouncilFeedback("اكتملت المراحل الأربع ووصلت الإجابة النهائية من الخادم.", "complete");

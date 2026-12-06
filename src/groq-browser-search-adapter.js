@@ -36,9 +36,9 @@ function extractSources(message) {
 /**
  * Groq's GPT-OSS browser-search adapter.
  * Only a minimized PUBLIC_SEARCH_QUERY is sent to the built-in browser tool.
- * Groq's inference is contractually excluded from training; browser search is
- * powered by Exa, whose default query-data use is covered by the project's
- * narrowly scoped emergency public-query exception.
+ * Groq's inference is contractually excluded from training. Browser search is
+ * powered by Exa; the exact processor terms governing Groq's integration are
+ * not public/verified, so only a minimized public query is sent.
  */
 export function createGroqBrowserSearchAdapter(fetchImpl = fetch) {
   if (typeof fetchImpl !== "function") {

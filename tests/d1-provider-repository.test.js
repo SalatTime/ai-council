@@ -38,6 +38,7 @@ test("candidate selection is server-filtered by role, verified free state and cu
   db.rows = [{
     providerId: "groq-account",
     adapterId: "openai-compatible",
+    authMode: "api_key",
     modelId: "openai/gpt-oss-120b",
     familyId: "openai",
     windowId: "day-2026-12-04",
@@ -50,6 +51,7 @@ test("candidate selection is server-filtered by role, verified free state and cu
   });
   assert.equal(candidates.length, 1);
   assert.equal(candidates[0].familyId, "openai");
+  assert.equal(candidates[0].authMode, "api_key");
   assert.match(db.last.sql, /p\.human_approved = 1/);
   assert.match(db.last.sql, /p\.paid_path_enabled = 0/);
   assert.match(db.last.sql, /p\.auto_recharge_enabled = 0/);
@@ -204,4 +206,26 @@ test("candidate selection exposes server-controlled resource-unit model rates", 
   assert.equal(candidates[0].quotaUnit, "micro_neurons");
   assert.equal(candidates[0].inputUnitsPerToken, 5500);
   assert.equal(candidates[0].outputUnitsPerToken, 36400);
+});
+
+
+test("candidate selection exposes native Workers AI binding auth mode", async () => {
+  const db = new FakeD1();
+  db.rows = [{
+    providerId: "cloudflare-workers-ai",
+    adapterId: "cloudflare-workers-ai",
+    authMode: "cloudflare_ai_binding",
+    modelId: "@cf/zai-org/glm-4.7-flash",
+    familyId: "zai",
+    windowId: "day-2026-12-06",
+    quotaUnit: "micro_neurons",
+    inputUnitsPerToken: 5500,
+    outputUnitsPerToken: 36400,
+  }];
+  const candidates = await new D1ProviderRepository(db).selectCandidates({
+    role: "analysis", dataClassification: "PUBLIC", now: NOW,
+  });
+  assert.equal(candidates[0].authMode, "cloudflare_ai_binding");
+  assert.equal(candidates[0].adapterId, "cloudflare-workers-ai");
+  assert.match(db.last.sql, /m\.auth_mode AS authMode/);
 });

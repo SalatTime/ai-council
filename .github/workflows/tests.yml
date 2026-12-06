@@ -28,5 +28,7 @@ jobs:
         run: npm test
       - name: Run all SQLite migrations and quota tests
         run: python3 tests/test_quota_migration.py
+      - name: Test migration 0009 with existing reservations
+        run: python3 tests/test_migration_0009_existing_reservations.py
       - name: Run concurrent quota reservation stress test
         run: python3 tests/test_quota_concurrency.py

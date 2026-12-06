@@ -76,6 +76,11 @@ ALTER TABLE quota_reservations
   ADD COLUMN output_units_per_token INTEGER NOT NULL DEFAULT 1
   CHECK (output_units_per_token > 0);
 
+-- The 0008 lifecycle trigger rejects updates to terminal reservations and
+-- restricts reserved rows to the dispatch-marker transition. Suspend it only
+-- for this data backfill; the unit-aware lifecycle trigger is recreated below.
+DROP TRIGGER IF EXISTS quota_reservations_validate_update;
+
 UPDATE quota_reservations
 SET quota_unit = 'tokens',
     estimated_units = estimated_tokens,
@@ -267,7 +272,6 @@ BEGIN
 END;
 
 -- Keep all quota-unit identity and estimates immutable after reservation.
-DROP TRIGGER IF EXISTS quota_reservations_validate_update;
 CREATE TRIGGER quota_reservations_validate_update
 BEFORE UPDATE ON quota_reservations
 BEGIN

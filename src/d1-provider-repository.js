@@ -11,9 +11,13 @@ export class D1ProviderRepository {
   }
 
   async selectCandidates({ role, dataClassification, limit = 6, now = Date.now() }) {
+    const ordinaryPublicRequest =
+      ["analysis", "critique", "alternative", "answer"].includes(role) &&
+      dataClassification === "PUBLIC";
+    const emergencyPublicSearch =
+      role === "search" && dataClassification === "PUBLIC_SEARCH_QUERY";
     if (
-      !["analysis", "critique", "alternative", "answer"].includes(role) ||
-      dataClassification !== "PUBLIC" ||
+      (!ordinaryPublicRequest && !emergencyPublicSearch) ||
       !Number.isSafeInteger(limit) ||
       limit < 1 ||
       limit > 6 ||
@@ -38,7 +42,14 @@ export class D1ProviderRepository {
        JOIN provider_controls p ON p.provider_id = m.provider_id
        JOIN provider_quota_windows q ON q.provider_id = m.provider_id
        WHERE m.enabled = 1
-         AND m.supports_public = 1
+         AND (
+           (? = 'PUBLIC' AND m.supports_public = 1)
+           OR (
+             ? = 'PUBLIC_SEARCH_QUERY'
+             AND ? = 'search'
+             AND p.privacy_exception_acknowledged = 1
+           )
+         )
          AND instr(',' || m.roles_csv || ',', ',' || ? || ',') > 0
          AND p.enabled = 1
          AND p.free_status IN ('VERIFIED_FREE','FREE_WITH_RESTRICTIONS','TRIAL_ONLY')
@@ -73,7 +84,7 @@ export class D1ProviderRepository {
          AND q.used_units + q.reserved_units < q.unit_limit
        ORDER BY m.priority ASC, m.provider_id ASC, m.model_id ASC
        LIMIT ?`,
-    ).bind(role, now, now, now, now, now, now, limit).all();
+    ).bind(dataClassification, dataClassification, role, role, now, now, now, now, now, now, limit).all();
 
     if (!result || !Array.isArray(result.results)) {
       throw new Error("PROVIDER_CANDIDATE_QUERY_FAILED");
@@ -117,6 +128,7 @@ export class D1ProviderRepository {
          p.trial_approved,
          p.trial_ends_at_ms,
          p.restrictions_acknowledged,
+         p.privacy_exception_acknowledged,
          p.paid_path_enabled,
          p.auto_recharge_enabled,
          p.card_required,
@@ -174,6 +186,7 @@ export class D1ProviderRepository {
       trialApproved: row.trial_approved === 1,
       trialEndsAt: toIso(row.trial_ends_at_ms),
       restrictionsAcknowledged: row.restrictions_acknowledged === 1,
+      privacyExceptionAcknowledged: row.privacy_exception_acknowledged === 1,
       dispatchHold: row.dispatch_hold === 1,
       billing: {
         verification: row.billing_verified === 1

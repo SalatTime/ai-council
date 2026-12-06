@@ -623,7 +623,7 @@ h2 { margin-bottom: 0; font-size: clamp(15px, 1.5vw, 18px); line-height: 1.4; }
 
 
 /* Cinematic command deck — ambient visuals never imply live provider activity. */
-:root {
+html[data-theme="dark"] {
   color-scheme: dark;
   --bg: #080b16;
   --surface: #101626;

@@ -1,0 +1,19 @@
+# Explicit staging-only deployment configuration.
+# This file targets ONLY the existing ai-council-staging D1 database.
+# No production database, provider API keys, billing settings, or AI binding.
+name = "ai-council-staging"
+main = "worker/index.js"
+compatibility_date = "2026-12-04"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ai-council-staging"
+database_id = "d707fc82-baf8-4be4-85ae-69d403043ef8"
+migrations_dir = "migrations"
+
+[observability]
+enabled = false
+
+# Cron intentionally omitted until staging migrations are applied and verified.
+# Provider adapters remain disabled; /v1/respond fails closed without OIDC config.

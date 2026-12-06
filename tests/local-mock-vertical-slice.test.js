@@ -66,10 +66,14 @@ function createMigratedDatabase() {
     .sort();
   assert.ok(migrations.length >= 11, "P6 needs migrations 0001 through 0011");
 
-  migrations.forEach((name, index) => {
-    const expectedPrefix = String(index + 1).padStart(4, "0") + "_";
+  let expectedVersion = 1;
+  migrations.forEach((name) => {
+    // Migration 0012 is intentionally reserved for the P3 engine/session identity.
+    if (expectedVersion === 12) expectedVersion = 13;
+    const expectedPrefix = String(expectedVersion).padStart(4, "0") + "_";
     assert.ok(name.startsWith(expectedPrefix), "migration sequence gap at " + name);
     database.exec(readFileSync(new URL(name, migrationDirectory), "utf8"));
+    expectedVersion += 1;
   });
 
   return database;

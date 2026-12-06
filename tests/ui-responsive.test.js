@@ -88,6 +88,18 @@ test("Council requests remain disabled until OIDC, staging, and public-data conf
   assert.match(js, /dataClassification|PUBLIC_CONFIRMATION_REQUIRED/);
   assert.match(js, /onEvent: handleCouncilEvent/);
 });
+test("the home cinematic orb reflects only real SSE lifecycle events", () => {
+  assert.match(html, /id="home-stage-live-label"/);
+  assert.match(js, /setOrbCouncilState\("LIVE"/);
+  assert.match(js, /setOrbCouncilState\("COMPLETE"/);
+  assert.match(js, /setOrbCouncilState\("HALTED"/);
+  assert.match(js, /setOrbStageStatus\(data\.id, "active"\)/);
+  assert.match(js, /setOrbStageStatus\(data\.id, "complete"\)/);
+  assert.match(js, /setOrbStageStatus\(stageId, "failed"\)/);
+  assert.match(css, /\.orbit-node\.is-active/);
+  assert.match(css, /\.orbit-node\.is-complete/);
+  assert.match(css, /\.orbit-node\.is-failed/);
+});
 test("ambient motion respects reduced-motion preferences", () => {
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)[\s\S]*?\.orbit-core/);
   assert.match(css, /@keyframes core-breathe/);

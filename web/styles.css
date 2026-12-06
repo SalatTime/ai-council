@@ -708,6 +708,22 @@ html[data-theme="light"] {
 .core-caption { color:#b7b5df;font-size:8px;letter-spacing:2px; }
 .core-state { color:#e3bb7c;font-size:8px;font-weight:800;letter-spacing:2px; }
 .orbit-node { position:absolute;z-index:3;padding:6px 9px;border:1px solid rgba(146,158,204,.2);border-radius:30px;background:rgba(12,18,34,.92);color:#b5c1dc;font-size:8px;letter-spacing:1px;box-shadow:0 7px 24px rgba(0,0,0,.2); }
+.orbit-node.is-active {
+  border-color:rgba(174,164,255,.95);
+  color:#fff;
+  background:rgba(73,64,145,.94);
+  box-shadow:0 0 0 3px rgba(151,139,255,.12),0 0 24px rgba(139,126,255,.42);
+  animation:orbit-node-pulse 1.6s ease-in-out infinite;
+}
+.orbit-node.is-complete {
+  border-color:rgba(101,197,163,.72);
+  color:#a9f1d6;
+  background:rgba(24,64,58,.94);
+}
+@keyframes orbit-node-pulse {
+  0%,100% { transform:scale(1); }
+  50% { transform:scale(1.06); }
+}
 .node-a { top:10%;left:50%;transform:translateX(-50%); }
 .node-b { right:0;top:48%; }
 .node-c { bottom:10%;left:50%;transform:translateX(-50%); }
@@ -790,4 +806,4 @@ html[data-theme="light"] {
 @media (max-width:900px) { .stage-main { grid-template-columns:minmax(0,1fr) minmax(230px,.85fr);min-height:275px; } .council-orbit { width:min(100%,300px); } }
 @media (max-width:680px) { .cinematic-stage { margin-inline:-2px;padding:16px;border-radius:20px; } .stage-main { grid-template-columns:1fr;gap:0; } .stage-copy { padding:18px 0 0;text-align:center; } .stage-copy > p:not(.stage-overline) { margin-inline:auto; } .stage-truth { margin:18px auto 0;text-align:start; } .council-orbit { width:min(100%,270px);margin:0 auto -5px; } .stage-footer { justify-content:center;gap:9px 15px;text-align:center; } .stage-footer-note { flex-basis:100%; } .runway-track { grid-template-columns:repeat(2,minmax(0,1fr)); } .runway-heading { font-size:8px; } }
 @media (max-width:390px) { .council-orbit { width:min(100%,235px); } .stage-copy h2 { font-size:25px; } .stage-truth small { font-size:8px; } .runway-track article { padding:10px; } }
-@media (prefers-reduced-motion:reduce) { .orbit-two,.orbit-three,.orbit-core { animation:none !important; } .runway-track article[data-status="active"] { animation:none !important; } }
+@media (prefers-reduced-motion:reduce) { .orbit-two,.orbit-three,.orbit-core { animation:none !important; } .orbit-node.is-active { animation:none !important; } .runway-track article[data-status="active"] { animation:none !important; } }

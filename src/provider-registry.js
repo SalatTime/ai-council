@@ -13,7 +13,7 @@ const ACTIVE_STATUSES = new Set([
   "TRIAL_ONLY",
 ]);
 
-const REQUIRED_EVIDENCE_KINDS = new Set(["pricing", "quota", "billing"]);
+const REQUIRED_EVIDENCE_KINDS = new Set(["pricing", "quota", "billing", "privacy_no_training", "privacy_no_product_improvement", "privacy_zero_retention"]);
 
 function timestamp(value) {
   if (typeof value !== "string" || value.trim() === "") return null;
@@ -113,6 +113,9 @@ export function validateProviderRegistry(registry, now = Date.now()) {
     policy.cardAllowed !== false ||
     policy.unknownDefaultsTo !== "BILLING_RISK" ||
     policy.requireOfficialEvidence !== true ||
+    policy.requireNoTraining !== true ||
+    policy.requireNoProductImprovementUse !== true ||
+    policy.requireZeroDataRetention !== true ||
     policy.requireHumanApprovalForActivation !== true ||
     policy.failClosed !== true
   ) {

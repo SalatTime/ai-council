@@ -27,6 +27,8 @@ This change does **not**:
 
 The DO class is guarded by `COUNCIL_SESSION_DO_ENABLED === "true"`. No committed configuration sets that variable. Its public `fetch()` handler returns `404 COUNCIL_SESSION_DO_NOT_WIRED` and never mutates state; session operations are RPC methods intended for a future authenticated Worker path only. The class extends the runtime `DurableObject` base class and calls `super(ctx, env)`, which is required for public methods to be exposed through RPC. The constructor performs no storage I/O: the schema is created lazily on the first enabled RPC or enabled alarm, so constructing, fetching, or alarming a disabled DO writes nothing.
 
+The adapter enforces three boundaries itself rather than trusting callers. First, every RPC and every alarm requires `ctx.id.name` to equal `sessionObjectKey(tenantId, sessionId)`; an unnamed or mismatched object id is rejected before any schema write. Second, the adapter discards any caller-supplied `now` and stamps requests with the server clock. Third, `alarm()` catches unexpected store errors and reschedules a bounded number of times with a durable marker; it never dispatches or retries a provider.
+
 ## Files
 
 - `src/council-session-store.js`: runtime-neutral SQLite state machine and schema.
@@ -42,7 +44,7 @@ No pre-existing runtime file is modified. The prototype adds the two modules and
 2. **No binding.** No wrangler config references the class, so Cloudflare cannot instantiate it.
 3. **Disabled by default.** Even if a future config binds the class, every RPC throws `COUNCIL_SESSION_DO_DISABLED` until an operator sets `COUNCIL_SESSION_DO_ENABLED=true` in a non-production environment. Constructing, fetching, or alarming a disabled object does not create tables or any other durable state.
 4. **No public route.** `fetch()` always returns 404. A future Worker must authenticate first and then call RPC methods on the binding. The class extends the runtime `DurableObject` base class and calls `super(ctx, env)` so public methods are RPC-exposed.
-5. **Per-tenant object key.** `sessionObjectKey(tenantId, sessionId)` includes the tenant, and every store operation re-checks the tenant and subject stored in the session row. The adapter does not yet verify that its own Durable Object ID equals this key; a future Worker must route with the helper and the adapter should reject a mismatch before activation.
+5. **Per-tenant object key.** `sessionObjectKey(tenantId, sessionId)` includes the tenant, and every store operation re-checks the tenant and subject stored in the session row. The adapter verifies on every RPC and alarm that `ctx.id.name` equals this key. An unnamed or mismatched object id is rejected before any schema write. A future Worker must route with the same helper; see the authenticated-routing blocker.
 
 ## Storage schema
 
@@ -117,6 +119,14 @@ If the intent transaction commits but `setAlarm` fails, `beginDispatch` throws `
 
 Every public store method except the internal alarm lookup requires `tenantId`, `subjectId`, and `sessionId`. A missing row, wrong tenant, or wrong subject returns the same `SESSION_NOT_FOUND` error, so callers cannot probe for another tenant's session. `getSummary` never returns the prompt or answers; `readEvents` returns only the authorized session's events. The object key helper also separates tenants before a DO is addressed.
 
+## Adapter safety boundaries
+
+These checks live in `worker/council-session-do.js`, so the store cannot be reached through a public RPC without them.
+
+- **Object identity.** `ctx.id.name` must be a non-empty string and must equal `sessionObjectKey(input.tenantId, input.sessionId)`. Otherwise the RPC throws `COUNCIL_SESSION_DO_IDENTITY_UNAVAILABLE` or `COUNCIL_SESSION_DO_IDENTITY_MISMATCH` before schema initialization. The alarm path reads the stored session identity and applies the same check. An object created with `newUniqueId()` has no name and is rejected; a future Worker must use `idFromName(sessionObjectKey(...))`.
+- **Server clock.** Every RPC is re-stamped with `Date.now()` after the caller payload is copied, so a client-supplied `now` cannot move `alarm_due_ms`, event timestamps, recovery timestamps, or alarm decisions. The store still accepts `now` for direct deterministic tests, but that path is not an RPC.
+- **Alarm error containment.** `alarm()` catches unexpected store errors instead of throwing. It records `{ attempts, code, exhausted, atMs, nextDueMs }` under the DO key-value key `council-session-alarm-error-v1` and reschedules with exponential backoff: 6 attempts at 1, 2, 4, 8, 16, and 32 minutes (capped at 1 hour). A successful delivery deletes the marker. After the bound, the marker is left with `exhausted: true` and the alarm is not rescheduled; recovery then requires operator action. The handler never dispatches or retries a provider. If the runtime key-value store itself fails, the handler still does not throw out of `alarm()`; that last-resort failure is documented as a monitoring gap, not a recovery guarantee.
+
 ## Test matrix
 
 | Area | Coverage |
@@ -129,6 +139,10 @@ Every public store method except the internal alarm lookup requires `tenantId`, 
 | Alarms | early reschedule, duplicate delivery, completed no-op, DO `alarm()` integration, no stale alarm on replay |
 | Crash recovery | before intent, after intent, after completion, alarm scheduling failure after commit |
 | Authorization | wrong tenant and wrong subject denied on every operation |
+| Object identity | canonical `ctx.id.name` required; unnamed and mismatched ids rejected before schema writes; wrong session key rejected |
+| Server clock | spoofed `now` cannot move the dispatch lease or event timestamps |
+| CAS | `UPDATE ... RETURNING` counts matched rows; inflated `rowsWritten` still succeeds; zero-match update fails |
+| Alarm errors | bounded reschedule, exhaustion marker, marker cleared on success, identity mismatch refused |
 | Isolation | no Worker import, no wrangler binding, disabled DO creates no schema, 404 fetch, `DurableObject` base class |
 | Verifier | trusted verifier can reject a model-identity mismatch as `unknown_hold` |
 
@@ -137,33 +151,40 @@ Every public store method except the internal alarm lookup requires `tenantId`, 
 Checked against the current Cloudflare Durable Objects documentation:
 
 - `ctx.storage.sql.exec(query, ...bindings)` returns a `SqlStorageCursor`; `.toArray()` and `rowsWritten` are documented. The adapter consumes every cursor synchronously before returning.
+- Cloudflare's DO SQL examples use `INSERT`/`UPDATE ... RETURNING` with `sql.exec(...).toArray()`, so `RETURNING` is available on this SQLite backend. The store's CAS helper appends `RETURNING 1` and counts the returned rows.
+- `SqlStorageCursor.rowsWritten` is a billing counter. Cloudflare documents that each index-row update counts as an additional written row, so it is not SQLite `changes()`. The store no longer reads it for control flow. The test fake can inflate `rowsWritten` and can make an update match zero rows; both behaviors are covered.
 - `ctx.storage.transactionSync(callback)` is available for SQLite-backed Durable Objects, invokes the callback synchronously, returns its result, and rolls back when the callback throws. The store passes only synchronous callbacks.
-- `ctx.storage.setAlarm(timestamp)` and `deleteAlarm()` are the documented alarm APIs. Alarms are at-least-once and are retried with exponential backoff (up to 6 retries) when `alarm()` throws.
+- `ctx.storage.setAlarm(timestamp)` and `deleteAlarm()` are the documented alarm APIs. Alarms are at-least-once and an uncaught exception is retried up to 6 times. The adapter catches store errors and reschedules with its own bounded backoff, so it does not rely on that runtime retry budget.
+- `ctx.storage.get/put/delete` are the documented asynchronous key-value APIs used for the alarm error marker.
 - Public methods are exposed through RPC only when the class inherits from the built-in `DurableObject` and calls `super(ctx, env)` (compatibility date 2024-04-03 or later). The class and tests were updated accordingly.
-- Caveat: `rowsWritten` is a billing counter that can include index writes, not SQLite `changes()`. The test fake returns SQLite `changes`, so it does not model that difference. Current CAS updates touch no indexed columns, but this should be hardened (for example with `RETURNING` or an at-least-one-row check) before adding an index on an updated column.
 
 ## Local verification
 
 - `npm run check`: exit 0.
-- `npm test`: 293 tests, 293 pass, 0 fail.
-- `node --test tests/council-session-do.test.js`: 30 tests, 30 pass, 0 fail.
+- `npm test`: 302 tests, 302 pass, 0 fail.
+- `node --test tests/council-session-do.test.js`: 39 tests, 39 pass, 0 fail.
 - `python3 tests/test_quota_migration.py`: 47 tests, OK.
 - `python3 tests/test_quota_concurrency.py`: 1 test, OK.
 - `npm run registry:check`: `Registry valid. Active providers: 0 | Discovery queue: 4 | Default: BILLING_RISK`.
-- GitHub CI: none. The `pull_request` workflows target `main`, and this stacked PR targets `feat/durable-session-prototype`. These are local results only.
+- GitHub CI: none. The `pull_request` workflows target `main`, and this stacked PR targets a review branch. These are local results only.
 
-## Known blockers before any activation
+## Integration blockers intentionally not addressed here
 
-1. A future Worker route must authenticate with OIDC, resolve the tenant/subject, and then call the DO binding. This prototype deliberately does not add that route.
-2. The DO must be bound in an isolated non-production config with a SQLite-backed class and a migration story. That is intentionally absent.
-3. The current Free-Only gateway returns answers but does not expose a durable reservation/outcome callback. A future integration must persist the intent first, call the gateway, and route every ambiguous result to `markDispatchUnknown`.
-4. Alarm delivery is at-least-once. The idempotent alarm handler is designed for that, but it still requires operational monitoring.
-5. Prompt/answer retention and data-classification review are not completed. This prototype accepts only `PUBLIC` input and stores it in the session's private DO SQLite database; no retention job exists.
-6. `promptFingerprint` is a deterministic FNV-1a fingerprint for diagnostics, not a cryptographic hash.
-7. No remote SQLite/D1/DO writes, deployments, secrets, provider activations, or paid services are part of this change.
-8. **Global provider hold is not implemented.** `council_provider_hold` is DO-local and session-local. It is not the authoritative D1 `provider_controls.dispatch_hold`, it cannot block other sessions or other provider reservations, and it does not move a quota reservation into an unknown state. Before activation, an ambiguous result must be durably handed off through an outbox or coordinator to the global provider-control and quota-ledger layers. Do not claim that this prototype currently enforces a global hold.
-9. **Model/family/quota-unit identity is not bound to the dispatch intent.** Only `provider_id` is persisted. `completeDispatch` can reject a different provider, but it cannot verify that the returned model, family, or quota unit match what was reserved. Before activation, either persist expected values on the intent and compare them, or require a trusted verifier callback that attests the provider response. `runDispatchedStage`'s `validateOutcome` callback is optional and is not a trust boundary.
-10. **The adapter does not bind itself to its Durable Object ID.** `sessionObjectKey(tenantId, sessionId)` exists, but the class never compares it with `ctx.id.name`. A future Worker must route with that helper, and the adapter should reject a mismatch before activation.
-11. **Caller-supplied `now` reaches the store.** The RPC methods accept `now` for deterministic tests. A future Worker must not forward a client-supplied timestamp; it should use the server clock so a caller cannot force lease expiry or delay recovery.
-12. **Alarm scheduling failure after commit is not automatically compensated.** The intent is durable and the caller must not dispatch. Replaying the same dispatch key retries the alarm, but a caller that never retries leaves the session `dispatching` until an operator or monitor intervenes. `alarm()` also does not catch unexpected store errors (for example `RECOVERY_STATE_INCONSISTENT`); Cloudflare retries an uncaught alarm only six times, so a persistently inconsistent object can lose its alarm.
-13. **No GitHub CI runs for this branch.** The repository's `pull_request` workflows target `main`; this stacked PR targets `feat/durable-session-prototype`. Verification is local only until the base chain reaches a branch that triggers CI.
+These are outside this isolated prototype and must be resolved before any activation. This change does not claim to solve them.
+
+1. **Global D1 provider holds and quota outbox.** `council_provider_hold` is DO-local and session-local. It is not the authoritative D1 `provider_controls.dispatch_hold`, it cannot block other sessions or other provider reservations, and it does not move a quota reservation into an unknown state. An ambiguous result must be durably handed off through an outbox or coordinator to the global provider-control and quota-ledger layers.
+2. **Model, family, and quota-unit identity persistence.** Only `provider_id` is persisted on the dispatch intent. `completeDispatch` can reject a different provider, but it cannot verify that the returned model, family, or quota unit match what was reserved. Either persist expected values on the intent and compare them, or require a trusted verifier callback that attests the provider response. `runDispatchedStage`'s `validateOutcome` callback is optional and is not a trust boundary.
+3. **Authenticated Worker routing.** A future Worker route must authenticate with OIDC, resolve the tenant/subject, and then call the DO binding created with `idFromName(sessionObjectKey(tenantId, sessionId))`. This prototype deliberately does not add that route.
+4. **Billing and quota verification.** The prototype does not verify provider billing, quota units, reservation settlement, or overrun handling. Those remain in the existing gateway, quota-ledger, and D1 reconciliation layers.
+5. **Provider activation.** No provider is enabled, called, or configured by this change.
+6. **Deployment and staging.** No binding, migration entry, deployment, or staging change is included. The DO must be bound in an isolated non-production config with a SQLite-backed class and a migration story before any test deployment.
+
+## Remaining prototype limits
+
+1. Alarm delivery is at-least-once. The idempotent handler is designed for that, but it still requires operational monitoring.
+2. Prompt/answer retention and data-classification review are not completed. This prototype accepts only `PUBLIC` input and stores it in the session's private DO SQLite database; no retention job exists.
+3. `promptFingerprint` is a deterministic FNV-1a fingerprint for diagnostics, not a cryptographic hash.
+4. No remote SQLite/D1/DO writes, deployments, secrets, provider activations, or paid services are part of this change.
+5. **Alarm scheduling failure after commit is not automatically compensated.** The intent is durable and the caller must not dispatch. Replaying the same dispatch key retries the alarm, but a caller that never retries leaves the session `dispatching` until an operator or monitor intervenes.
+6. **Alarm error handling is bounded, not infinite.** After six reschedules (about 63 minutes with the current 1-2-4-8-16-32 minute backoff), the marker is set to `exhausted: true`, the alarm is not rescheduled, and recovery requires operator action. If the key-value store itself fails, the handler still does not throw out of `alarm()`, but the durable marker may be unavailable; that case needs monitoring.
+7. **No GitHub CI runs for this branch.** The repository's `pull_request` workflows target `main`; this stacked PR targets a review branch. Verification is local only until the base chain reaches a branch that triggers CI.

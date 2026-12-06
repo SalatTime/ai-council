@@ -258,6 +258,13 @@ export function createCouncilSessionStore({
   requirePositiveInteger(dispatchLeaseMs, "INVALID_DISPATCH_LEASE");
   if (dispatchLeaseMs > MAX_DISPATCH_LEASE_MS) fail("INVALID_DISPATCH_LEASE");
 
+  // SqlStorageCursor.rowsWritten is a billing counter and may count index
+  // writes, so it is not SQLite changes(). RETURNING makes the matched-row
+  // count explicit and the cursor is consumed synchronously here.
+  function casUpdate(query, ...bindings) {
+    return sql.all(query + " RETURNING 1", ...bindings).length;
+  }
+
   function getSessionRow(sessionId) {
     return sql.get("SELECT * FROM council_session WHERE session_id = ?", sessionId);
   }
@@ -322,7 +329,7 @@ export function createCouncilSessionStore({
       payloadJson(payload),
       atMs,
     );
-    const updated = sql.run(
+    const updated = casUpdate(
       "UPDATE council_session SET next_seq = ?, updated_at_ms = ?, version = version + 1 " +
       "WHERE session_id = ? AND next_seq = ?",
       seq + 1,
@@ -330,7 +337,7 @@ export function createCouncilSessionStore({
       row.session_id,
       seq,
     );
-    if (!updated || updated.changes !== 1) fail("EVENT_SEQUENCE_CONFLICT");
+    if (updated !== 1) fail("EVENT_SEQUENCE_CONFLICT");
     row.next_seq = seq + 1;
     row.updated_at_ms = atMs;
     return { seq, eventId };
@@ -356,7 +363,7 @@ export function createCouncilSessionStore({
       reason,
       atMs,
     );
-    const intentUpdate = sql.run(
+    const intentUpdate = casUpdate(
       "UPDATE council_dispatch_intent SET status = ?, outcome_seq = ?, updated_at_ms = ? " +
       "WHERE session_id = ? AND stage_id = ? AND status = ?",
       DISPATCH_STATUS.UNKNOWN,
@@ -366,8 +373,8 @@ export function createCouncilSessionStore({
       intent.stage_id,
       DISPATCH_STATUS.DISPATCHING,
     );
-    if (!intentUpdate || intentUpdate.changes !== 1) fail("DISPATCH_UNKNOWN_NOT_APPLIED");
-    const sessionUpdate = sql.run(
+    if (intentUpdate !== 1) fail("DISPATCH_UNKNOWN_NOT_APPLIED");
+    const sessionUpdate = casUpdate(
       "UPDATE council_session SET status = ?, alarm_due_ms = NULL, hold_reason = ?, " +
       "terminal_reason = ?, updated_at_ms = ?, version = version + 1 WHERE session_id = ?",
       COUNCIL_SESSION_STATUS.UNKNOWN_HOLD,
@@ -376,7 +383,7 @@ export function createCouncilSessionStore({
       atMs,
       row.session_id,
     );
-    if (!sessionUpdate || sessionUpdate.changes !== 1) fail("SESSION_UNKNOWN_NOT_APPLIED");
+    if (sessionUpdate !== 1) fail("SESSION_UNKNOWN_NOT_APPLIED");
 
     const result = {
       ...summaryFromRow(getSessionRow(row.session_id)),
@@ -586,7 +593,7 @@ export function createCouncilSessionStore({
       if (event.seq !== intentSeq) fail("EVENT_SEQUENCE_CONFLICT");
 
       const alarmDueMs = atMs + dispatchLeaseMs;
-      const sessionUpdate = sql.run(
+      const sessionUpdate = casUpdate(
         "UPDATE council_session SET status = ?, alarm_due_ms = ?, updated_at_ms = ?, " +
         "version = version + 1 WHERE session_id = ?",
         COUNCIL_SESSION_STATUS.DISPATCHING,
@@ -594,7 +601,7 @@ export function createCouncilSessionStore({
         atMs,
         sessionId,
       );
-      if (!sessionUpdate || sessionUpdate.changes !== 1) fail("SESSION_DISPATCH_NOT_APPLIED");
+      if (sessionUpdate !== 1) fail("SESSION_DISPATCH_NOT_APPLIED");
 
       const result = {
         sessionId,
@@ -655,7 +662,7 @@ export function createCouncilSessionStore({
         engine: outcome.engine,
         usage: outcome.usage,
       }, atMs);
-      const intentUpdate = sql.run(
+      const intentUpdate = casUpdate(
         "UPDATE council_dispatch_intent SET status = ?, outcome_seq = ?, updated_at_ms = ? " +
         "WHERE session_id = ? AND stage_id = ? AND status = ?",
         DISPATCH_STATUS.COMPLETED,
@@ -665,11 +672,11 @@ export function createCouncilSessionStore({
         stageId,
         DISPATCH_STATUS.DISPATCHING,
       );
-      if (!intentUpdate || intentUpdate.changes !== 1) fail("DISPATCH_COMPLETION_NOT_APPLIED");
+      if (intentUpdate !== 1) fail("DISPATCH_COMPLETION_NOT_APPLIED");
 
       const completedStageCount = row.completed_stage_count + 1;
       const finished = completedStageCount >= row.stage_count;
-      const sessionUpdate = sql.run(
+      const sessionUpdate = casUpdate(
         "UPDATE council_session SET status = ?, completed_stage_count = ?, alarm_due_ms = NULL, " +
         "hold_reason = NULL, terminal_reason = ?, updated_at_ms = ?, version = version + 1 " +
         "WHERE session_id = ?",
@@ -679,7 +686,7 @@ export function createCouncilSessionStore({
         atMs,
         sessionId,
       );
-      if (!sessionUpdate || sessionUpdate.changes !== 1) fail("SESSION_COMPLETION_NOT_APPLIED");
+      if (sessionUpdate !== 1) fail("SESSION_COMPLETION_NOT_APPLIED");
 
       if (finished) {
         appendEvent(row, "session.completed", {
@@ -771,7 +778,7 @@ export function createCouncilSessionStore({
           reason: "no_dispatch_intent_persisted",
           nextStageId: stageIds[row.completed_stage_count] ?? null,
         }, atMs);
-        const sessionUpdate = sql.run(
+        const sessionUpdate = casUpdate(
           "UPDATE council_session SET status = ?, terminal_reason = ?, alarm_due_ms = NULL, " +
           "updated_at_ms = ?, version = version + 1 WHERE session_id = ?",
           COUNCIL_SESSION_STATUS.PAUSED_RECOVERY,
@@ -779,7 +786,7 @@ export function createCouncilSessionStore({
           atMs,
           sessionId,
         );
-        if (!sessionUpdate || sessionUpdate.changes !== 1) fail("SESSION_RECOVERY_NOT_APPLIED");
+        if (sessionUpdate !== 1) fail("SESSION_RECOVERY_NOT_APPLIED");
 
         const result = {
           ...summaryFromRow(getSessionRow(sessionId)),
@@ -838,14 +845,14 @@ export function createCouncilSessionStore({
       appendEvent(row, "session.resumed", {
         resumedFrom: COUNCIL_SESSION_STATUS.PAUSED_RECOVERY,
       }, atMs);
-      const sessionUpdate = sql.run(
+      const sessionUpdate = casUpdate(
         "UPDATE council_session SET status = ?, terminal_reason = NULL, alarm_due_ms = NULL, " +
         "updated_at_ms = ?, version = version + 1 WHERE session_id = ?",
         COUNCIL_SESSION_STATUS.ACTIVE,
         atMs,
         sessionId,
       );
-      if (!sessionUpdate || sessionUpdate.changes !== 1) fail("SESSION_RESUME_NOT_APPLIED");
+      if (sessionUpdate !== 1) fail("SESSION_RESUME_NOT_APPLIED");
 
       const result = {
         ...summaryFromRow(getSessionRow(sessionId)),

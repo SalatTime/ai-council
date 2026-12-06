@@ -67,7 +67,7 @@ test("research SSE accepts search-before-stage sequence and returns the final re
   const { stream } = runtime();
   const events = [];
   let calls = 0;
-  const result = await stream.run({
+  const result = await stream.runResearch({
     prompt: "public query",
     confirmedPublic: true,
     fetchImpl: async (url, options) => {
@@ -95,7 +95,7 @@ test("SSE rejects model stages that arrive before web search completes", async (
     frames[1],
     ["stage", { id: "analysis", status: "started" }]
   ];
-  await assert.rejects(stream.run({
+  await assert.rejects(stream.runResearch({
     prompt: "public query",
     confirmedPublic: true,
     fetchImpl: async () => sseResponse(invalid)
@@ -111,7 +111,7 @@ test("search results with an unsafe URL are rejected", async () => {
       title: "bad", url: "javascript:alert(1)", snippet: "bad"
     }]}]
   ];
-  await assert.rejects(stream.run({
+  await assert.rejects(stream.runResearch({
     prompt: "public query",
     confirmedPublic: true,
     fetchImpl: async () => sseResponse(invalid)
@@ -125,7 +125,7 @@ test("disabled API configuration and missing authentication fail before network 
   ]) {
     const { stream } = runtime(config);
     let calls = 0;
-    await assert.rejects(stream.run({
+    await assert.rejects(stream.runResearch({
       prompt: "public query",
       confirmedPublic: true,
       fetchImpl: async () => { calls += 1; return sseResponse(frames); }
@@ -137,7 +137,7 @@ test("disabled API configuration and missing authentication fail before network 
 test("network uncertainty is surfaced without automatic retry", async () => {
   const { stream } = runtime();
   let calls = 0;
-  await assert.rejects(stream.run({
+  await assert.rejects(stream.runResearch({
     prompt: "public query",
     confirmedPublic: true,
     fetchImpl: async () => { calls += 1; throw new Error("network lost"); }

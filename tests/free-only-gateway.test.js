@@ -196,7 +196,7 @@ test("accepts only a minimized public search query and passes its privacy class 
     dataClassification: "PUBLIC_SEARCH_QUERY",
     queryMinimized: true,
     searchSubprocessor: "Exa",
-    providerMayUseQueryForProductImprovementOrTraining: true,
+    queryMayBeRetainedOrUsedForProductImprovementOrTrainingByExa: true,
   });
 });
 

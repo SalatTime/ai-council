@@ -209,15 +209,59 @@
 
       reader = response.body.getReader();
       const decoder = new TextDecoder("utf-8", { fatal: true });
+      const encoder = new TextEncoder();
       const state = {
         sessionStarted: false,
         expectedStage: 0,
         activeStage: null,
         terminal: null
       };
-      let buffer = "";
+      let lineBuffer = "";
+      let frameLines = [];
+      let pendingCarriageReturn = false;
       let totalBytes = 0;
       let doneData = null;
+
+      function finishLine() {
+        if (lineBuffer.length === 0) {
+          const frame = frameLines.join("\n");
+          frameLines = [];
+          const result = validateAndNotify(parseFrame(frame), state, options.onEvent);
+          if (result) doneData = result;
+          return;
+        }
+
+        frameLines.push(lineBuffer);
+        lineBuffer = "";
+        if (encoder.encode(frameLines.join("\n")).byteLength > MAX_FRAME_BYTES) {
+          throw new CouncilStreamError("SSE_FRAME_TOO_LARGE");
+        }
+      }
+
+      function consumeText(text) {
+        for (const character of text) {
+          if (pendingCarriageReturn) {
+            pendingCarriageReturn = false;
+            if (character === "\n") continue;
+          }
+
+          if (character === "\r") {
+            finishLine();
+            pendingCarriageReturn = true;
+          } else if (character === "\n") {
+            finishLine();
+          } else {
+            lineBuffer += character;
+          }
+        }
+
+        const unfinishedFrame = frameLines.join("\n") +
+          (lineBuffer && frameLines.length > 0 ? "\n" : "") +
+          lineBuffer;
+        if (encoder.encode(unfinishedFrame).byteLength > MAX_FRAME_BYTES) {
+          throw new CouncilStreamError("SSE_FRAME_TOO_LARGE");
+        }
+      }
 
       while (true) {
         if (options.signal && options.signal.aborted) throw new CouncilStreamError("CANCELLED");
@@ -233,45 +277,22 @@
 
         totalBytes += item.value.byteLength;
         if (totalBytes > MAX_STREAM_BYTES) throw new CouncilStreamError("SSE_STREAM_TOO_LARGE");
+        let decoded;
         try {
-          buffer += decoder.decode(item.value, { stream: true });
+          decoded = decoder.decode(item.value, { stream: true });
         } catch {
           throw new CouncilStreamError("SSE_INVALID_UTF8");
         }
-        // Preserve a CR at the end of a chunk until the next chunk can
-        // complete a possible CRLF pair. Normalizing it too early creates a
-        // false blank line and can split one SSE event into two frames.
-        const hasPendingCarriageReturn = buffer.endsWith("\r");
-        const normalizable = hasPendingCarriageReturn ? buffer.slice(0, -1) : buffer;
-        buffer = normalizable.replace(/\r\n/g, "\n").replace(/\r/g, "\n") +
-          (hasPendingCarriageReturn ? "\r" : "");
-
-        // Bound an unfinished frame, not the sum of several complete frames
-        // that happen to arrive in one transport chunk.
-        if (new TextEncoder().encode(buffer).byteLength > MAX_FRAME_BYTES && !buffer.includes("\n\n")) {
-          throw new CouncilStreamError("SSE_FRAME_TOO_LARGE");
-        }
-        let boundary;
-        while ((boundary = buffer.indexOf("\n\n")) >= 0) {
-          const frame = buffer.slice(0, boundary);
-          buffer = buffer.slice(boundary + 2);
-          if (new TextEncoder().encode(frame).byteLength > MAX_FRAME_BYTES) {
-            throw new CouncilStreamError("SSE_FRAME_TOO_LARGE");
-          }
-          const result = validateAndNotify(parseFrame(frame), state, options.onEvent);
-          if (result) doneData = result;
-        }
+        consumeText(decoded);
       }
 
       try {
-        buffer += decoder.decode();
-      } catch {
+        consumeText(decoder.decode());
+      } catch (error) {
+        if (error instanceof CouncilStreamError) throw error;
         throw new CouncilStreamError("SSE_INVALID_UTF8");
       }
-      if (buffer.trim()) {
-        const result = validateAndNotify(parseFrame(buffer), state, options.onEvent);
-        if (result) doneData = result;
-      }
+
       if (state.terminal !== "done" || !doneData) {
         throw new CouncilStreamError("COUNCIL_STREAM_INCOMPLETE");
       }

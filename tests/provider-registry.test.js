@@ -54,8 +54,9 @@ test("current project registry is structurally valid and fail-closed", async () 
   assert.equal(exception.enabled, true);
   assert.equal(exception.allowedDataClassification, "PUBLIC_SEARCH_QUERY");
   assert.equal(exception.searchSubprocessor, "Exa");
-  assert.equal(exception.allowQueryDataUseForProductImprovementAndTraining, true);
-  assert.equal(exception.allowExaQueryRetentionForPublicQueries, true);
+  assert.equal(exception.allowPublicQueryDisclosureToSearchSubprocessor, true);
+  assert.equal(exception.allowPotentialRetentionOrProductImprovementUseIfApplicable, true);
+  assert.equal(exception.subprocessorDataUseTermsForGroqIntegration, "not_independently_verified");
   assert.equal(exception.sendFullPrompt, false);
   assert.equal(exception.sendPersonalData, false);
   assert.equal(exception.sendSensitiveData, false);
@@ -63,7 +64,7 @@ test("current project registry is structurally valid and fail-closed", async () 
   assert.equal(exception.sendCredentialsOrSecrets, false);
   assert.equal(exception.requireGroqZeroDataRetention, true);
   assert.match(groq.reason, /only a minimized PUBLIC_SEARCH_QUERY/i);
-  assert.match(groq.reason, /Exa's default policy allows public Query Data/i);
+  assert.match(groq.reason, /Groq's applicable Exa processor terms are not public\/verified/i);
 });
 
 test("new discovery candidates are quarantined and GitHub discovery is not proof", () => {

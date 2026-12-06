@@ -84,7 +84,7 @@ test("Council requests remain disabled until OIDC, staging, and public-data conf
   assert.match(html, /id="public-data-confirm"/);
   assert.match(js, /window\.AICouncilStream\.isAvailable\(\)/);
   assert.match(js, /confirmedPublic: true/);
-  assert.match(js, /window\.AICouncilAuth/);
+  assert.match(js, /window\.AICouncilStream\.run/);
   assert.match(js, /dataClassification|PUBLIC_CONFIRMATION_REQUIRED/);
   assert.match(js, /onEvent: handleCouncilEvent/);
 });

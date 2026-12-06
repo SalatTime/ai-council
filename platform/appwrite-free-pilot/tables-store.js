@@ -29,7 +29,7 @@ function isConflict(error) {
 
 function appwriteQueries() {
   const name = (value) => {
-    if (typeof value !== "string" || !/^[A-Za-z][A-Za-z0-9_$]*$/.test(value)) {
+    if (typeof value !== "string" || !/^\$?[A-Za-z][A-Za-z0-9_$]*$/.test(value)) {
       throw new TypeError("APPWRITE_QUERY_ATTRIBUTE_INVALID");
     }
     return JSON.stringify(value);

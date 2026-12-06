@@ -67,12 +67,12 @@ jobs:
             for (const p of paths) {
               if (fs.existsSync(p)) context[p] = fs.readFileSync(p, 'utf8').slice(0, 18000);
             }
-            context.tracked_files = execFileSync('git', ['ls-files'], {encoding:'utf8'}).split('\\n').filter(Boolean).slice(0, 700);
+            context.tracked_files = execFileSync('git', ['ls-files'], {encoding:'utf8'}).split('\n').filter(Boolean).slice(0, 700);
             context.recent_commits = execFileSync('git', ['log', '-6', '--oneline'], {encoding:'utf8'});
             // Supply bounded public source context so Gemini does not guess at unseen code.
             context.source_files = {};
             let remaining = 80000;
-            for (const p of context.tracked_files.filter(p => /^(web|tests|docs)\\//.test(p) && /\\.(html|css|js|mjs|json|py|md)$/.test(p))) {
+            for (const p of context.tracked_files.filter(p => /^(web|tests|docs)\//.test(p) && /\.(html|css|js|mjs|json|py|md)$/.test(p))) {
               if (remaining <= 0) break;
               const stat = fs.statSync(p);
               if (!stat.isFile() || stat.size > 16000 || stat.size > remaining) continue;

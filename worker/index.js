@@ -33,10 +33,37 @@ function estimatePromptTokensConservatively(prompt) {
 export async function handleWorkerRequest(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/health") {
-    return json(200, {
+    const hasDatabase = Boolean(env?.DB && typeof env.DB.prepare === "function");
+    const hasAiBinding = Boolean(env?.AI && typeof env.AI.run === "function");
+    const hasOidc = Boolean(
+      typeof env?.OIDC_ISSUER === "string" && env.OIDC_ISSUER.length > 0 &&
+      typeof env?.OIDC_AUDIENCE === "string" && env.OIDC_AUDIENCE.length > 0 &&
+      typeof env?.OIDC_JWKS_URL === "string" && env.OIDC_JWKS_URL.length > 0 &&
+      typeof env?.OIDC_ALLOWED_SUBJECTS === "string" && env.OIDC_ALLOWED_SUBJECTS.trim().length > 0 &&
+      typeof env?.OIDC_ALLOWED_CLIENT_IDS === "string" && env.OIDC_ALLOWED_CLIENT_IDS.trim().length > 0
+    );
+    let schemaReady = false;
+    if (hasDatabase) {
+      try {
+        await env.DB.prepare("SELECT auth_mode FROM provider_models LIMIT 0").all();
+        await env.DB.prepare("SELECT reservation_id, status, created_at_ms, dispatch_started_at_ms FROM quota_reservations LIMIT 0").all();
+        schemaReady = true;
+      } catch {
+        schemaReady = false;
+      }
+    }
+    const apiReady = hasDatabase && hasAiBinding && hasOidc && schemaReady;
+    return json(apiReady ? 200 : 503, {
       service: "ai-council",
-      mode: "scaffold-only",
-      liveProviderCalls: "disabled",
+      mode: "staging-runtime",
+      apiReady,
+      bindings: {
+        database: hasDatabase,
+        workersAi: hasAiBinding,
+        oidc: hasOidc,
+        schema: schemaReady,
+      },
+      liveProviderCalls: apiReady ? "quota-and-approval-gated" : "disabled-until-configured",
     });
   }
 

@@ -32,7 +32,8 @@
       "requireNoCard": true,
       "requireFreshQuotaEvidence": true,
       "requireHumanApproval": true,
-      "onlyWhenNoFullyCompliantSearchProviderExists": true
+      "onlyWhenNoFullyCompliantSearchProviderExists": true,
+      "allowExaQueryRetentionForPublicQueries": true
     }
   },
   "allowedStatuses": [

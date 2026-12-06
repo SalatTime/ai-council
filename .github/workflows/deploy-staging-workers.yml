@@ -66,10 +66,26 @@ jobs:
         run: npx --yes wrangler@4.171.0 deploy --dry-run --config wrangler.staging-migrator.toml
       - name: Deploy staging-only migration Worker
         run: npx --yes wrangler@4.171.0 deploy --config wrangler.staging-migrator.toml
-      - name: Verify the remote staging guard
+      - name: Diagnose the remote staging binding (read-only, never writes D1)
         run: |
-          health="$(curl --proto '=https' --tlsv1.2 --fail --silent --show-error "$STAGING_MIGRATOR_URL/health")"
-          printf '%s' "$health" | jq --exit-status '.service == "ai-council-staging-migrator" and .databaseBound == true and .stagingGuardVerified == true'
+          body_file="$(mktemp)"
+          status="$(curl --proto '=https' --tlsv1.2 --silent --show-error \
+            --output "$body_file" --write-out '%{http_code}' \
+            "$STAGING_MIGRATOR_URL/health")"
+          cat "$body_file"
+          case "$status" in
+            200)
+              jq --exit-status '.service == "ai-council-staging-migrator" and .databaseBound == true and .stagingGuardVerified == true' "$body_file"
+              ;;
+            503)
+              jq --exit-status '.service == "ai-council-staging-migrator" and .databaseBound == true and .stagingGuardVerified == false and .stagingDatabasePristine == true' "$body_file"
+              echo "D1 is bound, the staging guard is absent, and the database is pristine. Run the gated bootstrap phase in staging-migrate.yml before plan/apply/smoke."
+              ;;
+            *)
+              echo "Unexpected staging migrator health status: $status" >&2
+              exit 1
+              ;;
+          esac
 
   deploy-runtime:
     if: github.ref == 'refs/heads/main' && inputs.target == 'runtime'
@@ -109,7 +125,7 @@ jobs:
           migration_conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/staging-migrate.yml/runs?branch=main&per_page=30" \
             --jq ".workflow_runs | map(select(.event == \"workflow_dispatch\" and .head_sha == \"$GITHUB_SHA\")) | first | .conclusion")"
           test "$migration_conclusion" = "success" || {
-            echo "The latest staging plan/apply/smoke run for this exact main commit is not successful."
+            echo "The latest staging bootstrap/plan/apply/smoke run for this exact main commit is not successful."
             exit 1
           }
           health="$(curl --proto '=https' --tlsv1.2 --fail --silent --show-error "$STAGING_MIGRATOR_URL/health")"

@@ -7,6 +7,10 @@ readonly EXPECTED_ENVIRONMENT_GATE_ACK="reviewers-main-only-3-phase-approval-v1"
 
 phase="${1:-}"
 case "$phase" in
+  bootstrap)
+    path="/v1/bootstrap"
+    payload='{"action":"bootstrap"}'
+    ;;
   plan)
     path="/v1/migrations/plan"
     payload='{"action":"plan"}'
@@ -20,7 +24,7 @@ case "$phase" in
     payload='{"action":"smoke"}'
     ;;
   *)
-    echo "Usage: $0 {plan|apply|smoke}" >&2
+    echo "Usage: $0 {bootstrap|plan|apply|smoke}" >&2
     exit 2
     ;;
 esac

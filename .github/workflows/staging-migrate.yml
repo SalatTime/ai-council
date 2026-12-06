@@ -39,9 +39,31 @@ jobs:
           python3 tests/test_quota_migration.py
           python3 tests/test_quota_concurrency.py
 
+  bootstrap:
+    name: Bootstrap the staging guard on a pristine D1 database (approval required)
+    needs: [validate]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: staging-migrations
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the exact dispatched commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Request a fresh OIDC token and bootstrap the staging guard
+        env:
+          STAGING_ENVIRONMENT_GATE_ACK: ${{ vars.STAGING_ENVIRONMENT_GATE_ACK }}
+        run: bash .github/scripts/staging-migrator-call.sh bootstrap
+
   plan:
     name: Read-only D1 staging plan (approval required)
-    needs: [validate]
+    needs: [bootstrap]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

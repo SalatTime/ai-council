@@ -8,6 +8,7 @@ import {
 import { createAdapterRegistry, createDisabledAdapters } from "../src/provider-adapters.js";
 import { createCloudflareWorkersAIAdapter } from "../src/cloudflare-workers-ai-adapter.js";
 import { createGroqChatCompletionsAdapter } from "../src/groq-chat-completions-adapter.js";
+import { createCouncilOrchestrator } from "../src/council-orchestrator.js";
 
 export { createDisabledAdapters };
 
@@ -70,7 +71,9 @@ export async function handleWorkerRequest(request, env) {
     });
   }
 
-  if (url.pathname !== "/v1/respond") return json(404, { error: "NOT_FOUND" });
+  if (url.pathname !== "/v1/respond" && url.pathname !== "/v1/council/stream") {
+    return json(404, { error: "NOT_FOUND" });
+  }
 
   // D1 and trusted OIDC configuration are mandatory. No shared client
   // bearer secret and no in-memory quota fallback are accepted.
@@ -129,8 +132,12 @@ export async function handleWorkerRequest(request, env) {
     newId: () => crypto.randomUUID(),
   });
 
+  const orchestrator = createCouncilOrchestrator({ authenticate, gateway });
+
   try {
-    return await gateway(request);
+    return url.pathname === "/v1/council/stream"
+      ? await orchestrator(request)
+      : await gateway(request);
   } catch {
     // Never expose database details, binding names, or secret material.
     return json(503, { error: "GATEWAY_INTERNAL_ERROR_FAIL_CLOSED" });

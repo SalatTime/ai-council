@@ -1,0 +1,299 @@
+const MAX_BODY_BYTES = 16 * 1024;
+const MAX_PROMPT_CHARS = 4_000;
+const MAX_STAGE_PROMPT_BYTES = 10_000;
+const MAX_STAGE_OUTPUT_CHARS = 5_000;
+
+const STAGES = Object.freeze([
+  { role: "analysis", id: "analysis", label: "التحليل المستقل" },
+  { role: "critique", id: "critique", label: "النقد وكشف الثغرات" },
+  { role: "alternative", id: "alternative", label: "البدائل والاحتمالات" },
+  { role: "answer", id: "answer", label: "تركيب الإجابة النهائية" },
+]);
+
+function json(status, payload) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
+async function readBodyLimited(request) {
+  if (!request.body || typeof request.body.getReader !== "function") return "";
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) throw new Error("INVALID_REQUEST_BODY");
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        try { await reader.cancel(); } catch { /* Size limit still applies. */ }
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch { /* Reader may already be released. */ }
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("INVALID_REQUEST_BODY");
+  }
+}
+
+function sseFrame(event, payload) {
+  return "event: " + event + "\ndata: " + JSON.stringify(payload) + "\n\n";
+}
+
+function clip(value, limit) {
+  return String(value).slice(0, limit);
+}
+
+function clipUtf8(value, maxBytes) {
+  const encoder = new TextEncoder();
+  let output = "";
+  let bytes = 0;
+  for (const character of String(value)) {
+    const size = encoder.encode(character).byteLength;
+    if (bytes + size > maxBytes) break;
+    output += character;
+    bytes += size;
+  }
+  return output;
+}
+
+function stagePrompt(stage, question, previous) {
+  const questionText = clipUtf8(clip(question, MAX_PROMPT_CHARS), 8_000);
+  if (stage.role === "analysis") {
+    return clipUtf8(
+      "أنت عضو مستقل في مجلس تحليل. حلل السؤال التالي بموضوعية، وافصل الحقائق عن الافتراضات، واذكر مواطن عدم اليقين. لا تدّعِ البحث أو التحقق من مصادر لم تستخدمها.\n\nالسؤال:\n" + questionText,
+      MAX_STAGE_PROMPT_BYTES,
+    );
+  }
+
+  const context = previous.map((item) =>
+    item.label + ":\n" + clip(item.answer, 2_600)
+  ).join("\n\n");
+
+  if (stage.role === "critique") {
+    return clipUtf8(
+      "أنت المراجع الناقد في مجلس مستقل. افحص التحليل التالي وابحث عن الأخطاء والافتراضات المخفية والنقاط التي تحتاج دليلًا. لا تخترع مصادر.\n\nالسؤال الأصلي:\n" +
+      questionText + "\n\nمخرجات المرحلة السابقة:\n" + context,
+      MAX_STAGE_PROMPT_BYTES,
+    );
+  }
+
+  if (stage.role === "alternative") {
+    return clipUtf8(
+      "أنت عضو يبحث عن بدائل. اقترح تفسيرات أو حلولًا مختلفة، واشرح متى تكون أفضل أو أسوأ، مع مراعاة النقد السابق. لا تختلق حقائق أو مصادر.\n\nالسؤال الأصلي:\n" +
+      questionText + "\n\nمخرجات المجلس حتى الآن:\n" + context,
+      MAX_STAGE_PROMPT_BYTES,
+    );
+  }
+
+  return clipUtf8(
+    "أنت مقرر المجلس. اكتب إجابة متوازنة ومباشرة للسؤال، وادمج التحليل والنقد والبدائل. ميّز بوضوح بين ما هو مؤكد وما هو استنتاج، واحتفظ بالاعتراضات المهمة. لا تزعم تعدد مزودين أو بحثًا خارجيًا ما لم تظهره بيانات المحركات.\n\nالسؤال الأصلي:\n" +
+    questionText + "\n\nمخرجات المراحل السابقة:\n" + context,
+    MAX_STAGE_PROMPT_BYTES,
+  );
+}
+
+/**
+ * Four-stage, server-side Council flow over the existing free-only gateway.
+ * Each stage is a separate quota-reserved request. A failed/unknown stage stops
+ * the sequence immediately; this orchestrator never retries or changes provider.
+ */
+export function createCouncilOrchestrator({ authenticate, gateway }) {
+  if (typeof authenticate !== "function" || typeof gateway !== "function") {
+    throw new TypeError("Council orchestrator requires authenticate and gateway functions.");
+  }
+
+  return async function handleCouncilStream(request) {
+    const url = new URL(request.url);
+    if (url.pathname !== "/v1/council/stream") return json(404, { error: "NOT_FOUND" });
+    if (request.method !== "POST") return json(405, { error: "METHOD_NOT_ALLOWED" });
+    if (Number(request.headers.get("content-length") || 0) > MAX_BODY_BYTES) {
+      return json(413, { error: "REQUEST_TOO_LARGE" });
+    }
+    if (!String(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
+      return json(415, { error: "JSON_REQUIRED" });
+    }
+
+    let principal;
+    try {
+      principal = await authenticate(request);
+    } catch {
+      return json(503, { error: "AUTHENTICATION_UNAVAILABLE" });
+    }
+    if (!principal || typeof principal.subjectId !== "string") {
+      return json(401, { error: "UNAUTHENTICATED" });
+    }
+
+    let raw;
+    try {
+      raw = await readBodyLimited(request);
+    } catch {
+      return json(400, { error: "INVALID_REQUEST_BODY" });
+    }
+    if (raw === null) return json(413, { error: "REQUEST_TOO_LARGE" });
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return json(400, { error: "INVALID_JSON" });
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return json(400, { error: "BODY_MUST_BE_OBJECT" });
+    }
+    if (Object.keys(body).some((key) => !["prompt", "dataClassification"].includes(key))) {
+      return json(400, { error: "UNSUPPORTED_OR_CLIENT_CONTROLLED_FIELD" });
+    }
+    if (
+      typeof body.prompt !== "string" ||
+      body.prompt.trim().length === 0 ||
+      body.prompt.length > MAX_PROMPT_CHARS
+    ) {
+      return json(400, { error: "INVALID_PROMPT" });
+    }
+    if (body.dataClassification !== "PUBLIC") {
+      return json(400, { error: "DATA_CLASSIFICATION_NOT_ALLOWED" });
+    }
+
+    const authorization = request.headers.get("authorization");
+    const origin = url.origin;
+    let cancelled = false;
+    const stream = new ReadableStream({
+      async start(controller) {
+        const emit = (event, payload) => {
+          if (cancelled) return false;
+          try {
+            controller.enqueue(new TextEncoder().encode(sseFrame(event, payload)));
+            return true;
+          } catch {
+            cancelled = true;
+            return false;
+          }
+        };
+
+        const completed = [];
+        try {
+          emit("session", {
+            status: "started",
+            stageCount: STAGES.length,
+            policy: "free-only-per-stage",
+          });
+
+          for (const stage of STAGES) {
+            if (cancelled) return;
+            emit("stage", { id: stage.id, label: stage.label, status: "started" });
+
+            const headers = new Headers({ "content-type": "application/json" });
+            if (authorization) headers.set("authorization", authorization);
+            const internalRequest = new Request(origin + "/v1/respond", {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                prompt: stagePrompt(stage, body.prompt, completed),
+                role: stage.role,
+                dataClassification: "PUBLIC",
+              }),
+            });
+
+            let response;
+            try {
+              response = await gateway(internalRequest);
+            } catch {
+              emit("error", {
+                code: "COUNCIL_STAGE_GATEWAY_FAILED",
+                failedStage: stage.id,
+                retry: false,
+              });
+              return;
+            }
+
+            let result;
+            try {
+              result = await response.json();
+            } catch {
+              emit("error", {
+                code: "COUNCIL_STAGE_RESPONSE_INVALID",
+                failedStage: stage.id,
+                retry: false,
+              });
+              return;
+            }
+            if (!response.ok || typeof result?.answer !== "string") {
+              emit("error", {
+                code: typeof result?.error === "string" ? result.error : "COUNCIL_STAGE_FAILED",
+                failedStage: stage.id,
+                retry: false,
+              });
+              return;
+            }
+
+            const item = {
+              id: stage.id,
+              label: stage.label,
+              answer: clip(result.answer, MAX_STAGE_OUTPUT_CHARS),
+              engine: result.engine ?? null,
+              usage: result.usage ?? null,
+            };
+            completed.push(item);
+            emit("stage", {
+              id: stage.id,
+              label: stage.label,
+              status: "completed",
+              engine: item.engine,
+              usage: item.usage,
+              answer: item.answer,
+            });
+          }
+
+          if (!cancelled) {
+            emit("done", {
+              answer: completed[completed.length - 1].answer,
+              stages: completed.map(({ id, label, engine, usage }) => ({
+                id, label, engine, usage,
+              })),
+              providerDiversity: "not_guaranteed",
+            });
+          }
+        } catch {
+          emit("error", {
+            code: "COUNCIL_ORCHESTRATION_FAILED",
+            failedStage: STAGES[completed.length]?.id ?? null,
+            retry: false,
+          });
+        } finally {
+          try { controller.close(); } catch { /* Stream may already be cancelled. */ }
+        }
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-store, no-transform",
+        "x-content-type-options": "nosniff",
+        "x-accel-buffering": "no",
+      },
+    });
+  };
+}

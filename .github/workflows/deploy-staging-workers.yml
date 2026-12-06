@@ -105,10 +105,10 @@ jobs:
           done
       - name: Require a successful staging migration and remote smoke run for this exact commit
         run: |
-          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/staging-migrate.yml/runs?branch=main&per_page=30" \
-            --jq ".workflow_runs[] | select(.event == \"workflow_dispatch\" and .head_sha == \"$GITHUB_SHA\" and .conclusion == \"success\") | .id" | head -n 1)"
-          test -n "$run_id" || {
-            echo "No successful staging plan/apply/smoke workflow exists for this exact main commit."
+          migration_conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/staging-migrate.yml/runs?branch=main&per_page=30" \
+            --jq ".workflow_runs | map(select(.event == \"workflow_dispatch\" and .head_sha == \"$GITHUB_SHA\")) | first | .conclusion")"
+          test "$migration_conclusion" = "success" || {
+            echo "The latest staging plan/apply/smoke run for this exact main commit is not successful."
             exit 1
           }
           health="$(curl --proto '=https' --tlsv1.2 --fail --silent --show-error "$STAGING_MIGRATOR_URL/health")"

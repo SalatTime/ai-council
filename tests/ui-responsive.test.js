@@ -76,7 +76,7 @@ test("cinematic runway maps only the four real server-side stages", () => {
     assert.match(html, new RegExp('data-council-stage="' + stage + '"'));
   }
   assert.match(html, /هذا المسار لا ينفذ بحثًا على الويب/);
-  assert.match(html, /ستتغير المؤشرات فقط عند وصول أحداث المراحل من الخادم/);
+  assert.match(html, /ولا تتحرك أي مرحلة إلا عند وصول حدثها الحقيقي من الخادم/);
 });
 
 test("Council requests remain disabled until OIDC, staging, and public-data confirmation exist", () => {

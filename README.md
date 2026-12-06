@@ -49,10 +49,30 @@ The registry starts fail-closed: newly discovered providers are quarantined as `
 
 يمكن فتح الواجهة دون تثبيت مكتبات إضافية:
 
-\`\`\`sh
+```sh
 cd web
 python3 -m http.server 4173
-\`\`\`
+```
 
-ثم افتح \`http://localhost:4173\` في المتصفح. هذه معاينة محلية؛ لا يوجد تسجيل دخول أو API متصل حتى الآن. المسودات تحفظ في تخزين المتصفح على الجهاز فقط.
+ثم افتح `http://localhost:4173` في المتصفح. هذه معاينة محلية؛ لا يوجد تسجيل دخول أو API متصل حتى الآن. المسودات تحفظ في تخزين المتصفح على الجهاز فقط.
+
+## بناء APK تجريبي لأندرويد
+
+الواجهة الحالية يمكن حزمها كتطبيق Android محلي عبر Capacitor. هذا غلاف WebView للواجهة فقط: لا backend، ولا API، ولا auth، ولا استدعاء نماذج، ولا مفاتيح أو أسرار داخل APK.
+
+المتطلبات: Node.js 22+ وJDK 21 وAndroid SDK Platform 36 وBuild-Tools 36.0.0.
+
+```sh
+npm ci
+npm run android:sync
+npm run android:build:debug
+```
+
+ملف APK الناتج:
+
+```text
+android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+يوجد أيضًا workflow مجاني على GitHub-hosted runners في `.github/workflows/android-debug-apk.yml`، ويرفع APK كـ artifact باسم `ai-council-debug-apk`. التفاصيل والقيود وخطوات استكشاف الأخطاء في [دليل بناء APK](docs/ANDROID_APK_BUILD_AR.md).
 

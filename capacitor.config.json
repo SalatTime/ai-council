@@ -1,0 +1,12 @@
+{
+  "appId": "com.salattime.aicouncil",
+  "appName": "AI Council",
+  "webDir": "web",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

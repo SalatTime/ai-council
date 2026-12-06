@@ -1,0 +1,180 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const read = (relativePath) => readFile(join(root, relativePath), "utf8");
+
+async function exists(relativePath) {
+  try {
+    await stat(join(root, relativePath));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function listFiles(relativeDir, extensions) {
+  const files = [];
+  async function walk(current) {
+    for (const entry of await readdir(current, { withFileTypes: true })) {
+      const fullPath = join(current, entry.name);
+      if (entry.isDirectory()) {
+        if (["assets", "build", ".gradle", "node_modules"].includes(entry.name)) continue;
+        await walk(fullPath);
+      } else if (extensions.some((extension) => entry.name.endsWith(extension))) {
+        files.push(fullPath);
+      }
+    }
+  }
+  await walk(join(root, relativeDir));
+  return files;
+}
+
+const capacitorConfig = JSON.parse(await read("capacitor.config.json"));
+const packageJson = JSON.parse(await read("package.json"));
+const packageLock = JSON.parse(await read("package-lock.json"));
+const manifest = await read("android/app/src/main/AndroidManifest.xml");
+const appGradle = await read("android/app/build.gradle");
+const rootGradle = await read("android/build.gradle");
+const variablesGradle = await read("android/variables.gradle");
+const androidGitignore = await read("android/.gitignore");
+const webHtml = await read("web/index.html");
+const webJs = await read("web/app.js");
+const workflow = await read(".github/workflows/android-debug-apk.yml");
+
+test("Capacitor config wraps the existing static web directory without remote content", () => {
+  assert.equal(capacitorConfig.appId, "com.salattime.aicouncil");
+  assert.equal(capacitorConfig.appName, "AI Council");
+  assert.equal(capacitorConfig.webDir, "web");
+  assert.equal(capacitorConfig.android.allowMixedContent, false);
+  assert.equal(capacitorConfig.android.webContentsDebuggingEnabled, false);
+  assert.equal(capacitorConfig.server.androidScheme, "https");
+  assert.equal(capacitorConfig.server.url, undefined);
+  assert.equal(capacitorConfig.server.hostname, undefined);
+  assert.equal(capacitorConfig.plugins, undefined);
+});
+
+test("web entry point remains the Arabic right-to-left prototype", async () => {
+  assert.equal(await exists("web/index.html"), true);
+  assert.match(webHtml, /<html lang="ar" dir="rtl"/);
+  assert.match(webHtml, /<link rel="stylesheet" href="\.\/styles\.css">/);
+  assert.match(webHtml, /<script src="\.\/app\.js" defer><\/script>/);
+  assert.match(webHtml, /name="viewport"[^>]*viewport-fit=cover/);
+});
+
+test("web code has no network or model call path", () => {
+  assert.doesNotMatch(webJs, /\bfetch\s*\(/);
+  assert.doesNotMatch(webJs, /\bXMLHttpRequest\b/);
+  assert.doesNotMatch(webJs, /\bWebSocket\b/);
+  assert.doesNotMatch(webJs, /\bEventSource\b/);
+  assert.doesNotMatch(webJs, /\bsendBeacon\b/);
+  assert.doesNotMatch(webJs, /https?:\/\//);
+  assert.doesNotMatch(webHtml, /(?:src|href)=["']https?:\/\//i);
+  assert.match(webJs, /localStorage\.setItem\(draftStorageKey/);
+});
+
+test("Android manifest preserves RTL and blocks cleartext and backup", () => {
+  assert.match(manifest, /android:supportsRtl="true"/);
+  assert.match(manifest, /android:usesCleartextTraffic="false"/);
+  assert.match(manifest, /android:allowBackup="false"/);
+  assert.match(manifest, /android:exported="true"/);
+  assert.match(manifest, /android:name="\.MainActivity"/);
+  assert.doesNotMatch(manifest, /android:usesCleartextTraffic="true"/);
+  assert.doesNotMatch(manifest, /android:debuggable="true"/);
+
+  const permissions = [...manifest.matchAll(/uses-permission android:name="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(permissions, ["android.permission.INTERNET"]);
+  for (const permission of permissions) {
+    assert.doesNotMatch(permission, /CAMERA|RECORD_AUDIO|READ_CONTACTS|ACCESS_FINE_LOCATION|READ_EXTERNAL_STORAGE/);
+  }
+});
+
+test("Android build metadata is pinned and reproducible", () => {
+  assert.match(appGradle, /namespace = "com\.salattime\.aicouncil"/);
+  assert.match(appGradle, /applicationId "com\.salattime\.aicouncil"/);
+  assert.match(appGradle, /versionCode 1/);
+  assert.match(appGradle, /versionName "0\.6\.0"/);
+  assert.match(variablesGradle, /minSdkVersion = 24/);
+  assert.match(variablesGradle, /compileSdkVersion = 36/);
+  assert.match(variablesGradle, /targetSdkVersion = 36/);
+  assert.match(rootGradle, /com\.android\.tools\.build:gradle:8\.13\.0/);
+});
+
+test("Android project ships no Firebase, Google services, billing, or paid SDK", () => {
+  for (const gradle of [appGradle, rootGradle]) {
+    assert.doesNotMatch(gradle, /google-services|com\.google\.gms|firebase/i);
+    assert.doesNotMatch(gradle, /billingclient|play-services|revenuecat|stripe|admob/i);
+  }
+});
+
+test("no credentials or secret-shaped values are embedded in the packaged project", async () => {
+  const files = [
+    ...(await listFiles("android/app/src/main", [".java", ".xml", ".gradle", ".properties", ".pro"])),
+    ...(await listFiles("web", [".html", ".css", ".js"])),
+    join(root, "capacitor.config.json"),
+    join(root, "package.json"),
+  ];
+
+  const secretPatterns = [
+    /sk-[A-Za-z0-9]{20,}/,
+    /AKIA[0-9A-Z]{16}/,
+    /gh[pousr]_[A-Za-z0-9]{20,}/,
+    /AIza[0-9A-Za-z_-]{30,}/,
+    /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+    /(?:api[_-]?key|client[_-]?secret|access[_-]?token)\s*[:=]\s*["'][A-Za-z0-9_\-]{16,}["']/i,
+  ];
+
+  for (const file of files) {
+    const content = await readFile(file, "utf8");
+    for (const pattern of secretPatterns) {
+      assert.doesNotMatch(content, pattern, `Secret-shaped value found in ${file}`);
+    }
+  }
+});
+
+test("generated web assets and local Android files stay out of version control", () => {
+  assert.match(androidGitignore, /app\/src\/main\/assets\/public/);
+  assert.match(androidGitignore, /app\/src\/main\/assets\/capacitor\.config\.json/);
+  assert.match(androidGitignore, /local\.properties/);
+  assert.match(androidGitignore, /\*\.apk/);
+});
+
+test("package scripts and lockfile make the APK build reproducible", () => {
+  assert.equal(packageJson.scripts["android:sync"], "cap sync android");
+  assert.match(packageJson.scripts["android:build:debug"], /gradlew assembleDebug/);
+  assert.equal(packageJson.dependencies["@capacitor/core"], "8.6.3");
+  assert.equal(packageJson.devDependencies["@capacitor/android"], "8.6.3");
+  assert.equal(packageJson.devDependencies["@capacitor/cli"], "8.6.3");
+  assert.equal(packageJson.overrides.tar, "8.1.3");
+  assert.equal(packageLock.lockfileVersion, 3);
+  assert.equal(packageLock.packages["node_modules/@capacitor/android"].version, "8.6.3");
+  assert.equal(packageLock.packages["node_modules/@capacitor/cli"].version, "8.6.3");
+  assert.equal(packageLock.packages["node_modules/@capacitor/core"].version, "8.6.3");
+  assert.equal(packageLock.packages["node_modules/tar"].version, "8.1.3");
+});
+
+test("Android activity delegates to the Capacitor bridge", async () => {
+  const activity = await read("android/app/src/main/java/com/salattime/aicouncil/MainActivity.java");
+  assert.match(activity, /public class MainActivity extends BridgeActivity/);
+  assert.match(activity, /package com\.salattime\.aicouncil;/);
+});
+
+test("CI workflow builds a debug APK on a free GitHub-hosted runner without secrets", () => {
+  assert.match(workflow, /runs-on: ubuntu-latest/);
+  assert.match(workflow, /pull_request:/);
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /permissions:\s*\n\s*contents: read/);
+  assert.match(workflow, /actions\/setup-node@/);
+  assert.match(workflow, /actions\/setup-java@/);
+  assert.match(workflow, /java-version: ['"]?21['"]?/);
+  assert.match(workflow, /npm ci/);
+  assert.match(workflow, /npm test/);
+  assert.match(workflow, /assembleDebug/);
+  assert.match(workflow, /actions\/upload-artifact@/);
+  assert.match(workflow, /app-debug\.apk/);
+  assert.doesNotMatch(workflow, /secrets\./);
+  assert.doesNotMatch(workflow, /cloudflare|wrangler|d1\b|migration|deploy/i);
+});

@@ -5,3 +5,8 @@ node_modules/
 .dev.vars
 coverage/
 .DS_Store
+
+# Android build output and signing material
+android/local.properties
+*.jks
+*.keystore

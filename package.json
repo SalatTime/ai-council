@@ -8,9 +8,22 @@
     "test": "node --test",
     "check": "node --check src/oidc-auth.js && node --check src/free-only-guard.js && node --check src/free-only-gateway.js && node --check src/d1-quota-ledger.js && node --check src/d1-provider-repository.js && node --check src/provider-registry.js && node --check src/provider-adapters.js && node --check worker/index.js && node --check scripts/check-provider-registry.js && node --check web/app.js",
     "registry:check": "node scripts/check-provider-registry.js",
-    "ui:check": "node --test tests/ui-responsive.test.js"
+    "ui:check": "node --test tests/ui-responsive.test.js",
+    "android:sync": "cap sync android",
+    "android:build:debug": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "android:check": "node --test tests/android-packaging.test.js"
   },
   "engines": {
     "node": ">=18"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/cli": "8.6.3"
+  },
+  "overrides": {
+    "tar": "8.1.3"
   }
 }

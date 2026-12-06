@@ -125,7 +125,7 @@ These checks live in `worker/council-session-do.js`, so the store cannot be reac
 
 - **Object identity.** `ctx.id.name` must be a non-empty string and must equal `sessionObjectKey(input.tenantId, input.sessionId)`. Otherwise the RPC throws `COUNCIL_SESSION_DO_IDENTITY_UNAVAILABLE` or `COUNCIL_SESSION_DO_IDENTITY_MISMATCH` before schema initialization. The alarm path reads the stored session identity and applies the same check. An object created with `newUniqueId()` has no name and is rejected; a future Worker must use `idFromName(sessionObjectKey(...))`.
 - **Server clock.** Every RPC is re-stamped with `Date.now()` after the caller payload is copied, so a client-supplied `now` cannot move `alarm_due_ms`, event timestamps, recovery timestamps, or alarm decisions. The store still accepts `now` for direct deterministic tests, but that path is not an RPC.
-- **Alarm error containment.** `alarm()` catches unexpected store errors instead of throwing. It records `{ attempts, code, exhausted, atMs, nextDueMs }` under the DO key-value key `council-session-alarm-error-v1` and reschedules with exponential backoff: 6 attempts at 1, 2, 4, 8, 16, and 32 minutes (capped at 1 hour). A successful delivery deletes the marker. After the bound, the marker is left with `exhausted: true` and the alarm is not rescheduled; recovery then requires operator action. The handler never dispatches or retries a provider. If the runtime key-value store itself fails, the handler still does not throw out of `alarm()`; that last-resort failure is documented as a monitoring gap, not a recovery guarantee.
+- **Alarm error containment.** `alarm()` catches unexpected store errors instead of throwing. It records `{ attempts, code, exhausted, atMs, nextDueMs }` under the DO key-value key `council-session-alarm-error-v1` and reschedules with exponential backoff: 6 attempts at 1, 2, 4, 8, 16, and 32 minutes (capped at 1 hour). The marker is cleared only after the alarm action (`setAlarm` or `deleteAlarm`) succeeds, so a persistently failing action cannot reset the counter and defeat the bound. Resolving a dispatch through an RPC (`completeDispatch`, `markDispatchUnknown`, `recoverSession`, `resumeSession`) or scheduling a new dispatch also clears the marker, so attempts are scoped to the current incident. After the bound, the marker is left with `exhausted: true` and the alarm is not rescheduled; recovery then requires operator action. The handler never dispatches or retries a provider. If the runtime key-value store itself fails, the handler still does not throw out of `alarm()`; that last-resort failure is documented as a monitoring gap, not a recovery guarantee.
 
 ## Test matrix
 
@@ -161,8 +161,8 @@ Checked against the current Cloudflare Durable Objects documentation:
 ## Local verification
 
 - `npm run check`: exit 0.
-- `npm test`: 302 tests, 302 pass, 0 fail.
-- `node --test tests/council-session-do.test.js`: 39 tests, 39 pass, 0 fail.
+- `npm test`: 305 tests, 305 pass, 0 fail.
+- `node --test tests/council-session-do.test.js`: 42 tests, 42 pass, 0 fail.
 - `python3 tests/test_quota_migration.py`: 47 tests, OK.
 - `python3 tests/test_quota_concurrency.py`: 1 test, OK.
 - `npm run registry:check`: `Registry valid. Active providers: 0 | Discovery queue: 4 | Default: BILLING_RISK`.
@@ -186,5 +186,5 @@ These are outside this isolated prototype and must be resolved before any activa
 3. `promptFingerprint` is a deterministic FNV-1a fingerprint for diagnostics, not a cryptographic hash.
 4. No remote SQLite/D1/DO writes, deployments, secrets, provider activations, or paid services are part of this change.
 5. **Alarm scheduling failure after commit is not automatically compensated.** The intent is durable and the caller must not dispatch. Replaying the same dispatch key retries the alarm, but a caller that never retries leaves the session `dispatching` until an operator or monitor intervenes.
-6. **Alarm error handling is bounded, not infinite.** After six reschedules (about 63 minutes with the current 1-2-4-8-16-32 minute backoff), the marker is set to `exhausted: true`, the alarm is not rescheduled, and recovery requires operator action. If the key-value store itself fails, the handler still does not throw out of `alarm()`, but the durable marker may be unavailable; that case needs monitoring.
+6. **Alarm error handling is bounded, not infinite.** After six reschedules (about 63 minutes with the current 1-2-4-8-16-32 minute backoff), the marker is set to `exhausted: true`, the alarm is not rescheduled, and recovery requires operator action. If the key-value store itself fails, the handler still does not throw out of `alarm()`, but the durable marker may be unavailable; that case needs monitoring. Two last-resort gaps remain: if the key-value `get` fails while `put` and `setAlarm` succeed, the counter falls back to `1` on each delivery, and if `setAlarm` fails inside the error handler, no retry is scheduled. Both need operator monitoring.
 7. **No GitHub CI runs for this branch.** The repository's `pull_request` workflows target `main`; this stacked PR targets a review branch. Verification is local only until the base chain reaches a branch that triggers CI.

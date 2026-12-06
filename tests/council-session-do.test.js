@@ -31,6 +31,8 @@ const {
   DO_IDENTITY_UNAVAILABLE,
   ALARM_ERROR_STATE_KEY,
   ALARM_ERROR_MAX_ATTEMPTS,
+  ALARM_ERROR_BASE_DELAY_MS,
+  ALARM_ERROR_MAX_DELAY_MS,
 } = await import("../worker/council-session-do.js");
 
 const NOW = Date.parse("2026-12-06T12:00:00.000Z");
@@ -1175,6 +1177,131 @@ test("alarm refuses to process a session when ctx.id.name does not match", async
   const state = await ctx.storage.get(ALARM_ERROR_STATE_KEY);
   assert.equal(state.code, DO_IDENTITY_MISMATCH);
   assert.ok(ctx.storage.alarmTime > before);
+});
+
+test("alarm retry bound survives a persistently failing deleteAlarm", async () => {
+  const { ctx } = createFakeDurableObjectContext();
+  const durableObject = new CouncilSessionDurableObject(ctx, {
+    COUNCIL_SESSION_DO_ENABLED: "true",
+  });
+  await durableObject.createSession({
+    ...AUTH,
+    prompt: "public question",
+    dataClassification: "PUBLIC",
+    idempotencyKey: "create-1",
+  });
+
+  // No dispatch is in flight, so the only alarm action is deleteAlarm(). Keep
+  // it failing for every delivery. The retry counter must still advance.
+  let setAlarmCalls = 0;
+  const originalSetAlarm = ctx.storage.setAlarm.bind(ctx.storage);
+  ctx.storage.setAlarm = async (timestamp) => {
+    setAlarmCalls += 1;
+    return originalSetAlarm(timestamp);
+  };
+  ctx.storage.deleteAlarm = async () => {
+    throw new Error("DELETE_ALARM_DOWN");
+  };
+  ctx.storage.alarmTime = 1;
+
+  for (let attempt = 1; attempt <= ALARM_ERROR_MAX_ATTEMPTS; attempt += 1) {
+    await durableObject.alarm();
+    const state = await ctx.storage.get(ALARM_ERROR_STATE_KEY);
+    assert.equal(state.attempts, attempt);
+    assert.equal(state.exhausted, false);
+    assert.equal(
+      state.nextDueMs - state.atMs,
+      Math.min(ALARM_ERROR_BASE_DELAY_MS * 2 ** (attempt - 1), ALARM_ERROR_MAX_DELAY_MS),
+    );
+  }
+  assert.equal(setAlarmCalls, ALARM_ERROR_MAX_ATTEMPTS);
+
+  await durableObject.alarm();
+  const exhausted = await ctx.storage.get(ALARM_ERROR_STATE_KEY);
+  assert.equal(exhausted.attempts, ALARM_ERROR_MAX_ATTEMPTS + 1);
+  assert.equal(exhausted.exhausted, true);
+  assert.equal(setAlarmCalls, ALARM_ERROR_MAX_ATTEMPTS, "no new alarm after exhaustion");
+});
+
+test("alarm retry bound also applies when no session row exists and deleteAlarm fails", async () => {
+  const { ctx } = createFakeDurableObjectContext();
+  const durableObject = new CouncilSessionDurableObject(ctx, {
+    COUNCIL_SESSION_DO_ENABLED: "true",
+  });
+  ctx.storage.deleteAlarm = async () => {
+    throw new Error("DELETE_ALARM_DOWN");
+  };
+  ctx.storage.alarmTime = 1;
+
+  for (let attempt = 1; attempt <= ALARM_ERROR_MAX_ATTEMPTS; attempt += 1) {
+    await durableObject.alarm();
+    const state = await ctx.storage.get(ALARM_ERROR_STATE_KEY);
+    assert.equal(state.attempts, attempt);
+    assert.equal(state.exhausted, false);
+  }
+
+  await durableObject.alarm();
+  const exhausted = await ctx.storage.get(ALARM_ERROR_STATE_KEY);
+  assert.equal(exhausted.attempts, ALARM_ERROR_MAX_ATTEMPTS + 1);
+  assert.equal(exhausted.exhausted, true);
+});
+
+test("a dispatch resolved through RPC clears the alarm retry marker", async () => {
+  const { ctx } = createFakeDurableObjectContext();
+  const durableObject = new CouncilSessionDurableObject(ctx, {
+    COUNCIL_SESSION_DO_ENABLED: "true",
+  });
+  await durableObject.createSession({
+    ...AUTH,
+    prompt: "public question",
+    dataClassification: "PUBLIC",
+    idempotencyKey: "create-1",
+  });
+  await durableObject.beginDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    idempotencyKey: "dispatch-analysis",
+  });
+
+  // One-shot transient storage failure before handleAlarm runs, so the session
+  // stays dispatching and the error marker records an attempt.
+  const originalExec = ctx.storage.sql.exec.bind(ctx.storage.sql);
+  let failIdentityRead = false;
+  ctx.storage.sql.exec = (query, ...bindings) => {
+    if (failIdentityRead &&
+        query.includes("SELECT session_id, tenant_id, subject_id FROM council_session LIMIT 2")) {
+      failIdentityRead = false;
+      throw new Error("TRANSIENT_SQL");
+    }
+    return originalExec(query, ...bindings);
+  };
+
+  failIdentityRead = true;
+  await durableObject.alarm();
+  assert.equal((await ctx.storage.get(ALARM_ERROR_STATE_KEY)).attempts, 1);
+
+  // A late provider result resolves the dispatch through RPC. That ends the
+  // alarm incident, so the attempt count must not carry into the next stage.
+  await durableObject.completeDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    outcome: outcome("analysis"),
+    idempotencyKey: "complete-analysis",
+  });
+  assert.equal(await ctx.storage.get(ALARM_ERROR_STATE_KEY), undefined);
+
+  await durableObject.beginDispatch({
+    ...AUTH,
+    stageId: "critique",
+    reservationId: "reservation-critique",
+    providerId: "provider-1",
+    idempotencyKey: "dispatch-critique",
+  });
+  failIdentityRead = true;
+  await durableObject.alarm();
+  assert.equal((await ctx.storage.get(ALARM_ERROR_STATE_KEY)).attempts, 1);
 });
 
 test("Durable Object is disabled by default and exposes no public mutation route", async () => {

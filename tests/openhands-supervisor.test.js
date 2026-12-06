@@ -606,17 +606,21 @@ test("a missing ledger configuration fails closed before any API call", async ()
   assert.match(sinks.summaryText(), /Launch ledger unavailable/);
 });
 
-test("the workflow keeps the 10 minute schedule, ref guard, concurrency and read-only permissions", async () => {
+test("the workflow is owner-triggered only, has no cron, and keeps concurrency/read-only permissions", async () => {
   const workflow = await readFile(
     new URL("../.github/workflows/openhands-supervisor.yml", import.meta.url),
     "utf8",
   );
-  assert.match(workflow, /- cron: "\*\/10 \* \* \* \*"/);
+  assert.doesNotMatch(workflow, /schedule:|cron:/i);
   assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /issue_comment:/);
+  assert.match(workflow, /github\.event\.comment\.body == '\/openhands-next'/);
+  assert.match(workflow, /github\.event\.comment\.user\.login == 'SalatTime'/);
   assert.match(workflow, /group: openhands-supervisor-ai-council/);
   assert.match(workflow, /cancel-in-progress: false/);
-  assert.match(workflow, /if: github\.ref == 'refs\/heads\/main'/);
-  assert.match(workflow, /permissions:\n {2}contents: read\n {2}actions: read\n/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /contents: read/);
+  assert.match(workflow, /actions: read/);
   assert.doesNotMatch(workflow, /write-all|contents: write|actions: write|issues: write|pull-requests: write/);
   assert.match(workflow, /OPENHANDS_SUPERVISOR_ENABLED/);
   assert.match(workflow, /verified-free-byok-no-at-cost-v1/);
@@ -657,7 +661,7 @@ test("the task prompt preserves every owner rule", async () => {
   }
 });
 
-test("the setup guide explains the API key, gates, schedule and daily cap", async () => {
+test("the setup guide explains on-demand triggers, manual failover, gates and daily cap", async () => {
   const guide = await readFile(
     new URL("../docs/OPENHANDS_SUPERVISOR_SETUP_AR.md", import.meta.url),
     "utf8",
@@ -672,11 +676,26 @@ test("the setup guide explains the API key, gates, schedule and daily cap", asyn
     "verified-free-byok-no-at-cost-v1",
     "الفرع الافتراضي",
     "8",
-    "10 دقائق",
-    "تأخير",
+    "بلا Cron",
+    "/openhands-next",
+    "ChatGPT",
+    "المسار الاحتياطي",
   ]) {
     assert.ok(guide.includes(required), `setup guide is missing: ${required}`);
   }
+  assert.doesNotMatch(guide, /تعمل كل 10 دقائق/);
+});
+
+test("the manual failover guide keeps Copilot and OpenCode disabled until free usage is verified", async () => {
+  const guide = await readFile(
+    new URL("../docs/AGENT_FAILOVER_AR.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(guide, /ChatGPT مع GitHub/);
+  assert.match(guide, /OpenCode/);
+  assert.match(guide, /GitHub Copilot CLI/);
+  assert.match(guide, /لا نضيف هذا المسار تلقائيًا/);
+  assert.match(guide, /لا تُنشأ مهمتان/);
 });
 
 test("the HTTP client reports transport failures without leaking request headers", async () => {

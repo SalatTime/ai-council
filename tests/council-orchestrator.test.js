@@ -72,7 +72,7 @@ test("streams four truthful stages sequentially through the quota-gated gateway"
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type"), /text\/event-stream/);
   const events = parseEvents(await response.text());
-  assert.deepEqual(calls.map((item) => item.role), ["analysis", "critique", "alternative", "answer"]);
+  assert.deepEqual(calls.map((item) => item.role), ["analysis", "critique", "alternative", "answer"], JSON.stringify(events));
   assert.ok(calls.every((item) => item.dataClassification === "PUBLIC"));
   assert.ok(calls.every((item) => !("providerId" in item)));
   assert.equal(events.filter((item) => item.event === "stage" && item.data.status === "started").length, 4);

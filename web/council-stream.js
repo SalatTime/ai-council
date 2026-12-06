@@ -293,6 +293,9 @@
       const encoder = new TextEncoder();
       const state = {
         sessionStarted: false,
+        searchRequired: false,
+        searchStarted: false,
+        searchCompleted: false,
         expectedStage: 0,
         activeStage: null,
         terminal: null

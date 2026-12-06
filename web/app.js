@@ -192,6 +192,7 @@ const homeStageLiveLabel = document.getElementById("home-stage-live-label");
 const homeOrbCoreState = document.querySelector(".orbit-core .core-state");
 let councilAbortController = null;
 let councilRunning = false;
+let councilSessionStarted = false;
 
 const councilStageNames = {
   analysis: "التحليل المستقل",
@@ -254,6 +255,7 @@ function updateCouncilAvailability() {
 }
 
 function resetCouncilStages() {
+  councilSessionStarted = false;
   for (const [id, node] of councilStageNodes) {
     node.dataset.status = "pending";
     node.removeAttribute("aria-current");
@@ -301,6 +303,7 @@ function councilEngineLabel(engine) {
 
 function handleCouncilEvent(name, data) {
   if (name === "session") {
+    councilSessionStarted = true;
     if (councilStatus) councilStatus.textContent = "بدأت الجلسة · أربع مراحل";
     setOrbCouncilState("LIVE", "جلسة نشطة · تدفق حقيقي");
     if (councilConnectionChip) councilConnectionChip.textContent = "جلسة نشطة";
@@ -339,6 +342,7 @@ function handleCouncilEvent(name, data) {
   }
 
   if (name === "error") {
+    councilSessionStarted = false;
     const code = typeof data.code === "string" ? data.code : "COUNCIL_STREAM_FAILED";
     if (data.failedStage && councilStageNodes.has(data.failedStage)) {
       setCouncilStageStatus(data.failedStage, "failed", "توقفت المرحلة · بلا إعادة محاولة");
@@ -351,6 +355,7 @@ function handleCouncilEvent(name, data) {
   }
 
   if (name === "done") {
+    councilSessionStarted = false;
     if (councilAnswer) councilAnswer.textContent = data.answer;
     if (councilOutput) councilOutput.hidden = false;
     if (councilOutputStatus) {
@@ -414,6 +419,16 @@ if (startCouncilButton) {
       });
     } catch (error) {
       const code = error && typeof error.code === "string" ? error.code : "COUNCIL_STREAM_FAILED";
+      if (councilSessionStarted) {
+        for (const [stageId, node] of councilStageNodes) {
+          if (node.dataset.status === "active") {
+            setCouncilStageStatus(stageId, "failed", "انقطع التدفق · بلا إعادة محاولة");
+            setOrbStageStatus(stageId, "failed");
+          }
+        }
+        setOrbCouncilState("HALTED", "توقف التدفق بأمان");
+        councilSessionStarted = false;
+      }
       if (code === "COUNCIL_STREAM_INCOMPLETE" && councilStatus) {
         councilStatus.textContent = "انتهى التدفق دون اكتمال";
       } else if (councilStatus && code !== "CANCELLED") {

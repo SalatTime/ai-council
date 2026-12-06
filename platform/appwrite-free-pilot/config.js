@@ -48,9 +48,12 @@ export function readAppwritePilotConfig(env = process.env) {
   if (parsed.username || parsed.password || parsed.search || parsed.hash) {
     throw new AppwritePilotConfigError("APPWRITE_ENDPOINT_MUST_NOT_CONTAIN_CREDENTIALS");
   }
+  if (parsed.pathname !== "" && parsed.pathname !== "/" && parsed.pathname !== "/v1") {
+    throw new AppwritePilotConfigError("APPWRITE_ENDPOINT_PATH_NOT_ALLOWED");
+  }
 
   return Object.freeze({
-    endpoint: parsed.origin,
+    endpoint: parsed.origin + (parsed.pathname === "/v1" ? "/v1" : ""),
     projectId,
     apiKey,
     liveDispatchEnabled: false,

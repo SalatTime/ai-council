@@ -53,6 +53,7 @@ const authConfigJs = await read("web/auth-config.js");
 const authBridgeJs = await read("web/auth-bridge.js");
 const authConfigGenerator = await read("scripts/write-auth0-config.js");
 const auth0Resources = await read("android/app/src/main/res/values/auth0.xml");
+const auth0GeneratedGradle = await read("android/app/auth0.generated.gradle");
 const authPluginJava = await read("android/app/src/main/java/com/salattime/aicouncil/CouncilAuthPlugin.java");
 const mainActivityJava = await read("android/app/src/main/java/com/salattime/aicouncil/MainActivity.java");
 const workflow = await read(".github/workflows/android-debug-apk.yml");
@@ -138,7 +139,9 @@ test("Auth0 Native uses secure storage, PKCE, HTTPS callback, and remains disabl
   assert.match(auth0Resources, /name="auth0_client_id"><\/string>/);
   assert.match(appGradle, /com\.auth0\.android:auth0:3\.21\.3/);
   assert.match(appGradle, /auth0Scheme: "https"/);
-  assert.match(appGradle, /auth0Domain: "@string\/auth0_domain"/);
+  assert.match(appGradle, /auth0Domain: project\\.ext\\.auth0ManifestDomain/);
+  assert.match(auth0GeneratedGradle, /auth0ManifestDomain = "auth0-disabled\\.invalid"/);
+  assert.match(authConfigGenerator, /android\\/app\\/auth0\\.generated\\.gradle/);
   assert.match(mainActivityJava, /registerPlugin\(CouncilAuthPlugin\.class\)/);
   assert.match(authPluginJava, /SecureCredentialsManager/);
   assert.match(authPluginJava, /SharedPreferencesStorage/);

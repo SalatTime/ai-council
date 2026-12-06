@@ -64,5 +64,11 @@
     }
   });
 
+  if (nativePlugin && typeof nativePlugin.addListener === "function") {
+    Promise.resolve(nativePlugin.addListener("authStateChanged", () => {
+      window.dispatchEvent(new Event("aicouncil-auth-state-changed"));
+    })).catch(() => {});
+  }
+
   window.dispatchEvent(new Event("aicouncil-auth-ready"));
 })();

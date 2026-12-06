@@ -157,6 +157,7 @@ test("error telemetry sends only a fixed error category and source, never detail
   assert.deepEqual(JSON.parse(JSON.stringify(first.properties)), {
     app_version: "0.6.0",
     app_platform: "capacitor",
+    $geoip_disable: true,
     source: "window_error",
     error_type: "TypeError"
   });

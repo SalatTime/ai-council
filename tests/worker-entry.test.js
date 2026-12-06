@@ -43,12 +43,41 @@ function makeD1({
   };
 }
 
-test("health route is read-only and reports live connectors disabled", async () => {
-  const response = await worker.fetch(new Request("https://council.example/health"), {});
+test("health route reports missing staging bindings honestly without provider calls", async () => {
+  let providerCalls = 0;
+  const response = await worker.fetch(new Request("https://council.example/health"), {
+    AI: { async run() { providerCalls += 1; return {}; } },
+  });
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.mode, "staging-runtime");
+  assert.equal(body.apiReady, false);
+  assert.equal(body.bindings.database, false);
+  assert.equal(body.liveProviderCalls, "disabled-until-configured");
+  assert.equal(providerCalls, 0);
+});
+
+test("health route confirms complete staging runtime bindings and auth-mode schema", async () => {
+  let providerCalls = 0;
+  const DB = makeD1();
+  const response = await worker.fetch(new Request("https://council.example/health"), {
+    DB,
+    AI: { async run() { providerCalls += 1; return {}; } },
+    OIDC_ISSUER: "https://identity.example.test/",
+    OIDC_AUDIENCE: "ai-council-api",
+    OIDC_JWKS_URL: "https://identity.example.test/.well-known/jwks.json",
+    OIDC_ALLOWED_SUBJECTS: "user-123",
+    OIDC_ALLOWED_CLIENT_IDS: "native-mobile-client-id",
+  });
   const body = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(body.mode, "scaffold-only");
-  assert.equal(body.liveProviderCalls, "disabled");
+  assert.equal(body.apiReady, true);
+  assert.deepEqual(body.bindings, {
+    database: true, workersAi: true, oidc: true, schema: true,
+  });
+  assert.equal(body.liveProviderCalls, "quota-and-approval-gated");
+  assert.equal(DB.allCalls.length, 2);
+  assert.equal(providerCalls, 0);
 });
 
 test("respond route fails closed without D1 and trusted OIDC configuration", async () => {

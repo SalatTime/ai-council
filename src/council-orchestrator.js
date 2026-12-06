@@ -78,7 +78,7 @@ function clipUtf8(value, maxBytes) {
 function stagePrompt(stage, question, previous) {
   const questionText = clipUtf8(clip(question, MAX_PROMPT_CHARS), 8_000);
   if (stage.role === "analysis") {
-    return clip(
+    return clipUtf8(
       "أنت عضو مستقل في مجلس تحليل. حلل السؤال التالي بموضوعية، وافصل الحقائق عن الافتراضات، واذكر مواطن عدم اليقين. لا تدّعِ البحث أو التحقق من مصادر لم تستخدمها.\n\nالسؤال:\n" + questionText,
       MAX_STAGE_PROMPT_BYTES,
     );
@@ -89,25 +89,25 @@ function stagePrompt(stage, question, previous) {
   ).join("\n\n");
 
   if (stage.role === "critique") {
-    return clip(
+    return clipUtf8(
       "أنت المراجع الناقد في مجلس مستقل. افحص التحليل التالي وابحث عن الأخطاء والافتراضات المخفية والنقاط التي تحتاج دليلًا. لا تخترع مصادر.\n\nالسؤال الأصلي:\n" +
       questionText + "\n\nمخرجات المرحلة السابقة:\n" + context,
-      MAX_STAGE_CONTEXT_CHARS,
+      MAX_STAGE_PROMPT_BYTES,
     );
   }
 
   if (stage.role === "alternative") {
-    return clip(
+    return clipUtf8(
       "أنت عضو يبحث عن بدائل. اقترح تفسيرات أو حلولًا مختلفة، واشرح متى تكون أفضل أو أسوأ، مع مراعاة النقد السابق. لا تختلق حقائق أو مصادر.\n\nالسؤال الأصلي:\n" +
       questionText + "\n\nمخرجات المجلس حتى الآن:\n" + context,
-      MAX_STAGE_CONTEXT_CHARS,
+      MAX_STAGE_PROMPT_BYTES,
     );
   }
 
-  return clip(
+  return clipUtf8(
     "أنت مقرر المجلس. اكتب إجابة متوازنة ومباشرة للسؤال، وادمج التحليل والنقد والبدائل. ميّز بوضوح بين ما هو مؤكد وما هو استنتاج، واحتفظ بالاعتراضات المهمة. لا تزعم تعدد مزودين أو بحثًا خارجيًا ما لم تظهره بيانات المحركات.\n\nالسؤال الأصلي:\n" +
     questionText + "\n\nمخرجات المراحل السابقة:\n" + context,
-    MAX_STAGE_CONTEXT_CHARS,
+    MAX_STAGE_PROMPT_BYTES,
   );
 }
 

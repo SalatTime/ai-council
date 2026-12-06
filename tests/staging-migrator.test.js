@@ -476,13 +476,10 @@ test("final staging schema fails closed when privacy exception migration is miss
                 name.startsWith("quota_reservations_") ? "trigger" : "table",
             })) };
           }
-          if (
-            sql === "SELECT auth_mode FROM provider_models LIMIT 0" ||
-            sql === "SELECT privacy_exception_acknowledged FROM provider_controls LIMIT 0"
-          ) {
+          if (sql === "SELECT auth_mode FROM provider_models LIMIT 0") {
             return { success: true, results: [] };
           }
-          throw new Error("no such column: privacy_mode");
+          throw new Error("no such column: privacy_exception_acknowledged");
         },
       };
     },

@@ -255,6 +255,10 @@ export function createCouncilOrchestrator({
 
         const completed = [];
         try {
+          // If the client disconnected before stream execution began, do not
+          // reserve a search credit or dispatch any downstream work.
+          if (cancelled) return;
+
           emit("session", {
             status: "started",
             stageCount: STAGES.length,

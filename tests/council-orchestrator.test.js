@@ -260,3 +260,37 @@ test("does not miss an abort that lands while the signal listener is registered"
   assert.equal(gatewayCalls, 0);
   assert.equal(text.includes("event: session"), false);
 });
+
+
+test("does not dispatch web search when the client is already disconnected before research starts", async () => {
+  let searchCalls = 0;
+  let gatewayCalls = 0;
+  const handler = createCouncilOrchestrator({
+    authenticate: async () => ({ subjectId: "user-1" }),
+    search: async () => { searchCalls += 1; return { results: [] }; },
+    gateway: async () => {
+      gatewayCalls += 1;
+      return new Response(JSON.stringify({ answer: "must not run" }), { status: 200 });
+    },
+    requireSearch: true,
+    routePath: "/v1/research/stream",
+  });
+
+  const req = new Request("https://council.example/v1/research/stream", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ prompt: "Public question", dataClassification: "PUBLIC" }),
+  });
+  const signal = {
+    aborted: false,
+    addEventListener() { this.aborted = true; },
+    removeEventListener() {},
+  };
+  Object.defineProperty(req, "signal", { value: signal, configurable: true });
+
+  const response = await handler(req);
+  const stream = await response.text();
+  assert.equal(searchCalls, 0);
+  assert.equal(gatewayCalls, 0);
+  assert.equal(stream, "");
+});

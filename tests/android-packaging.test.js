@@ -150,6 +150,8 @@ test("Auth0 Native uses secure storage, PKCE, HTTPS callback, and remains disabl
   assert.match(authPluginJava, /getRefreshToken\(\)/);
   assert.match(authPluginJava, /getRefreshToken\(\) != null/);
   assert.match(authPluginJava, /getCredentials\([\s\S]*MIN_TOKEN_TTL_SECONDS/);
+  assert.match(authPluginJava, /protected void handleOnResume\(\)/);
+  assert.match(authPluginJava, /hasValidCredentials\(\(long\) MIN_TOKEN_TTL_SECONDS\)/);
   assert.match(authPluginJava, /clearCredentials\(\)/);
   assert.doesNotMatch(authPluginJava, /withScope\([^)]*offline_access|client_secret\s*=|Log\.(?:d|i|w|e)\(/i);
   assert.match(authBridgeJs, /window\.Capacitor\.Plugins\.CouncilAuth/);

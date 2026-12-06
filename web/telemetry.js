@@ -3,7 +3,9 @@
 
   const config = window.AICOUNCIL_POSTHOG_CONFIG;
   const EU_INGESTION_HOST = "https://eu.i.posthog.com";
+  const ENDPOINT = EU_INGESTION_HOST + "/i/v1/analytics/events";
   const SESSION_ID_KEY = "ai-council-telemetry-session-v1";
+  const QUOTA_LOCK_KEY = "ai-council-posthog-quota-month-v1";
   const SCREENS = new Set(["home", "council", "engines", "quota", "activity", "settings"]);
   const THEMES = new Set(["dark", "light"]);
   const ERROR_TYPES = new Set([
@@ -34,15 +36,7 @@
     });
   }
 
-  if (!config || typeof config !== "object") {
-    if (window.console && typeof window.console.error === "function") {
-      window.console.error("PostHog configuration is missing; telemetry remains disabled.");
-    }
-    installNoopTelemetry();
-    return;
-  }
-
-  if (config.enabled !== true) {
+  if (!config || typeof config !== "object" || config.enabled !== true) {
     installNoopTelemetry();
     return;
   }
@@ -50,51 +44,108 @@
   if (
     typeof config.projectToken !== "string" ||
     !/^phc_[A-Za-z0-9]+$/.test(config.projectToken) ||
-    config.apiHost !== EU_INGESTION_HOST
+    config.apiHost !== EU_INGESTION_HOST ||
+    typeof window.fetch !== "function" ||
+    !window.crypto ||
+    typeof window.crypto.getRandomValues !== "function"
   ) {
-    if (config.buildMode !== "production" && window.console && typeof window.console.error === "function") {
-      window.console.error("PostHog configuration is incomplete or outside the approved EU host; telemetry remains disabled.");
-    }
     installNoopTelemetry();
     return;
   }
 
-  const endpoint = EU_INGESTION_HOST + "/i/v0/e/";
+  // The quota lock must survive an app restart. If persistent storage is
+  // unavailable, analytics stays disabled rather than risking repeated sends.
+  try {
+    const storageProbe = QUOTA_LOCK_KEY + "-probe";
+    window.localStorage.setItem(storageProbe, "1");
+    window.localStorage.removeItem(storageProbe);
+  } catch {
+    installNoopTelemetry();
+    return;
+  }
+
   let memorySessionId = "";
+  let telemetryBlocked = false;
+  let requestInFlight = false;
 
-  function createSessionId() {
-    if (window.crypto && typeof window.crypto.randomUUID === "function") {
-      return window.crypto.randomUUID();
-    }
-
-    const bytes = new Uint8Array(16);
-    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
-      window.crypto.getRandomValues(bytes);
-    } else {
-      for (let index = 0; index < bytes.length; index += 1) {
-        bytes[index] = Math.floor(Math.random() * 256);
-      }
-    }
-
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  function bytesToUuid(bytes) {
     const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
     return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) + "-" +
       hex.slice(16, 20) + "-" + hex.slice(20);
   }
 
+  function randomUuidV4() {
+    const bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    return bytesToUuid(bytes);
+  }
+
+  function randomUuidV7(timestampMs) {
+    const bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+
+    bytes[0] = Math.floor(timestampMs / 0x10000000000) & 0xff;
+    bytes[1] = Math.floor(timestampMs / 0x100000000) & 0xff;
+    bytes[2] = Math.floor(timestampMs / 0x1000000) & 0xff;
+    bytes[3] = Math.floor(timestampMs / 0x10000) & 0xff;
+    bytes[4] = Math.floor(timestampMs / 0x100) & 0xff;
+    bytes[5] = timestampMs & 0xff;
+    bytes[6] = (bytes[6] & 0x0f) | 0x70;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+
+    return bytesToUuid(bytes);
+  }
+
   function getSessionId() {
+    if (memorySessionId) return memorySessionId;
+
     try {
       const existing = window.sessionStorage.getItem(SESSION_ID_KEY);
-      if (typeof existing === "string" && existing.length >= 16 && existing.length <= 64) {
+      if (
+        typeof existing === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(existing)
+      ) {
+        memorySessionId = existing;
         return existing;
       }
-      const created = createSessionId();
-      window.sessionStorage.setItem(SESSION_ID_KEY, created);
-      return created;
     } catch {
-      if (!memorySessionId) memorySessionId = createSessionId();
-      return memorySessionId;
+      // A fresh anonymous ID can still be used for this page lifetime.
+    }
+
+    memorySessionId = randomUuidV4();
+    try {
+      window.sessionStorage.setItem(SESSION_ID_KEY, memorySessionId);
+    } catch {
+      // Keep the random ID in memory only.
+    }
+    return memorySessionId;
+  }
+
+  function currentBillingMonth() {
+    return new Date().toISOString().slice(0, 7);
+  }
+
+  function quotaLockedForCurrentMonth() {
+    try {
+      const storedMonth = window.localStorage.getItem(QUOTA_LOCK_KEY);
+      if (!storedMonth) return false;
+      if (storedMonth === currentBillingMonth()) return true;
+      window.localStorage.removeItem(QUOTA_LOCK_KEY);
+      return false;
+    } catch {
+      telemetryBlocked = true;
+      return true;
+    }
+  }
+
+  function disableForQuotaMonth() {
+    telemetryBlocked = true;
+    try {
+      window.localStorage.setItem(QUOTA_LOCK_KEY, currentBillingMonth());
+    } catch {
+      // The in-memory lock still prevents further sends in this app session.
     }
   }
 
@@ -118,35 +169,89 @@
 
   function capture(eventName, suppliedProperties) {
     if (!Object.prototype.hasOwnProperty.call(EVENT_PROPERTIES, eventName)) return false;
-    if (typeof window.fetch !== "function") return false;
+    if (telemetryBlocked || requestInFlight || quotaLockedForCurrentMonth()) return false;
 
+    const sessionId = getSessionId();
+    if (!sessionId) return false;
+
+    const timestampMs = Date.now();
+    const timestamp = new Date(timestampMs).toISOString();
+    const eventUuid = randomUuidV7(timestampMs);
     const payload = {
-      api_key: config.projectToken,
-      distinct_id: getSessionId(),
-      event: eventName,
-      properties: Object.assign(
-        {
-          "$process_person_profile": false,
-          app_version: "0.6.0",
-          app_platform: "capacitor"
+      created_at: timestamp,
+      batch: [{
+        event: eventName,
+        uuid: eventUuid,
+        distinct_id: sessionId,
+        timestamp,
+        session_id: sessionId,
+        options: {
+          process_person_profile: false
         },
-        safeProperties(eventName, suppliedProperties)
-      )
+        properties: Object.assign(
+          {
+            app_version: "0.6.0",
+            app_platform: "capacitor"
+          },
+          safeProperties(eventName, suppliedProperties)
+        )
+      }]
     };
 
+    requestInFlight = true;
     try {
-      const request = window.fetch(endpoint, {
+      const request = window.fetch(ENDPOINT, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Authorization": "Bearer " + config.projectToken,
+          "Content-Type": "application/json"
+        },
         body: JSON.stringify(payload),
         credentials: "omit",
         cache: "no-store",
         keepalive: true,
         referrerPolicy: "no-referrer"
       });
-      if (request && typeof request.catch === "function") request.catch(() => {});
+
+      Promise.resolve(request)
+        .then(async (response) => {
+          if (!response || response.status === 402) {
+            disableForQuotaMonth();
+            return;
+          }
+          if (!response.ok) {
+            telemetryBlocked = true;
+            return;
+          }
+
+          let body;
+          try {
+            body = await response.json();
+          } catch {
+            telemetryBlocked = true;
+            return;
+          }
+
+          const results = body && body.results && typeof body.results === "object"
+            ? Object.values(body.results)
+            : [];
+          if (results.length !== 1 || results.some((result) => !result || result.result !== "ok" && result.result !== "warning")) {
+            // A dropped/unknown result never triggers a retry. A drop may be
+            // quota-related, so keep telemetry off for the rest of this month.
+            disableForQuotaMonth();
+          }
+        })
+        .catch(() => {
+          // Network failures are not retried. Stop this session's telemetry.
+          telemetryBlocked = true;
+        })
+        .finally(() => {
+          requestInFlight = false;
+        });
       return true;
     } catch {
+      requestInFlight = false;
+      telemetryBlocked = true;
       return false;
     }
   }

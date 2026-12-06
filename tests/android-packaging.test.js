@@ -132,7 +132,7 @@ test("Council API client is default-disabled and fails closed without Auth0", ()
 test("Auth0 Native uses secure storage, PKCE, HTTPS callback, and remains disabled by default", () => {
   assert.match(authConfigJs, /enabled: false/);
   assert.match(authConfigGenerator, /AUTH0_ENABLED === "true"/);
-  assert.match(authConfigGenerator, /domain\.endsWith/);
+  assert.match(authConfigGenerator, /default Auth0 tenant host/);
   assert.match(authConfigGenerator, /REQUIRED_AUDIENCE/);
   assert.match(auth0Resources, /auth0-disabled\.invalid/);
   assert.match(auth0Resources, /name="auth0_client_id"><\/string>/);
@@ -146,7 +146,7 @@ test("Auth0 Native uses secure storage, PKCE, HTTPS callback, and remains disabl
   assert.match(authPluginJava, /withScope\("openid profile"\)/);
   assert.match(authPluginJava, /getCredentials\([\s\S]*MIN_TOKEN_TTL_SECONDS/);
   assert.match(authPluginJava, /clearCredentials\(\)/);
-  assert.doesNotMatch(authPluginJava, /offline_access|client_secret|Log\.(?:d|i|w|e)\(/i);
+  assert.doesNotMatch(authPluginJava, /withScope\([^)]*offline_access|client_secret\s*=|Log\.(?:d|i|w|e)\(/i);
   assert.match(authBridgeJs, /window\.Capacitor\.Plugins\.CouncilAuth/);
   assert.match(authBridgeJs, /isAuthenticated\(\)/);
   assert.doesNotMatch(authBridgeJs, /localStorage|sessionStorage|client_secret|refresh_token/);

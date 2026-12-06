@@ -6,7 +6,7 @@ const html = await readFile(new URL("../web/index.html", import.meta.url), "utf8
 const css = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
 const js = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
 
-const requiredScreens = ["home", "council", "engines", "quota", "activity", "settings"];
+const requiredScreens = ["command", "home", "council", "engines", "quota", "activity", "settings"];
 
 test("interface declares Arabic right-to-left layout and mobile viewport", () => {
   assert.match(html, /<html lang="ar" dir="rtl"/);

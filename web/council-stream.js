@@ -84,7 +84,7 @@
     return { event: eventName, data };
   }
 
-  function validateAndNotify(event, state, onEvent) {
+  function validateAndNotify(event, state, onEvent, requireSearch) {
     if (!event) return null;
     const { event: name, data } = event;
 
@@ -94,13 +94,14 @@
         state.expectedStage !== 0 ||
         data.status !== "started" ||
         data.stageCount !== STAGES.length ||
-        data.searchRequired !== true
+        (requireSearch && data.searchRequired !== true)
       ) {
         throw new CouncilStreamError("SSE_INVALID_SESSION_EVENT");
       }
       state.sessionStarted = true;
-      state.searchRequired = true;
+      state.searchRequired = requireSearch;
     } else if (name === "search") {
+      if (!requireSearch) throw new CouncilStreamError("SSE_UNEXPECTED_SEARCH_EVENT");
       if (!state.sessionStarted || state.terminal || state.expectedStage !== 0) {
         throw new CouncilStreamError("SSE_SEARCH_OUT_OF_SEQUENCE");
       }
@@ -165,7 +166,7 @@
     } else if (name === "done") {
       if (
         !state.sessionStarted ||
-        !state.searchCompleted ||
+        (state.searchRequired && !state.searchCompleted) ||
         state.activeStage !== null ||
         state.expectedStage !== STAGES.length ||
         typeof data.answer !== "string" ||
@@ -194,7 +195,7 @@
     return name === "done" ? data : null;
   }
 
-  async function streamCouncil(options = {}) {
+  async function streamCouncil(options = {}, requireSearch = false) {
     const prompt = typeof options.prompt === "string" ? options.prompt.trim() : "";
     if (!prompt || prompt.length > MAX_PROMPT_CHARS) {
       throw new CouncilStreamError("INVALID_PROMPT");
@@ -256,7 +257,7 @@
     try {
       let response;
       try {
-        response = await fetchImpl(baseUrl + "/v1/research/stream", requestOptions);
+        response = await fetchImpl(baseUrl + (requireSearch ? "/v1/research/stream" : "/v1/council/stream"), requestOptions);
       } catch (error) {
         if (options.signal && options.signal.aborted) throw new CouncilStreamError("CANCELLED");
         throw new CouncilStreamError("COUNCIL_NETWORK_UNAVAILABLE");
@@ -310,7 +311,7 @@
         if (lineBuffer.length === 0) {
           const frame = frameLines.join("\n");
           frameLines = [];
-          const result = validateAndNotify(parseFrame(frame), state, options.onEvent);
+          const result = validateAndNotify(parseFrame(frame), state, options.onEvent, requireSearch);
           if (result) doneData = result;
           return;
         }
@@ -411,7 +412,8 @@
         typeof window.AICouncilAuth.getAccessToken === "function"
       );
     },
-    run: streamCouncil,
+    run: (options) => streamCouncil(options, false),
+    runResearch: (options) => streamCouncil(options, true),
     CouncilStreamError
   });
 })();

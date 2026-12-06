@@ -7,11 +7,13 @@
   <meta name="description" content="واجهة AI Council — مجلس نماذج متعدد مع سياسة مجانية صارمة وأمان أولاً.">
   <title>AI Council | مجلس النماذج الذكي</title>
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./command-deck.css">
   <script src="./auth-config.js" defer></script>
   <script src="./auth-bridge.js" defer></script>
   <script src="./council-config.js" defer></script>
   <script src="./council-stream.js" defer></script>
   <script src="./app.js" defer></script>
+  <script src="./command-deck.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">تجاوز إلى المحتوى</a>
@@ -27,6 +29,7 @@
         <button class="nav-item" type="button" data-screen="council"><span class="nav-icon">◎</span><span>غرفة المجلس</span></button>
         <button class="nav-item" type="button" data-screen="engines"><span class="nav-icon">◈</span><span>المحركات</span></button>
         <button class="nav-item" type="button" data-screen="quota"><span class="nav-icon">◷</span><span>الحصص المجانية</span></button>
+        <button class="nav-item" type="button" data-screen="command"><span class="nav-icon">⌘</span><span>غرفة الأوامر</span></button>
       </nav>
       <div class="sidebar-label sidebar-label-spaced">الإدارة</div>
       <nav class="side-nav">
@@ -59,7 +62,89 @@
         </div>
       </header>
 
-      <section class="screen" data-screen-view="home">
+<section class="screen command-screen" data-screen-view="command" hidden>
+        <div class="command-code-texture" aria-hidden="true">
+          <span>01 / RESEARCH / TRACE / 0101 / EVIDENCE / 001</span>
+          <span>0x2f · 0x71 · SIGNAL / SOURCE / VERIFY</span>
+          <span>ANALYZE · QUESTION · CONTEXT · 010010</span>
+          <span>FIELD NOTES / METHOD / REVIEW / 11001</span>
+        </div>
+        <header class="command-header">
+          <a class="command-brand" href="#command" data-screen="command" aria-label="AI Council غرفة الأوامر">
+            <span class="command-brand-mark">C</span>
+            <span><strong>AI COUNCIL</strong><small>مساحة التفكير والبحث</small></span>
+          </a>
+          <nav class="command-nav" aria-label="مساحات العمل">
+            <button type="button" data-screen="engines">المحركات</button>
+            <button type="button" data-screen="quota">الحصص</button>
+            <button type="button" data-screen="activity">السجل</button>
+            <button type="button" data-screen="settings">الإعدادات</button>
+          </nav>
+        </header>
+        <div class="command-main">
+          <div class="command-intro">
+            <p class="command-kicker"><span></span> غرفة الأوامر <i>·</i> 01</p>
+            <h1>ما الذي تريد أن <em>تفهمه بعمق؟</em></h1>
+            <p class="command-subtitle">سؤال واحد، بحث موثّق، مداولة من أربع مراحل، ثم تقرير يعرض الأدلة والاختلافات الحقيقية فقط.</p>
+          </div>
+          <form class="command-composer" id="command-form" novalidate>
+            <label class="sr-only" for="command-input">اكتب الأمر أو السؤال</label>
+            <textarea id="command-input" name="prompt" rows="3" maxlength="4000" dir="auto" placeholder="Ask anything..." aria-describedby="command-help"></textarea>
+            <div class="command-attachments" id="command-attachments" hidden aria-live="polite"></div>
+            <div class="command-controls">
+              <div class="command-controls-left">
+                <button class="command-attach" id="command-attach-button" type="button" aria-label="إضافة ملفات من هذا الجهاز" title="ملفات محلية فقط">+</button>
+                <input id="command-files" type="file" multiple hidden aria-label="اختر ملفات محلية">
+                <div class="command-mode-picker" role="group" aria-label="نمط العمل">
+                  <button class="command-pill" type="button" data-mode="normal" aria-pressed="true"><span class="mode-symbol" aria-hidden="true">◌</span>Normal</button>
+                  <button class="command-pill" type="button" data-mode="deepthink" aria-pressed="false" disabled title="وضع DeepThink غير متاح في مسار الخادم الحالي"><span class="mode-symbol" aria-hidden="true">✧</span>DeepThink · قريبًا</button>
+                </div>
+              </div>
+              <div class="command-controls-right">
+                <button class="command-pill command-voice" type="button" disabled aria-disabled="true" title="الإدخال الصوتي غير متاح"><span aria-hidden="true">✧</span> Voice</button>
+                <button class="command-pill" id="command-cancel" type="button" hidden>إيقاف</button>
+                <button class="command-send" id="command-send" type="submit" aria-label="إرسال البحث والمداولة"><span aria-hidden="true">↗</span></button>
+              </div>
+            </div>
+            <label class="command-public-confirm" for="command-public-confirm">
+              <input id="command-public-confirm" type="checkbox">
+              <span>أؤكد أن السؤال عام ويمكن إرساله إلى خادم AI Council للبحث والمداولة. لن أرسل بيانات شخصية أو أسرارًا.</span>
+            </label>
+          </form>
+          <p class="command-help" id="command-help">Enter للإرسال · Shift + Enter لسطر جديد · المرفقات لا تُرفع ولا تدخل في الطلب.</p>
+          <p class="command-truth"><span></span> الإرسال مقفل حتى تتوفر مصادقة وخادم مؤهل وحصة بحث مجانية مؤكدة</p>
+          <section class="report-canvas" id="report-canvas" aria-labelledby="report-title">
+            <header class="report-header">
+              <div>
+                <p class="report-eyebrow">RESEARCH / EVIDENCE / DELIBERATION</p>
+                <h2 id="report-title">مساحة التقرير</h2>
+                <p class="report-caption">تُملأ هذه الأقسام فقط بأحداث ونتائج وصلت فعلًا من الخادم.</p>
+              </div>
+              <span class="report-state"><i></i><span id="report-state-label">بانتظار الاتصال</span></span>
+            </header>
+            <div class="report-status" id="report-status" role="status" aria-live="polite">لا توجد جلسة بحث نشطة. لم يتم إرسال أي شيء بعد.</div>
+            <div class="report-query" id="report-query" hidden></div>
+            <div class="report-tabs" role="tablist" aria-label="أقسام التقرير">
+              <button type="button" role="tab" class="is-active" aria-selected="true" data-report-tab="summary">الملخص</button>
+              <button type="button" role="tab" aria-selected="false" data-report-tab="method">مسار البحث</button>
+              <button type="button" role="tab" aria-selected="false" data-report-tab="evidence">الأدلة</button>
+              <button type="button" role="tab" aria-selected="false" data-report-tab="differences">الاختلافات والمخاطر</button>
+              <button type="button" role="tab" aria-selected="false" data-report-tab="conclusion">الخلاصة</button>
+            </div>
+            <div class="report-body">
+              <section class="report-panel" role="tabpanel" data-report-panel="summary"><span class="report-index">01 / OVERVIEW</span><h3>ملخص تنفيذي</h3><div id="report-summary-content" class="report-live-content">بانتظار إجابة فعلية من مرحلة التحليل.</div></section>
+              <section class="report-panel" role="tabpanel" data-report-panel="method" hidden><span class="report-index">02 / METHOD</span><h3>مسار البحث</h3><ol id="report-method-list" class="report-live-list"><li>لم تصل أحداث بحث بعد.</li></ol></section>
+              <section class="report-panel" role="tabpanel" data-report-panel="evidence" hidden><span class="report-index">03 / EVIDENCE</span><h3>الأدلة والمراجع</h3><div id="report-evidence-list" class="report-live-list">لا توجد مصادر مستلمة.</div></section>
+              <section class="report-panel" role="tabpanel" data-report-panel="differences" hidden><span class="report-index">04 / COUNTERPOINTS</span><h3>نقاط الخلاف والمخاطر</h3><div id="report-differences-content" class="report-live-content">تُعرض مخرجات النقد والبدائل بعد وصولها.</div></section>
+              <section class="report-panel" role="tabpanel" data-report-panel="conclusion" hidden><span class="report-index">05 / CONCLUSION</span><h3>الخلاصة</h3><div id="report-conclusion-content" class="report-live-content">بانتظار اكتمال المراحل الأربع.</div></section>
+            </div>
+            <footer class="report-footer"><span>AI COUNCIL</span><span>الصدق في الحالة قبل سرعة العرض</span><span>LIVE EVENTS ONLY</span></footer>
+          </section>
+        </div>
+        <footer class="command-footer"><span>وضع Free-Only</span><span>لا إعادة إرسال غامضة · لا دفع · لا بيانات وهمية</span></footer>
+      </section>
+
+            <section class="screen" data-screen-view="home">
         <div class="page-heading">
           <div><p class="eyebrow">مساحة القرار</p><h1>مرحبًا بك في مجلسك</h1><p class="page-subtitle">مساحة واحدة للتحليل المستقل، والنقد المتبادل، والبدائل، ثم الخلاصة قبل القرار.</p></div>
           <span class="status-chip status-muted"><span class="status-dot"></span> النظام في وضع التجهيز</span>

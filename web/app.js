@@ -1,4 +1,5 @@
 const pageTitles = {
+  command: "غرفة الأوامر",
   home: "الرئيسية",
   council: "غرفة المجلس",
   engines: "المحركات",
@@ -30,6 +31,8 @@ function showToast(message) {
 
 function setActiveScreen(screenName) {
   if (!Object.prototype.hasOwnProperty.call(pageTitles, screenName)) return;
+
+  root.classList.toggle("command-mode", screenName === "command");
 
   screens.forEach((screen) => {
     screen.hidden = screen.dataset.screenView !== screenName;
@@ -677,4 +680,4 @@ providerFilterButtons.forEach((button) => {
 });
 
 const initialScreen = window.location.hash.replace("#", "");
-setActiveScreen(Object.prototype.hasOwnProperty.call(pageTitles, initialScreen) ? initialScreen : "home");
+setActiveScreen(Object.prototype.hasOwnProperty.call(pageTitles, initialScreen) ? initialScreen : "command");

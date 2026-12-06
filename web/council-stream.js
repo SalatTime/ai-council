@@ -84,7 +84,7 @@
     return { event: eventName, data };
   }
 
-  function validateAndNotify(event, state, onEvent) {
+  function validateAndNotify(event, state, onEvent, requireSearch) {
     if (!event) return null;
     const { event: name, data } = event;
 
@@ -93,14 +93,61 @@
         state.sessionStarted ||
         state.expectedStage !== 0 ||
         data.status !== "started" ||
-        data.stageCount !== STAGES.length
+        data.stageCount !== STAGES.length ||
+        (requireSearch && data.searchRequired !== true)
       ) {
         throw new CouncilStreamError("SSE_INVALID_SESSION_EVENT");
       }
       state.sessionStarted = true;
+      state.searchRequired = requireSearch;
+    } else if (name === "search") {
+      if (!requireSearch) throw new CouncilStreamError("SSE_UNEXPECTED_SEARCH_EVENT");
+      if (!state.sessionStarted || state.terminal || state.expectedStage !== 0) {
+        throw new CouncilStreamError("SSE_SEARCH_OUT_OF_SEQUENCE");
+      }
+      if (data.status === "started") {
+        if (state.searchStarted || state.searchCompleted) {
+          throw new CouncilStreamError("SSE_SEARCH_OUT_OF_SEQUENCE");
+        }
+        state.searchStarted = true;
+      } else if (data.status === "completed") {
+        if (
+          !state.searchStarted ||
+          state.searchCompleted ||
+          !Array.isArray(data.results) ||
+          data.results.length > 5 ||
+          data.resultCount !== data.results.length ||
+          data.creditsConsumed !== 1
+        ) {
+          throw new CouncilStreamError("SSE_INVALID_SEARCH_EVENT");
+        }
+        for (const item of data.results) {
+          if (
+            !item ||
+            typeof item.title !== "string" || item.title.length > 240 ||
+            typeof item.url !== "string" || item.url.length > 2_048 ||
+            typeof item.snippet !== "string" || item.snippet.length > 900
+          ) {
+            throw new CouncilStreamError("SSE_INVALID_SEARCH_RESULT");
+          }
+          let sourceUrl;
+          try { sourceUrl = new URL(item.url); } catch {
+            throw new CouncilStreamError("SSE_INVALID_SEARCH_RESULT");
+          }
+          if (!["https:", "http:"].includes(sourceUrl.protocol) || sourceUrl.username || sourceUrl.password) {
+            throw new CouncilStreamError("SSE_INVALID_SEARCH_RESULT");
+          }
+        }
+        state.searchCompleted = true;
+      } else {
+        throw new CouncilStreamError("SSE_INVALID_SEARCH_STATUS");
+      }
     } else if (name === "stage") {
       if (!state.sessionStarted || state.terminal) {
         throw new CouncilStreamError("SSE_STAGE_OUT_OF_SEQUENCE");
+      }
+      if (state.searchRequired && !state.searchCompleted) {
+        throw new CouncilStreamError("SSE_STAGE_BEFORE_SEARCH");
       }
       const expectedId = STAGES[state.expectedStage];
       if (data.id !== expectedId) throw new CouncilStreamError("SSE_STAGE_OUT_OF_SEQUENCE");
@@ -119,6 +166,7 @@
     } else if (name === "done") {
       if (
         !state.sessionStarted ||
+        (state.searchRequired && !state.searchCompleted) ||
         state.activeStage !== null ||
         state.expectedStage !== STAGES.length ||
         typeof data.answer !== "string" ||
@@ -147,7 +195,7 @@
     return name === "done" ? data : null;
   }
 
-  async function streamCouncil(options = {}) {
+  async function streamCouncil(options = {}, requireSearch = false) {
     const prompt = typeof options.prompt === "string" ? options.prompt.trim() : "";
     if (!prompt || prompt.length > MAX_PROMPT_CHARS) {
       throw new CouncilStreamError("INVALID_PROMPT");
@@ -209,18 +257,31 @@
     try {
       let response;
       try {
-        response = await fetchImpl(baseUrl + "/v1/council/stream", requestOptions);
+        const fetchPromise = requireSearch
+          ? fetchImpl(baseUrl + "/v1/research/stream", requestOptions)
+          : fetchImpl(baseUrl + "/v1/council/stream", requestOptions);
+        response = await fetchPromise;
       } catch (error) {
         if (options.signal && options.signal.aborted) throw new CouncilStreamError("CANCELLED");
         throw new CouncilStreamError("COUNCIL_NETWORK_UNAVAILABLE");
       }
 
       if (!response || !response.ok) {
+        let serverCode = "";
+        if (response && typeof response.clone === "function") {
+          try {
+            const payload = await response.clone().json();
+            if (typeof payload?.error === "string") serverCode = payload.error;
+          } catch {
+            // Keep a stable generic HTTP error if the response is not JSON.
+          }
+        }
         throw new CouncilStreamError(
-          response && response.status === 401 ? "AUTH_REQUIRED" :
+          serverCode ||
+          (response && response.status === 401 ? "AUTH_REQUIRED" :
           response && response.status === 403 ? "ACCESS_DENIED" :
           response && response.status === 503 ? "COUNCIL_NOT_READY" :
-          "COUNCIL_HTTP_ERROR",
+          "COUNCIL_HTTP_ERROR"),
           response ? response.status : 0
         );
       }
@@ -236,6 +297,9 @@
       const encoder = new TextEncoder();
       const state = {
         sessionStarted: false,
+        searchRequired: false,
+        searchStarted: false,
+        searchCompleted: false,
         expectedStage: 0,
         activeStage: null,
         terminal: null
@@ -250,7 +314,7 @@
         if (lineBuffer.length === 0) {
           const frame = frameLines.join("\n");
           frameLines = [];
-          const result = validateAndNotify(parseFrame(frame), state, options.onEvent);
+          const result = validateAndNotify(parseFrame(frame), state, options.onEvent, requireSearch);
           if (result) doneData = result;
           return;
         }
@@ -351,7 +415,8 @@
         typeof window.AICouncilAuth.getAccessToken === "function"
       );
     },
-    run: streamCouncil,
+    run: (options) => streamCouncil(options, false),
+    runResearch: (options) => streamCouncil(options, true),
     CouncilStreamError
   });
 })();

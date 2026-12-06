@@ -389,6 +389,29 @@ export function createCouncilGateway(deps) {
         continue;
       }
 
+      const adapterInput = {
+        apiKey,
+        authMode,
+        modelId: candidate.modelId,
+        prompt: validation.value.prompt,
+        role: validation.value.role,
+        dataClassification: validation.value.dataClassification,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+      };
+
+      // Deterministic model/auth/prompt rejection is provably pre-network:
+      // release the reservation and continue without holding the provider.
+      if (typeof adapter.validatePreDispatch === "function") {
+        try {
+          await adapter.validatePreDispatch(adapterInput);
+        } catch {
+          if (!(await releaseReservationOrStop(deps.quotaLedger, reservationId, clock()))) {
+            return json(503, { error: "RESERVATION_RELEASE_FAILED_PROVIDER_SELECTION_STOPPED" });
+          }
+          continue;
+        }
+      }
+
       try {
         await deps.quotaLedger.markDispatchStarted(reservationId, clock());
       } catch {
@@ -401,15 +424,7 @@ export function createCouncilGateway(deps) {
 
       let result;
       try {
-        result = await invokeAdapterWithTimeout(adapter, {
-          apiKey,
-          authMode,
-          modelId: candidate.modelId,
-          prompt: validation.value.prompt,
-          role: validation.value.role,
-          dataClassification: validation.value.dataClassification,
-          maxOutputTokens: MAX_OUTPUT_TOKENS,
-        }, providerRequestTimeoutMs);
+        result = await invokeAdapterWithTimeout(adapter, adapterInput, providerRequestTimeoutMs);
       } catch (error) {
         // The durable dispatch marker has already been written. An adapter error
         // cannot safely prove that the remote provider did not receive the request:

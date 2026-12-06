@@ -14,7 +14,7 @@ A provider may be called only while its free allowance is positively verified as
 
 ## Project status
 
-The repository now contains a tested Free-Only gateway, D1 quota controls, an OIDC verifier, quarantined provider adapters, a staging Worker scaffold, and a merged four-stage server-side SSE Council orchestrator behind the same quota and approval gates. The streaming route is code-complete but not deployed or connected to the frontend. Live provider calls remain disabled until account-specific free quota, billing, privacy, authentication, and staging requirements are verified.
+The repository now contains a tested Free-Only gateway, D1 quota controls, an OIDC verifier, quarantined provider adapters, a staging Worker scaffold, and a merged four-stage server-side SSE Council orchestrator behind the same quota and approval gates. A P2 draft branch additionally integrates an authenticated frontend SSE client and a default-disabled native Auth0 bridge, plus an isolated, disabled, and unwired Durable Object session-log prototype. Nothing in that branch is deployed or activated, telemetry is disabled/no-op (no PostHog), and live provider calls remain disabled until account-specific free quota, billing, privacy, authentication, and staging requirements are verified.
 
 API keys and other secrets must never be committed to this repository, exposed in client applications, or included in logs.
 

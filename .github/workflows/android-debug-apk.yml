@@ -5,13 +5,19 @@ on:
   push:
     branches:
       - main
+      - feat/frontend-council-sse
     paths:
       - "web/**"
       - "android/**"
       - "capacitor.config.json"
       - "package.json"
       - "package-lock.json"
-      - "tests/android-packaging.test.js"
+      - "tests/**"
+      - "worker/**"
+      - "src/**"
+      - "migrations/**"
+      - "docs/COUNCIL_STREAMING_AR.md"
+      - "docs/AUTH0_FREE_SETUP_AR.md"
       - ".github/workflows/android-debug-apk.yml"
   pull_request:
     branches:
@@ -22,7 +28,12 @@ on:
       - "capacitor.config.json"
       - "package.json"
       - "package-lock.json"
-      - "tests/android-packaging.test.js"
+      - "tests/**"
+      - "worker/**"
+      - "src/**"
+      - "migrations/**"
+      - "docs/COUNCIL_STREAMING_AR.md"
+      - "docs/AUTH0_FREE_SETUP_AR.md"
       - ".github/workflows/android-debug-apk.yml"
 
 permissions:
@@ -56,6 +67,18 @@ jobs:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
       - name: Install dependencies
         run: npm ci
+      - name: Prepare optional Council API runtime config
+        env:
+          AICOUNCIL_STREAM_ENABLED: ${{ vars.AICOUNCIL_STREAM_ENABLED }}
+          AICOUNCIL_API_BASE_URL: ${{ vars.AICOUNCIL_API_BASE_URL }}
+        run: node scripts/write-council-config.js
+      - name: Prepare optional Auth0 Native configuration
+        env:
+          AUTH0_ENABLED: ${{ vars.AUTH0_ENABLED }}
+          AUTH0_DOMAIN: ${{ vars.AUTH0_DOMAIN }}
+          AUTH0_CLIENT_ID: ${{ vars.AUTH0_CLIENT_ID }}
+          AUTH0_AUDIENCE: ${{ vars.AUTH0_AUDIENCE }}
+        run: node scripts/write-auth0-config.js
       - name: Run syntax, packaging, and existing tests
         run: |
           npm run check

@@ -52,7 +52,8 @@ test("local preview never performs provider or backend network calls", () => {
 
 test("draft storage is explicitly local and does not send a request", () => {
   assert.match(js, /localStorage\.setItem\(draftStorageKey/);
-  assert.match(html, /المسودة لا تغادر متصفحك/);
+  assert.match(html, /حفظ محليًا/);
+  assert.match(html, /public-data-confirm/);
   assert.match(html, /save-draft/);
 });
 
@@ -69,11 +70,61 @@ test("cinematic command deck defaults to dark mode and communicates real connect
   assert.match(html, /لا محركات متصلة حاليًا/);
   assert.match(html, /لن نعرض نشاطًا وهميًا/);
 });
-test("cinematic deliberation stages never claim live search or model execution", () => {
+test("cinematic runway maps only the four real server-side stages", () => {
   assert.match(html, /class="cinematic-runway"/);
-  assert.match(html, /مصادر البحث غير مفعلة/);
-  assert.match(html, /المحركات غير متصلة/);
+  for (const stage of ["analysis", "critique", "alternative", "answer"]) {
+    assert.match(html, new RegExp('data-council-stage="' + stage + '"'));
+  }
+  assert.match(html, /هذا المسار لا ينفذ بحثًا على الويب/);
+  assert.match(html, /ولا تتحرك أي مرحلة إلا عند وصول حدثها الحقيقي من الخادم/);
 });
+
+test("Council requests remain disabled until OIDC, staging, and public-data confirmation exist", () => {
+  assert.match(html, /id="start-council" disabled/);
+  assert.match(html, /id="public-data-confirm"/);
+  assert.match(js, /window\.AICouncilStream\.isAvailable\(\)/);
+  assert.match(js, /confirmedPublic: true/);
+  assert.match(js, /window\.AICouncilStream\.run/);
+  assert.match(js, /dataClassification|PUBLIC_CONFIRMATION_REQUIRED/);
+  assert.match(js, /onEvent: handleCouncilEvent/);
+});
+test("live session telemetry uses measured time and server-confirmed stage events only", () => {
+  assert.match(html, /class="council-telemetry-strip"/);
+  assert.match(html, /id="council-elapsed"/);
+  assert.match(html, /id="council-completed-count"/);
+  assert.match(html, /id="council-last-event"/);
+  assert.match(js, /window\.setInterval\(updateCouncilMetrics, 1000\)/);
+  assert.match(js, /startCouncilMetrics\(\)/);
+  assert.match(js, /councilCompletedStages\.add\(data\.id\)/);
+  assert.match(js, /stopCouncilMetrics\("اكتملت المداولة"\)/);
+  assert.match(css, /\.council-telemetry-strip/);
+  assert.match(css, /font-variant-numeric:tabular-nums/);
+});
+
+test("the home cinematic orb reflects only real SSE lifecycle events", () => {
+  assert.match(html, /id="home-stage-live-label"/);
+  assert.match(js, /setOrbCouncilState\("LIVE"/);
+  assert.match(js, /setOrbCouncilState\("COMPLETE"/);
+  assert.match(js, /setOrbCouncilState\("HALTED"/);
+  assert.match(js, /setOrbStageStatus\(data\.id, "active"\)/);
+  assert.match(js, /setOrbStageStatus\(data\.id, "complete"\)/);
+  assert.match(js, /setOrbStageStatus\(stageId, "failed"\)/);
+  assert.match(css, /\.orbit-node\.is-active/);
+  assert.match(css, /\.orbit-node\.is-complete/);
+  assert.match(css, /\.orbit-node\.is-failed/);
+});
+test("Auth0 Native login controls are present and disabled until configured", () => {
+  assert.match(html, /id="auth-status-value"/);
+  assert.match(html, /id="auth-login" disabled/);
+  assert.match(html, /id="auth-logout" disabled/);
+  assert.match(html, /Auth0 Native \/ PKCE/);
+  assert.match(js, /refreshAuthStatus\(\)/);
+  assert.match(js, /auth\.login\(\)/);
+  assert.match(js, /auth\.logout\(\)/);
+  assert.match(js, /رمز الدخول محفوظ مشفرًا على الجهاز/);
+  assert.match(js, /AICouncilStream\.isAvailable\(\)/);
+});
+
 test("ambient motion respects reduced-motion preferences", () => {
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)[\s\S]*?\.orbit-core/);
   assert.match(css, /@keyframes core-breathe/);

@@ -9,6 +9,8 @@ function makeHarness(options = {}) {
     selectionInput: null,
     dispatched: 0,
     dispatchStarted: 0,
+    preDispatch: 0,
+    order: [],
     reserved: 0,
     settled: 0,
     released: 0,
@@ -61,7 +63,13 @@ function makeHarness(options = {}) {
   };
 
   const adapter = {
+    async validatePreDispatch() {
+      calls.preDispatch += 1;
+      calls.order.push("validate");
+      if (options.preDispatchError) throw options.preDispatchError;
+    },
     async complete(input) {
+      calls.order.push("complete");
       calls.dispatched += 1;
       calls.adapterSignal = input.signal;
       calls.adapterTimeoutMs = input.timeoutMs;
@@ -100,12 +108,16 @@ function makeHarness(options = {}) {
       markDispatchStarted: async () => {
         if (options.dispatchStartError) throw options.dispatchStartError;
         calls.dispatchStarted += 1;
+        calls.order.push("dispatch");
       },
       settle: async (reservationId, usage, now, resource) => {
         calls.settled += 1;
         calls.settlementInput = { reservationId, usage, now, resource };
       },
-      releaseNotSent: async () => { calls.released += 1; },
+      releaseNotSent: async () => {
+        if (options.releaseError) throw options.releaseError;
+        calls.released += 1;
+      },
       markUnknown: async () => { calls.unknown += 1; },
       holdProvider: async () => { calls.held += 1; },
     },
@@ -279,6 +291,153 @@ test("does not call a provider or release when the dispatch marker write is unce
   assert.equal((await response.json()).error,"DISPATCH_MARKER_UNCONFIRMED_NO_RETRY");
   assert.equal(calls.dispatched,0);
   assert.equal(calls.released,0);
+});
+
+test("runs deterministic pre-dispatch validation before the dispatch marker", async () => {
+  const { handler, calls } = makeHarness();
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls.order, ["validate", "dispatch", "complete"]);
+});
+
+test("releases quota without holding when deterministic pre-dispatch validation fails", async () => {
+  const { handler, calls } = makeHarness({
+    preDispatchError: new Error("MODEL_NOT_ALLOWLISTED"),
+  });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "NO_ELIGIBLE_FREE_PROVIDER");
+  assert.equal(calls.reserved, 1);
+  assert.equal(calls.preDispatch, 1);
+  assert.equal(calls.dispatchStarted, 0);
+  assert.equal(calls.dispatched, 0);
+  assert.equal(calls.released, 1);
+  assert.equal(calls.unknown, 0);
+  assert.equal(calls.held, 0);
+  assert.equal(calls.settled, 0);
+  assert.deepEqual(calls.order, ["validate"]);
+});
+
+test("stops without dispatch or hold when a pre-dispatch release fails", async () => {
+  const { handler, calls } = makeHarness({
+    preDispatchError: new Error("INVALID_PROMPT"),
+    releaseError: new Error("D1 unavailable"),
+  });
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 503);
+  assert.equal(
+    (await response.json()).error,
+    "RESERVATION_RELEASE_FAILED_PROVIDER_SELECTION_STOPPED",
+  );
+  assert.equal(calls.dispatchStarted, 0);
+  assert.equal(calls.dispatched, 0);
+  assert.equal(calls.unknown, 0);
+  assert.equal(calls.held, 0);
+});
+
+test("continues to the next candidate only after a confirmed pre-dispatch release", async () => {
+  const order = [];
+  const released = [];
+  const candidates = [
+    {
+      providerId: "provider-one", adapterId: "adapter-one", modelId: "model-one",
+      familyId: "family-one", windowId: "window-one",
+    },
+    {
+      providerId: "provider-two", adapterId: "adapter-two", modelId: "model-two",
+      familyId: "family-two", windowId: "window-two",
+    },
+  ];
+  const snapshotFor = (providerId) => ({
+    providerId,
+    enabled: true,
+    freeStatus: "VERIFIED_FREE",
+    freeOnlyPolicyEnabled: true,
+    officialEvidenceVerified: true,
+    humanApproved: true,
+    registryEvidenceValidUntil: "2026-12-11T18:55:00.000Z",
+    dispatchHold: false,
+    billing: {
+      verification: "no_paid_path_confirmed",
+      paidPathEnabled: false,
+      autoRechargeEnabled: false,
+      cardRequired: false,
+      cardPresent: false,
+    },
+    quota: {
+      state: "available",
+      evidenceSource: "provider_dashboard",
+      checkedAt: "2026-12-04T18:55:00.000Z",
+      validUntil: "2026-12-04T19:05:00.000Z",
+      remainingRequests: 10,
+      remainingTokens: 50000,
+    },
+  });
+
+  let reservation = 0;
+  const handler = createCouncilGateway({
+    authenticate: async () => ({ subjectId: "user-1" }),
+    selectCandidates: async () => candidates,
+    getProviderSnapshot: async (providerId) => snapshotFor(providerId),
+    secretStore: { getApiKey: async () => "server-only-secret-value" },
+    adapters: {
+      get(adapterId) {
+        if (adapterId === "adapter-one") {
+          return {
+            async validatePreDispatch() {
+              order.push("validate-one");
+              throw new Error("MODEL_NOT_ALLOWLISTED");
+            },
+            async complete() {
+              order.push("complete-one");
+              throw new Error("must not dispatch");
+            },
+          };
+        }
+        return {
+          async validatePreDispatch() { order.push("validate-two"); },
+          async complete() {
+            order.push("complete-two");
+            return {
+              text: "second provider answer",
+              modelId: "model-two",
+              usage: { inputTokens: 3, outputTokens: 4 },
+            };
+          },
+        };
+      },
+    },
+    quotaLedger: {
+      reserve: async () => ({ ok: true }),
+      markDispatchStarted: async () => { order.push("dispatch-two"); },
+      settle: async () => { order.push("settle-two"); },
+      releaseNotSent: async (reservationId, now, reason) => {
+        released.push(reason);
+      },
+      markUnknown: async () => { order.push("unknown"); },
+      holdProvider: async () => { order.push("hold"); },
+    },
+    estimatePromptTokens: () => 10,
+    newId: () => "reservation-" + (++reservation),
+    clock: () => NOW,
+  });
+
+  const response = await handler(request({
+    prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+  }));
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.answer, "second provider answer");
+  assert.deepEqual(released, ["adapter_confirmed_not_sent"]);
+  assert.deepEqual(order, [
+    "validate-one", "validate-two", "dispatch-two", "complete-two", "settle-two",
+  ]);
 });
 
 test("bounds a stalled provider request and records an unknown outcome without retry", async () => {

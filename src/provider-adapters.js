@@ -5,6 +5,11 @@
  * default adapter and no client-controlled fallback. This module deliberately
  * contains no network code: live adapters must be added and reviewed
  * separately after a provider is verified and human-approved.
+ *
+ * Optional `validatePreDispatch(input)` must be pure: it may reject a
+ * deterministic model/auth/prompt mismatch but must never perform network I/O.
+ * The gateway runs it before writing the durable dispatch marker so such a
+ * rejection can release quota without holding the provider.
  */
 
 const ADAPTER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
@@ -17,6 +22,9 @@ function createDisabledError() {
 
 export function createDisabledAdapter() {
   return Object.freeze({
+    async validatePreDispatch() {
+      throw createDisabledError();
+    },
     async complete() {
       throw createDisabledError();
     },

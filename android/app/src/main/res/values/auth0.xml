@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth0_client_id"></string>
+    <string name="auth0_domain">auth0-disabled.invalid</string>
+    <string name="auth0_audience"></string>
+</resources>

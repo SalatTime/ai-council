@@ -10,6 +10,7 @@ function request(body, options = {}) {
       ...(options.authorization ? { authorization: options.authorization } : {}),
     },
     body: body === undefined || ["GET", "HEAD"].includes(options.method || "POST") ? undefined : JSON.stringify(body),
+    ...(options.signal ? { signal: options.signal } : {}),
   });
 }
 
@@ -139,4 +140,123 @@ test("bounds every internal stage prompt by UTF-8 bytes for multibyte Arabic and
   for (const prompt of prompts) {
     assert.ok(new TextEncoder().encode(prompt).byteLength <= 10_000);
   }
+});
+
+test("emits SSE comment heartbeats while a stage is pending and clears the timer", async () => {
+  let heartbeatTick = null;
+  let cleared = 0;
+  let releaseStage;
+  const stageGate = new Promise((resolve) => { releaseStage = resolve; });
+  let gatewayCalls = 0;
+  const handler = createCouncilOrchestrator({
+    authenticate: async () => ({ subjectId: "user-1" }),
+    gateway: async () => {
+      gatewayCalls += 1;
+      if (gatewayCalls === 1) await stageGate;
+      return new Response(JSON.stringify({
+        answer: "ok",
+        engine: { providerId: "mock", modelId: "mock-model", familyId: "mock" },
+        usage: { inputTokens: 1, outputTokens: 1 },
+      }), { status: 200 });
+    },
+    heartbeatIntervalMs: 5,
+    setIntervalFn: (fn) => {
+      heartbeatTick = fn;
+      return { unref() {} };
+    },
+    clearIntervalFn: () => { cleared += 1; },
+  });
+
+  const response = await handler(request({
+    prompt: "Public question",
+    dataClassification: "PUBLIC",
+  }));
+  const textPromise = response.text();
+  assert.equal(typeof heartbeatTick, "function");
+  heartbeatTick();
+  releaseStage();
+  const text = await textPromise;
+
+  assert.match(text, /^: keep-alive$/m);
+  assert.match(text, /^event: done$/m);
+  assert.ok(cleared >= 1);
+});
+
+test("rejects an invalid heartbeat interval at construction", () => {
+  assert.throws(() => createCouncilOrchestrator({
+    authenticate: async () => ({ subjectId: "user-1" }),
+    gateway: async () => new Response("{}"),
+    heartbeatIntervalMs: 0,
+  }), /Invalid Council heartbeat configuration/);
+});
+
+test("stops scheduling new stages after the client disconnects", async () => {
+  const controller = new AbortController();
+  const roles = [];
+  let firstCalled;
+  const firstCalledPromise = new Promise((resolve) => { firstCalled = resolve; });
+  let releaseFirst;
+  const firstGate = new Promise((resolve) => { releaseFirst = resolve; });
+  const handler = createCouncilOrchestrator({
+    authenticate: async () => ({ subjectId: "user-1" }),
+    gateway: async (req) => {
+      const body = await req.json();
+      roles.push(body.role);
+      if (roles.length === 1) {
+        firstCalled();
+        await firstGate;
+      }
+      return new Response(JSON.stringify({
+        answer: "ok",
+        engine: { providerId: "mock", modelId: "mock-model", familyId: "mock" },
+        usage: { inputTokens: 1, outputTokens: 1 },
+      }), { status: 200 });
+    },
+  });
+
+  const response = await handler(request(
+    { prompt: "Public question", dataClassification: "PUBLIC" },
+    { signal: controller.signal },
+  ));
+  const textPromise = response.text();
+  await firstCalledPromise;
+  controller.abort();
+  releaseFirst();
+  const text = await textPromise;
+
+  assert.deepEqual(roles, ["analysis"]);
+  assert.equal(text.includes("event: done"), false);
+  assert.equal(text.includes("event: error"), false);
+});
+
+test("does not miss an abort that lands while the signal listener is registered", async () => {
+  let gatewayCalls = 0;
+  const handler = createCouncilOrchestrator({
+    authenticate: async () => ({ subjectId: "user-1" }),
+    gateway: async () => {
+      gatewayCalls += 1;
+      return new Response(JSON.stringify({
+        answer: "ok",
+        engine: { providerId: "mock", modelId: "mock-model", familyId: "mock" },
+        usage: { inputTokens: 1, outputTokens: 1 },
+      }), { status: 200 });
+    },
+  });
+
+  const req = request({ prompt: "Public question", dataClassification: "PUBLIC" });
+  const signal = {
+    aborted: false,
+    addEventListener() {
+      // Simulate an abort racing the registration: the already-aborted signal
+      // does not replay the event to the listener that was just added.
+      this.aborted = true;
+    },
+    removeEventListener() {},
+  };
+  Object.defineProperty(req, "signal", { value: signal, configurable: true });
+
+  const response = await handler(req);
+  const text = await response.text();
+  assert.equal(gatewayCalls, 0);
+  assert.equal(text.includes("event: session"), false);
 });

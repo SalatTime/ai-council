@@ -242,3 +242,85 @@ test("event worker blocks the production job before any Council execution", asyn
   assert.deepEqual(expectedVersions, [2, 3]);
   assert.equal(status, "blocked");
 });
+
+
+test("event worker runs the existing Council orchestrator and persists a fail-closed blocked result", async () => {
+  const state = {
+    $id: "job-e2e",
+    ownerId: "oidc-owner",
+    status: "queued",
+    prompt: "public council task",
+    confirmedPublic: true,
+    cancelRequested: false,
+    version: 1,
+    workerLeaseUntilMs: 0,
+  };
+  const updates = [];
+  const store = {
+    async getJob() { return structuredClone(state); },
+    async claimJobEvent() {
+      state.version += 1;
+      state.workerClaimId = "worker-claim";
+      state.workerLeaseUntilMs = 1_000_000;
+      return { claimed: true, claimId: state.workerClaimId, job: structuredClone(state) };
+    },
+    async updateJob(_id, patch, { expectedVersion }) {
+      assert.equal(expectedVersion, state.version);
+      updates.push({ status: patch.status ?? null, progress: patch.progress ?? null });
+      Object.assign(state, patch);
+      state.version += 1;
+      return structuredClone(state);
+    },
+  };
+
+  let tableLookups = 0;
+  const tablesDB = {
+    async getRow() {
+      tableLookups += 1;
+      const error = new Error("row should not be needed when live dispatch is disabled");
+      error.code = 404;
+      throw error;
+    },
+    async listRows() {
+      tableLookups += 1;
+      return { rows: [], total: 0 };
+    },
+    async createTransaction() { throw new Error("NO_WRITES_EXPECTED"); },
+    async updateTransaction() { throw new Error("NO_WRITES_EXPECTED"); },
+    async createRow() { throw new Error("NO_WRITES_EXPECTED"); },
+    async updateRows() { throw new Error("NO_WRITES_EXPECTED"); },
+    async updateRow() { throw new Error("NO_WRITES_EXPECTED"); },
+    async incrementRowColumn() { throw new Error("NO_WRITES_EXPECTED"); },
+    async decrementRowColumn() { throw new Error("NO_WRITES_EXPECTED"); },
+    async deleteRow() { throw new Error("NO_WRITES_EXPECTED"); },
+  };
+
+  const worker = createAppwriteWorkerFunction({
+    env,
+    storeOverride: store,
+    tablesDBOverride: tablesDB,
+    clock: () => 1000,
+  });
+  const request = new Request("https://worker.test/", {
+    method: "POST",
+    headers: {
+      "x-appwrite-trigger": "event",
+      "x-appwrite-event": "tablesdb.council-db.tables.jobs.rows.job-e2e.create",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ $id: "job-e2e", ownerId: "attacker" }),
+  });
+  const response = await worker(context(request));
+  assert.equal(response.status, 202);
+  assert.deepEqual(await response.json(), {
+    accepted: true,
+    jobId: "job-e2e",
+    status: "blocked",
+    dispatch: "disabled",
+  });
+  assert.equal(state.status, "blocked");
+  assert.equal(state.publicError, "NO_VERIFIED_FREE_PROVIDER");
+  assert.equal(state.progress.stageId, "analysis");
+  assert.deepEqual(updates.map((item) => item.status), ["running", null, "blocked"]);
+  assert.equal(tableLookups, 0);
+});

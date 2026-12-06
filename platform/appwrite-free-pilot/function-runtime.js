@@ -337,6 +337,7 @@ export function createAppwriteWorkerFunction({
   fetchImpl = globalThis.fetch,
   clock = () => Date.now(),
   storeOverride = null,
+  tablesDBOverride = null,
   executeCouncilOverride = null,
 } = {}) {
   return async function appwriteCouncilWorkerFunction(context) {
@@ -351,6 +352,7 @@ export function createAppwriteWorkerFunction({
       runtime = storeOverride
         ? {
             store: storeOverride,
+            tablesDB: tablesDBOverride,
             databaseId: env.APPWRITE_DATABASE_ID,
             tables: tableConfig(env),
             config: { liveDispatchEnabled: false, freePlanVerified: false },
@@ -392,9 +394,13 @@ export function createAppwriteWorkerFunction({
         });
       }
 
-      // Free-plan and provider billing state are deliberately not enabled in
-      // this pilot. The job is durably claimed and stopped before any model
-      // gateway or adapter can run. This prevents accidental paid dispatch.
+      if (!executeCouncilOverride && !runtime.tablesDB) {
+        return json(503, { error: "APPWRITE_WORKER_TABLESDB_REQUIRED" });
+      }
+
+      // The existing Council SSE orchestrator is invoked below, but this
+      // pilot's provider repository hard-disables candidate selection and the
+      // registry contains disabled adapters only. It must terminate blocked.
       const result = await runAppwriteCouncilJob({
         jobId,
         store: runtime.store,

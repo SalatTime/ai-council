@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
 import {
@@ -10,7 +11,21 @@ import {
   runDispatchedStage,
   sessionObjectKey,
 } from "../src/council-session-store.js";
-import { CouncilSessionDurableObject } from "../worker/council-session-do.js";
+import { DurableObject as DurableObjectBase } from "./cloudflare-workers-stub.mjs";
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "cloudflare:workers") {
+      return {
+        url: new URL("./cloudflare-workers-stub.mjs", import.meta.url).href,
+        shortCircuit: true,
+      };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { CouncilSessionDurableObject } = await import("../worker/council-session-do.js");
 
 const NOW = Date.parse("2026-12-06T12:00:00.000Z");
 const AUTH = Object.freeze({
@@ -89,11 +104,11 @@ function dispatch(store, stageId, overrides = {}) {
   });
 }
 
-function outcome(stageId) {
+function outcome(stageId, providerId = "provider-1") {
   return {
     answer: "answer-" + stageId,
     engine: {
-      providerId: "provider-1",
+      providerId,
       modelId: "model-1",
       familyId: "family-1",
     },
@@ -200,6 +215,12 @@ function createFakeDurableObjectContext() {
     },
   };
   return { db, ctx: { storage } };
+}
+
+function tableNames(db) {
+  return db.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+  ).all().map((row) => row.name);
 }
 
 test("creates a deterministic session event and replays create idempotently", () => {
@@ -344,6 +365,169 @@ test("duplicate dispatch and completion keys return stored results without dupli
   );
 });
 
+test("completion with a provider identity different from the dispatch intent is held, not completed", () => {
+  const { store } = createHarness();
+  createSession(store);
+  dispatch(store, "analysis");
+  const mismatch = complete(store, "analysis", {
+    outcome: outcome("analysis", "provider-2"),
+  });
+
+  assert.equal(mismatch.status, "unknown_hold");
+  assert.equal(mismatch.held, true);
+  assert.equal(mismatch.reason, "usage_or_identity_unverified");
+  assert.equal(mismatch.providerId, "provider-1");
+  assert.equal(mismatch.reportedProviderId, "provider-2");
+  assert.equal(mismatch.completedStageCount, 0);
+
+  const events = readAll(store);
+  assert.equal(events.some((event) => event.type === "stage.completed"), false);
+  assert.equal(events[events.length - 1].type, "stage.dispatch.unknown");
+  assert.equal(events[events.length - 1].payload.providerId, "provider-1");
+  assert.equal(events[events.length - 1].payload.reportedProviderId, "provider-2");
+  assert.deepEqual(store.getProviderHolds(AUTH), [{
+    providerId: "provider-1",
+    reason: "usage_or_identity_unverified",
+    createdAtMs: NOW + 2,
+  }]);
+  assert.equal(store.getSummary(AUTH).pendingIntent, null);
+
+  const replay = complete(store, "analysis", {
+    outcome: outcome("analysis", "provider-2"),
+  });
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.status, "unknown_hold");
+  assert.equal(readAll(store).length, events.length);
+  assert.equal(store.getProviderHolds(AUTH).length, 1);
+
+  assert.throws(
+    () => dispatch(store, "analysis", { idempotencyKey: "dispatch-2", providerId: "provider-2" }),
+    isCode("SESSION_UNKNOWN_HOLD_NO_RETRY"),
+  );
+});
+
+test("runDispatchedStage holds when the provider reports another provider identity", async () => {
+  const { store } = createHarness();
+  createSession(store);
+
+  const result = await runDispatchedStage({
+    store,
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    runProvider: async () => outcome("analysis", "provider-2"),
+  });
+  assert.equal(result.status, "unknown_hold");
+  assert.equal(result.reason, "usage_or_identity_unverified");
+  assert.equal(result.providerId, "provider-1");
+  assert.equal(result.reportedProviderId, "provider-2");
+  assert.equal(readAll(store).some((event) => event.type === "stage.completed"), false);
+});
+
+test("dispatch replay after stage completion returns the stored result without a new event", () => {
+  const { store } = createHarness();
+  createSession(store);
+  const first = dispatch(store, "analysis");
+  complete(store, "analysis");
+  const before = readAll(store).length;
+
+  const replay = dispatch(store, "analysis");
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.intentSeq, first.intentSeq);
+  assert.equal(readAll(store).length, before);
+  assert.equal(store.getSummary(AUTH).status, "active");
+
+  assert.throws(
+    () => dispatch(store, "analysis", { providerId: "provider-2" }),
+    isCode("IDEMPOTENCY_CONFLICT"),
+  );
+  assert.throws(
+    () => dispatch(store, "analysis", { reservationId: "reservation-other" }),
+    isCode("IDEMPOTENCY_CONFLICT"),
+  );
+  assert.throws(
+    () => dispatch(store, "analysis", { idempotencyKey: "dispatch-other" }),
+    isCode("STAGE_OUT_OF_ORDER"),
+  );
+});
+
+test("dispatch replay after unknown_hold returns the stored result without a provider retry", () => {
+  const { store } = createHarness();
+  createSession(store);
+  const first = dispatch(store, "analysis");
+  const held = store.markDispatchUnknown({
+    ...AUTH,
+    stageId: "analysis",
+    reason: "provider_outcome_unknown",
+    idempotencyKey: "unknown-analysis",
+    now: NOW + 2,
+  });
+  assert.equal(held.status, "unknown_hold");
+  const before = readAll(store).length;
+
+  const replay = dispatch(store, "analysis");
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.intentSeq, first.intentSeq);
+  assert.equal(readAll(store).length, before);
+  assert.equal(store.getSummary(AUTH).status, "unknown_hold");
+  assert.equal(store.getProviderHolds(AUTH).length, 1);
+});
+
+test("caller idempotency keys cannot collide with internal alarm bookkeeping", () => {
+  const { store } = createHarness();
+  createSession(store);
+  const due = NOW + 60_000;
+  const callerKey = "alarm:session-1:analysis:" + due;
+  const intent = dispatch(store, "analysis", {
+    idempotencyKey: callerKey,
+    now: NOW,
+  });
+  assert.equal(intent.alarmDueMs, due);
+
+  const fired = store.handleAlarm({ sessionId: AUTH.sessionId, now: due });
+  assert.equal(fired.action, "unknown_hold");
+  assert.equal(fired.reason, "dispatch_lease_expired");
+  assert.equal(store.getSummary(AUTH).status, "unknown_hold");
+  assert.equal(store.getProviderHolds(AUTH).length, 1);
+  assert.equal(
+    readAll(store).filter((event) => event.type === "stage.dispatch.unknown").length,
+    1,
+  );
+});
+
+test("caller idempotency keys cannot use the internal key namespace", () => {
+  const { store } = createHarness();
+  createSession(store);
+  assert.throws(
+    () => dispatch(store, "analysis", {
+      idempotencyKey: "internal/alarm:session-1:analysis:1",
+    }),
+    isCode("INVALID_IDEMPOTENCY_KEY"),
+  );
+});
+
+test("a trusted verifier can reject a model identity mismatch as unknown+hold", async () => {
+  const { store } = createHarness();
+  createSession(store);
+
+  const result = await runDispatchedStage({
+    store,
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    runProvider: async () => outcome("analysis"),
+    validateOutcome: (value) => {
+      if (value.engine.modelId !== "expected-model") throw new Error("model mismatch");
+      return value;
+    },
+  });
+  assert.equal(result.status, "unknown_hold");
+  assert.equal(result.reason, "usage_or_identity_unverified");
+  assert.equal(readAll(store).some((event) => event.type === "stage.completed"), false);
+});
+
 test("ambiguous provider outcome marks unknown and holds without retry", async () => {
   const { store } = createHarness();
   createSession(store);
@@ -374,6 +558,22 @@ test("ambiguous provider outcome marks unknown and holds without retry", async (
   assert.equal(events[events.length - 1].type, "stage.dispatch.unknown");
   const eventCount = events.length;
 
+  const replay = await runDispatchedStage({
+    store,
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    runProvider: async () => {
+      providerCalls += 1;
+      return outcome("analysis");
+    },
+  });
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.providerCalled, false);
+  assert.equal(providerCalls, 1);
+  assert.equal(readAll(store).length, eventCount);
+
   await assert.rejects(
     runDispatchedStage({
       store,
@@ -381,6 +581,7 @@ test("ambiguous provider outcome marks unknown and holds without retry", async (
       stageId: "analysis",
       reservationId: "reservation-analysis",
       providerId: "provider-1",
+      dispatchIdempotencyKey: "dispatch-other",
       runProvider: async () => {
         providerCalls += 1;
         return outcome("analysis");
@@ -664,6 +865,8 @@ test("a failed intent write rolls back and never calls the provider", async () =
 test("Durable Object is disabled by default and exposes no public mutation route", async () => {
   const { db, ctx } = createFakeDurableObjectContext();
   const disabled = new CouncilSessionDurableObject(ctx, {});
+  assert.ok(disabled instanceof DurableObjectBase);
+  assert.equal(disabled.baseInitialized, true);
   await assert.rejects(disabled.createSession({
     ...AUTH,
     prompt: "public question",
@@ -674,7 +877,7 @@ test("Durable Object is disabled by default and exposes no public mutation route
   const response = await disabled.fetch(new Request("https://do.internal/anything", { method: "POST" }));
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: "COUNCIL_SESSION_DO_NOT_WIRED" });
-  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM council_session").get().count, 0);
+  assert.deepEqual(tableNames(db), []);
 
   const enabled = new CouncilSessionDurableObject(ctx, { COUNCIL_SESSION_DO_ENABLED: "true" });
   const created = await enabled.createSession({
@@ -684,10 +887,22 @@ test("Durable Object is disabled by default and exposes no public mutation route
     idempotencyKey: "create-1",
   });
   assert.equal(created.created, true);
+  assert.ok(tableNames(db).includes("council_session"));
   const before = db.prepare("SELECT COUNT(*) AS count FROM council_session_event").get().count;
   const enabledResponse = await enabled.fetch(new Request("https://do.internal/session-1", { method: "POST" }));
   assert.equal(enabledResponse.status, 404);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM council_session_event").get().count, before);
+});
+
+test("a disabled Durable Object alarm does not initialize the schema", async () => {
+  const { db, ctx } = createFakeDurableObjectContext();
+  ctx.storage.alarmTime = 12_345;
+  const disabled = new CouncilSessionDurableObject(ctx, {});
+
+  await disabled.alarm();
+
+  assert.equal(ctx.storage.alarmTime, null);
+  assert.deepEqual(tableNames(db), []);
 });
 
 test("Durable Object alarm marks an ambiguous dispatch once and clears the alarm", async () => {
@@ -746,6 +961,119 @@ test("Durable Object refuses to return from beginDispatch when the alarm cannot 
   const summary = await durableObject.getSummary(AUTH);
   assert.equal(summary.status, "dispatching");
   assert.equal(summary.pendingIntent.stageId, "analysis");
+});
+
+test("Durable Object recovers from an alarm scheduling failure by replaying the dispatch key", async () => {
+  const { ctx } = createFakeDurableObjectContext();
+  const originalSetAlarm = ctx.storage.setAlarm;
+  ctx.storage.setAlarm = async () => {
+    throw new Error("ALARM_UNAVAILABLE");
+  };
+  const durableObject = new CouncilSessionDurableObject(ctx, { COUNCIL_SESSION_DO_ENABLED: "true" });
+  await durableObject.createSession({
+    ...AUTH,
+    prompt: "public question",
+    dataClassification: "PUBLIC",
+    idempotencyKey: "create-1",
+  });
+
+  await assert.rejects(
+    durableObject.beginDispatch({
+      ...AUTH,
+      stageId: "analysis",
+      reservationId: "reservation-analysis",
+      providerId: "provider-1",
+      idempotencyKey: "dispatch-analysis",
+    }),
+    /COUNCIL_SESSION_ALARM_SCHEDULE_FAILED/,
+  );
+  const persisted = await durableObject.getSummary(AUTH);
+  assert.equal(persisted.status, "dispatching");
+
+  ctx.storage.setAlarm = originalSetAlarm;
+  const replay = await durableObject.beginDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    idempotencyKey: "dispatch-analysis",
+  });
+  assert.equal(replay.replayed, true);
+  assert.equal(ctx.storage.alarmTime, persisted.alarmDueMs);
+  assert.equal((await durableObject.getSummary(AUTH)).status, "dispatching");
+});
+
+test("Durable Object does not schedule a stale alarm when a completed dispatch is replayed", async () => {
+  const { ctx } = createFakeDurableObjectContext();
+  const durableObject = new CouncilSessionDurableObject(ctx, { COUNCIL_SESSION_DO_ENABLED: "true" });
+  await durableObject.createSession({
+    ...AUTH,
+    prompt: "public question",
+    dataClassification: "PUBLIC",
+    idempotencyKey: "create-1",
+  });
+  const intent = await durableObject.beginDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    idempotencyKey: "dispatch-analysis",
+  });
+  await durableObject.completeDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    outcome: outcome("analysis"),
+    idempotencyKey: "complete-analysis",
+  });
+  assert.equal(ctx.storage.alarmTime, null);
+
+  const replay = await durableObject.beginDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    idempotencyKey: "dispatch-analysis",
+  });
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.intentSeq, intent.intentSeq);
+  assert.equal(ctx.storage.alarmTime, null);
+  assert.equal((await durableObject.getSummary(AUTH)).status, "active");
+});
+
+test("Durable Object does not schedule a stale alarm when a held dispatch is replayed", async () => {
+  const { ctx } = createFakeDurableObjectContext();
+  const durableObject = new CouncilSessionDurableObject(ctx, { COUNCIL_SESSION_DO_ENABLED: "true" });
+  await durableObject.createSession({
+    ...AUTH,
+    prompt: "public question",
+    dataClassification: "PUBLIC",
+    idempotencyKey: "create-1",
+  });
+  await durableObject.beginDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    idempotencyKey: "dispatch-analysis",
+  });
+  await durableObject.markDispatchUnknown({
+    ...AUTH,
+    stageId: "analysis",
+    reason: "provider_outcome_unknown",
+    idempotencyKey: "unknown-analysis",
+  });
+  assert.equal(ctx.storage.alarmTime, null);
+
+  const replay = await durableObject.beginDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    idempotencyKey: "dispatch-analysis",
+  });
+  assert.equal(replay.replayed, true);
+  assert.equal(ctx.storage.alarmTime, null);
+  assert.equal((await durableObject.getSummary(AUTH)).status, "unknown_hold");
 });
 
 test("the prototype is isolated from the live Worker and deployment configs", async () => {

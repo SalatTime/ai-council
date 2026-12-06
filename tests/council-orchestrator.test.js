@@ -123,14 +123,14 @@ test("bounds every internal stage prompt by UTF-8 bytes for multibyte Arabic and
       const body = await req.json();
       prompts.push(body.prompt);
       return new Response(JSON.stringify({
-        answer: "رد",
+        answer: "😀".repeat(5_000),
         engine: { providerId: "mock", modelId: "mock-model", familyId: "mock" },
         usage: { inputTokens: 1, outputTokens: 1 },
       }), { status: 200 });
     },
   });
   const response = await handler(request({
-    prompt: "😀".repeat(2_800),
+    prompt: "😀".repeat(2_000),
     dataClassification: "PUBLIC",
   }));
   assert.equal(response.status, 200);

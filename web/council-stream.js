@@ -257,11 +257,10 @@
     try {
       let response;
       try {
-        if (requireSearch) {
-          response = await fetchImpl(baseUrl + "/v1/research/stream", requestOptions);
-        } else {
-          response = await fetchImpl(baseUrl + "/v1/council/stream", requestOptions);
-        }
+        const fetchPromise = requireSearch
+          ? fetchImpl(baseUrl + "/v1/research/stream", requestOptions)
+          : fetchImpl(baseUrl + "/v1/council/stream", requestOptions);
+        response = await fetchPromise;
       } catch (error) {
         if (options.signal && options.signal.aborted) throw new CouncilStreamError("CANCELLED");
         throw new CouncilStreamError("COUNCIL_NETWORK_UNAVAILABLE");

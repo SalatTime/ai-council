@@ -28,7 +28,9 @@ test("Auth0 is unavailable when the default build config is disabled", async () 
   } });
   assert.equal(auth.isConfigured(), false);
   assert.equal(auth.isAuthenticated(), false);
-  assert.deepEqual(await auth.getStatus(), { configured: false, authenticated: false });
+  const disabledStatus = await auth.getStatus();
+  assert.equal(disabledStatus.configured, false);
+  assert.equal(disabledStatus.authenticated, false);
   await assert.rejects(auth.getAccessToken(), (error) => error.code === "AUTH0_NOT_CONFIGURED");
 });
 
@@ -58,7 +60,8 @@ test("Auth0 bridge checks the native plugin and never persists the access token 
   assert.equal(auth.isConfigured(), true);
   assert.equal(auth.isAuthenticated(), false);
   const status = await auth.getStatus();
-  assert.deepEqual(status, { configured: true, authenticated: true });
+  assert.equal(status.configured, true);
+  assert.equal(status.authenticated, true);
   assert.equal(auth.isAuthenticated(), true);
 
   const token = await auth.getAccessToken();

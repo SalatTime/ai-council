@@ -46,6 +46,9 @@ test("current project registry is structurally valid and fail-closed", async () 
   assert.equal(result.valid, true, result.errors.join(", "));
   assert.equal(registry.policy.unknownDefaultsTo, "BILLING_RISK");
   assert.ok(registry.discoveryQueue.every((provider) => provider.status === "BILLING_RISK"));
+  const cloudflare = registry.discoveryQueue.find((provider) => provider.providerId === "cloudflare-workers-ai");
+  assert.match(cloudflare.reason, /account plan, payment method, paid-path\/auto-recharge flags, and remaining Neurons are NOT verified/i);
+  assert.doesNotMatch(cloudflare.reason, /confirmed active with no payment method/i);
 });
 
 test("new discovery candidates are quarantined and GitHub discovery is not proof", () => {

@@ -21,6 +21,39 @@ function json(status, payload) {
   });
 }
 
+async function readBodyLimited(request) {
+  if (!request.body || typeof request.body.getReader !== "function") return "";
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array)) throw new Error("INVALID_REQUEST_BODY");
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        try { await reader.cancel(); } catch { /* Size limit still applies. */ }
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch { /* Reader may already be released. */ }
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("INVALID_REQUEST_BODY");
+  }
+}
+
 function sseFrame(event, payload) {
   return "event: " + event + "\ndata: " + JSON.stringify(payload) + "\n\n";
 }
@@ -96,9 +129,16 @@ export function createCouncilOrchestrator({ authenticate, gateway }) {
       return json(401, { error: "UNAUTHENTICATED" });
     }
 
+    let raw;
+    try {
+      raw = await readBodyLimited(request);
+    } catch {
+      return json(400, { error: "INVALID_REQUEST_BODY" });
+    }
+    if (raw === null) return json(413, { error: "REQUEST_TOO_LARGE" });
     let body;
     try {
-      body = await request.clone().json();
+      body = JSON.parse(raw);
     } catch {
       return json(400, { error: "INVALID_JSON" });
     }

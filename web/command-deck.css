@@ -507,3 +507,53 @@ html.command-mode label:focus-visible {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Connected command-deck states: only real server events animate report data. */
+.command-public-confirm {
+  display:flex;
+  align-items:flex-start;
+  gap:9px;
+  margin-top:13px;
+  color:#aab3c2;
+  font-size:10px;
+  line-height:1.8;
+  direction:rtl;
+}
+.command-public-confirm input { flex:0 0 auto; margin-top:3px; accent-color:#82a9e4; }
+.command-live-disabled { opacity:.62; cursor:not-allowed !important; }
+.command-send:disabled { opacity:.45; cursor:not-allowed; transform:none; box-shadow:none; }
+.command-cancel[hidden] { display:none !important; }
+.report-live-content {
+  margin-top:12px;
+  color:#b7c1d0;
+  font-size:11px;
+  line-height:2;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+.report-live-list { margin:12px 0 0; padding-inline-start:20px; color:#aeb9c9; font-size:10px; line-height:1.9; }
+.report-live-list li { margin:0 0 8px; }
+.report-source {
+  display:grid;
+  gap:5px;
+  margin:9px 0;
+  padding:11px 12px;
+  border:1px solid rgba(230,236,247,.09);
+  border-radius:10px;
+  background:rgba(255,255,255,.025);
+}
+.report-source a { color:#a8c9e8; font-size:10px; overflow-wrap:anywhere; text-decoration:none; }
+.report-source a:hover { text-decoration:underline; }
+.report-source strong { color:#e2e8f1; font-size:11px; font-weight:600; }
+.report-source p { margin:0; color:#929cad; font-size:10px; line-height:1.8; }
+.report-source time { color:#68778b; font-size:9px; }
+.report-live-stage { margin:10px 0; padding:10px 12px; border-inline-start:2px solid rgba(226,153,111,.45); background:rgba(255,255,255,.022); }
+.report-live-stage strong { display:block; margin-bottom:5px; color:#d8e0eb; font-size:10px; }
+.report-live-stage p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; color:#9da9ba; font-size:10px; line-height:1.9; }
+.report-state[data-state="running"] { border-color:rgba(116,175,222,.3); color:#a8c8e1; }
+.report-state[data-state="complete"] { border-color:rgba(118,189,153,.3); color:#a5d5b8; }
+.report-state[data-state="error"] { border-color:rgba(220,137,118,.3); color:#e2a393; }
+.report-status[data-state="error"] { border-inline-start-color:rgba(220,137,118,.7); }
+.report-status[data-state="complete"] { border-inline-start-color:rgba(118,189,153,.7); }
+.command-screen[hidden] { display:none !important; }

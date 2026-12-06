@@ -1,0 +1,2 @@
+// Default checked-in value. scripts/write-auth0-config.js overwrites this during CI builds.
+ext.auth0ManifestDomain = "auth0-disabled.invalid"

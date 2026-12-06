@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "setup/**"
+      - feat/frontend-council-sse
   pull_request:
     branches:
       - main

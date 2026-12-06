@@ -43,6 +43,81 @@ function makeD1({
   };
 }
 
+test("Android WebView CORS preflight is limited to the exact Capacitor HTTPS origin", async () => {
+  const allowed = await worker.fetch(new Request("https://council.example/v1/council/stream", {
+    method: "OPTIONS",
+    headers: {
+      origin: "https://localhost",
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "authorization,content-type,accept",
+    },
+  }), {});
+
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get("access-control-allow-origin"), "https://localhost");
+  assert.equal(allowed.headers.get("access-control-allow-methods"), "POST, OPTIONS");
+  assert.equal(
+    allowed.headers.get("access-control-allow-headers"),
+    "Authorization, Content-Type, Accept",
+  );
+  assert.equal(allowed.headers.get("access-control-max-age"), "600");
+  assert.equal(allowed.headers.get("vary"), "Origin");
+  assert.equal(allowed.headers.get("access-control-allow-credentials"), null);
+
+  const denied = await worker.fetch(new Request("https://council.example/v1/council/stream", {
+    method: "OPTIONS",
+    headers: {
+      origin: "https://attacker.example",
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "authorization,content-type",
+    },
+  }), {});
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("access-control-allow-origin"), null);
+
+  const deniedHeader = await worker.fetch(new Request("https://council.example/v1/council/stream", {
+    method: "OPTIONS",
+    headers: {
+      origin: "https://localhost",
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "authorization,x-api-key",
+    },
+  }), {});
+  assert.equal(deniedHeader.status, 403);
+});
+
+test("API error responses expose CORS only to the approved Android WebView origin", async () => {
+  const allowed = await handleWorkerRequest(
+    new Request("https://council.example/v1/council/stream", {
+      method: "POST",
+      headers: {
+        origin: "https://localhost",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ prompt: "Public question", dataClassification: "PUBLIC" }),
+    }),
+    {},
+  );
+  assert.equal(allowed.status, 503);
+  assert.equal(allowed.headers.get("access-control-allow-origin"), "https://localhost");
+  assert.equal((await allowed.json()).error, "SERVER_NOT_CONFIGURED_FAIL_CLOSED");
+
+  const denied = await handleWorkerRequest(
+    new Request("https://council.example/v1/council/stream", {
+      method: "POST",
+      headers: {
+        origin: "https://attacker.example",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ prompt: "Public question", dataClassification: "PUBLIC" }),
+    }),
+    {},
+  );
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("access-control-allow-origin"), null);
+  assert.equal((await denied.json()).error, "ORIGIN_NOT_ALLOWED");
+});
+
 test("health route reports missing staging bindings honestly without provider calls", async () => {
   let providerCalls = 0;
   const response = await worker.fetch(new Request("https://council.example/health"), {

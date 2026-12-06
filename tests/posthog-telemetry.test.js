@@ -114,6 +114,7 @@ test("uses Capture v1, an anonymous session ID, UUIDv7, and EU ingestion", async
   assert.equal(event.properties.screen, "home");
   assert.equal(event.properties.app_version, "0.6.0");
   assert.equal(event.properties.app_platform, "capacitor");
+  assert.equal(event.properties.$geoip_disable, true);
   assert.equal(Object.prototype.hasOwnProperty.call(event.properties, "$process_person_profile"), false);
 });
 
@@ -131,7 +132,11 @@ test("unapproved events and arbitrary properties are discarded", () => {
 
   const payload = JSON.parse(calls[0].options.body);
   const properties = payload.batch[0].properties;
-  assert.deepEqual(Object.keys(properties).sort(), ["app_platform", "app_version", "screen"].sort());
+  assert.deepEqual(
+    Object.keys(properties).sort(),
+    ["$geoip_disable", "app_platform", "app_version", "screen"].sort()
+  );
+  assert.equal(properties.$geoip_disable, true);
   assert.equal(JSON.stringify(payload).includes("private prompt"), false);
   assert.equal(JSON.stringify(payload).includes("private model output"), false);
   assert.equal(JSON.stringify(payload).includes("private@example.com"), false);
@@ -152,6 +157,7 @@ test("error telemetry sends only a fixed error category and source, never detail
   assert.deepEqual(JSON.parse(JSON.stringify(first.properties)), {
     app_version: "0.6.0",
     app_platform: "capacitor",
+    $geoip_disable: true,
     source: "window_error",
     error_type: "TypeError"
   });

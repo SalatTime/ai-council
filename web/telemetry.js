@@ -195,7 +195,8 @@
         properties: Object.assign(
           {
             app_version: "0.6.0",
-            app_platform: "capacitor"
+            app_platform: "capacitor",
+            $geoip_disable: true
           },
           queued.properties
         )

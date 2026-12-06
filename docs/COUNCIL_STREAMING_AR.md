@@ -23,3 +23,45 @@
 ## الاختبار
 
 اختبارات `tests/council-orchestrator.test.js` تستخدم بوابة وهمية معزولة لا تتصل بمزود خارجي. اختبارات CI تتحقق من ترتيب المراحل، تمرير التصنيف العام، عرض الأحداث، ووقف السلسلة عند الفشل.
+
+
+## تكامل واجهة Android/Capacitor
+
+أُضيف عميل واجهة منفصل إلى `web/council-stream.js`، ويستخدم `fetch` streaming مع POST بدل `EventSource` لأن المسار يحتاج Bearer OIDC وطلب POST.
+
+في Android/Capacitor يستخدم WebView أصل `https://localhost` مع إعداد `androidScheme: "https"`. أُضيف CORS في Worker لهذا الأصل تحديدًا فقط:
+
+- `Access-Control-Allow-Origin: https://localhost` مع `Vary: Origin`.
+- preflight يقبل `POST` فقط، مع `OPTIONS`، والترويسات `Authorization` و`Content-Type` و`Accept` فقط.
+- لا يسمح بـ wildcard origin أو credentials/cookies.
+- أي Origin آخر، أو ترويسة preflight غير معتمدة، يُرفض قبل المصادقة أو قراءة قاعدة البيانات.
+- تُضاف ترويسات CORS أيضًا إلى ردود API العادية وأخطاء الخادم لأصل Android المسموح حتى يستطيع WebView قراءة رمز HTTP/رسالة الخطأ.
+- طلبات CLI والخادم من دون Origin تستمر دون الحاجة إلى CORS؛ ولا يمنح CORS أي صلاحية بحد ذاته، فـ OIDC وقيود مالك الحساب تظل إلزامية.
+ يتعامل العميل مع UTF-8 المقسّم، وحدود حجم التدفق والإطار، ويتحقق من ترتيب مراحل المجلس قبل عرض أي حالة تقدم.
+
+- نقطة الاتصال تُحقن وقت البناء عبر `AICOUNCIL_API_BASE_URL`، مع `AICOUNCIL_STREAM_ENABLED=true` فقط بعد إعداد staging؛ مولّد الإعداد يرفض أي عنوان ليس HTTPS origin.
+- الإعداد الملتزم في Git هو `enabled: false` وعنوان فارغ. عند غياب المتغيرات يبقى زر البدء معطلًا.
+- لا يبدأ العميل أي طلب ما لم تتوفر `window.AICouncilAuth.getAccessToken()`، ويُرسل Bearer access token في الذاكرة فقط دون تخزينه محليًا في هذا العميل.
+- تتزامن عقد المدار في الصفحة الرئيسية مع مراحل `stage` الفعلية أيضًا: `LIVE` عند قبول الجلسة، وحالة نشطة/مكتملة لكل مرحلة، و`HALTED` عند فشل أو انقطاع بعد بدء الجلسة. لا تظهر هذه الحالات قبل وصول حدثها.
+- يجب أن يحدد المستخدم بنفسه أن السؤال عام عبر مربع تأكيد غير محدد مسبقًا؛ الطلب لا يقبل إلا `dataClassification: "PUBLIC"`، ولا يرسل اختيار مزود أو نموذج.
+- لا يعرض المشهد التقدم إلا لأحداث `session` و`stage` و`done` المستلمة من الخادم بالترتيب. لا توجد مراحل بحث أو تصويت وهمية ضمن هذا المسار.
+- الإيقاف يلغي طلب القراءة؛ لا توجد إعادة محاولة أو استئناف تلقائي أو انتقال إلى مزود آخر.
+
+## مصادقة Android Native
+
+أُضيفت إضافة Capacitor محلية باسم `CouncilAuth` باستخدام Auth0 Android SDK v3.21.3، الملائم لحد التطبيق الأدنى الحالي Android API 24.
+
+- يستخدم التدفق Authorization Code + PKCE عبر المتصفح وHTTPS Android App Link الذي يدمجه SDK.
+- يطلب فقط `openid` وAudience واجهة المجلس. لا Client Secret في التطبيق، ولا Implicit Flow، ولا Resource Owner Password، ولا Client Credentials. يرفض الكود أي Credentials تتضمن Refresh Token بدل تخزينه.
+- تُخزن بيانات الاعتماد في `SecureCredentialsManager` مع Android Keystore؛ لا تُحفظ رموز الدخول في `localStorage` أو `sessionStorage`.
+- لا يُطلب `offline_access`، وبالتالي لا يوجد refresh token أو تجديد صامت. يُرفض بدء المداولة إذا كانت صلاحية access token المتبقية أقل من 120 ثانية، ويُطلب تسجيل الدخول مجددًا. عند عودة التطبيق إلى الواجهة، يعيد Native plugin فحص صلاحية الرمز محليًا من Android Keystore ويحدّث واجهة الحالة؛ لا يجري هذا الفحص أي طلب شبكي ولا يمدد الجلسة.
+- تسجيل الخروج يمسح بيانات الاعتماد المحلية المشفرة. لا يدّعي إنهاء جلسة المتصفح أو تسجيل الخروج الاتحادي من Auth0.
+- الإعداد في المصدر والبناء الافتراضي معطل؛ لا يتفعّل إلا عند تزويد Build Variables العامة `AUTH0_ENABLED`, `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_AUDIENCE`، ولا يوجد أي Client Secret.
+- Callback URL للتطبيق الحالي: `https://TENANT_DOMAIN/android/com.salattime.aicouncil/callback`. يجب إدراجه في لوحة Auth0 واستعمال نطاق Tenant الافتراضي فقط.
+ 
+## ما لا يزال يمنع التشغيل الحي
+
+- أُضيفت وحدة Auth0 Native/PKCE وHTTPS callback إلى APK، لكن لم يُنشأ أو يُضبط Tenant/Native Application/API في حساب Auth0 بعد؛ تبقى متغيرات البناء فارغة، لذلك يظل `CouncilAuth` غير مهيأ ويبقى زر البدء معطلًا.
+- لم يُنشر Worker أو تطبّق Migration على D1؛ إعداد API runtime الافتراضي مطفأ.
+- لا توجد قراءة موثقة لحصة Cloudflare Free أو دليل موثوق على عدم وجود مسار دفع/auto-recharge في الحساب.
+- لذلك فإن وجود عميل SSE في الكود لا يعني أن الجلسات الحية متاحة. يلزم إنهاء Auth0 وStaging والتحقق من health قبل تفعيل متغيرات البناء.

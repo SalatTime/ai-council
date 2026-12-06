@@ -46,6 +46,16 @@ const webJs = await read("web/app.js");
 const telemetryJs = await read("web/telemetry.js");
 const posthogConfigJs = await read("web/posthog-config.js");
 const posthogConfigGenerator = await read("scripts/write-posthog-config.js");
+const councilConfigJs = await read("web/council-config.js");
+const councilConfigGenerator = await read("scripts/write-council-config.js");
+const councilStreamJs = await read("web/council-stream.js");
+const authConfigJs = await read("web/auth-config.js");
+const authBridgeJs = await read("web/auth-bridge.js");
+const authConfigGenerator = await read("scripts/write-auth0-config.js");
+const auth0Resources = await read("android/app/src/main/res/values/auth0.xml");
+const auth0GeneratedGradle = await read("android/app/auth0.generated.gradle");
+const authPluginJava = await read("android/app/src/main/java/com/salattime/aicouncil/CouncilAuthPlugin.java");
+const mainActivityJava = await read("android/app/src/main/java/com/salattime/aicouncil/MainActivity.java");
 const workflow = await read(".github/workflows/android-debug-apk.yml");
 
 test("Capacitor config wraps the existing static web directory without remote content", () => {
@@ -64,11 +74,11 @@ test("web entry point remains the Arabic right-to-left prototype", async () => {
   assert.equal(await exists("web/index.html"), true);
   assert.match(webHtml, /<html lang="ar" dir="rtl"/);
   assert.match(webHtml, /<link rel="stylesheet" href="\.\/styles\.css">/);
-  assert.match(webHtml, /<script src="\.\/app\.js" defer><\/script>/);
+  assert.match(webHtml, /<script src="\.\/auth-config\.js" defer><\/script>[\s\S]*?<script src="\.\/auth-bridge\.js" defer><\/script>[\s\S]*?<script src="\.\/council-config\.js" defer><\/script>[\s\S]*?<script src="\.\/council-stream\.js" defer><\/script>[\s\S]*?<script src="\.\/app\.js" defer><\/script>/);
   assert.match(webHtml, /name="viewport"[^>]*viewport-fit=cover/);
 });
 
-test("web code has no network or model call path", () => {
+test("network access is isolated in the explicit authenticated Council SSE adapter", () => {
   assert.doesNotMatch(webJs, /\bfetch\s*\(/);
   assert.doesNotMatch(webJs, /\bXMLHttpRequest\b/);
   assert.doesNotMatch(webJs, /\bWebSocket\b/);
@@ -76,9 +86,12 @@ test("web code has no network or model call path", () => {
   assert.doesNotMatch(webJs, /\bsendBeacon\b/);
   assert.doesNotMatch(webJs, /https?:\/\//);
   assert.doesNotMatch(webHtml, /(?:src|href)=["']https?:\/\//i);
+  assert.match(councilStreamJs, /fetchImpl\(baseUrl \+ "\/v1\/council\/stream"/);
+  assert.match(councilStreamJs, /Authorization/);
+  assert.match(councilStreamJs, /confirmedPublic !== true/);
+  assert.match(councilConfigJs, /["']?enabled["']?\s*:\s*false/);
   assert.match(webJs, /localStorage\.setItem\(draftStorageKey/);
 });
-
 test("PostHog telemetry is a separate, EU-only, privacy-minimal opt-in module", () => {
   assert.match(webHtml, /posthog-config\.js[\s\S]*?telemetry\.js[\s\S]*?app\.js/);
   assert.match(posthogConfigJs, /["']?enabled["']?\s*:\s*(?:true|false)/);
@@ -99,6 +112,55 @@ test("PostHog telemetry is a separate, EU-only, privacy-minimal opt-in module", 
   assert.doesNotMatch(telemetryJs, /https:\/\/(?!eu\.i\.posthog\.com)/);
   assert.match(webJs, /capture\("draft saved locally"\)/);
   assert.doesNotMatch(webJs, /capture\([^\n]*(?:draftInput\.value|prompt|completion)/i);
+});
+
+test("Council API client is default-disabled and fails closed without Auth0", () => {
+  assert.match(councilConfigJs, /["']?enabled["']?\s*:\s*false/);
+  assert.match(councilConfigJs, /["']?baseUrl["']?\s*:\s*""/);
+  assert.match(councilConfigGenerator, /AICOUNCIL_STREAM_ENABLED === "true"/);
+  assert.match(councilConfigGenerator, /parsed\.protocol !== "https:"/);
+  assert.match(councilStreamJs, /\/v1\/council\/stream/);
+  assert.match(councilStreamJs, /window\.AICouncilAuth/);
+  assert.match(councilStreamJs, /confirmedPublic !== true/);
+  assert.match(councilStreamJs, /credentials: "omit"/);
+  assert.match(councilStreamJs, /redirect: "error"/);
+  assert.match(councilStreamJs, /dataClassification: "PUBLIC"/);
+  assert.match(councilStreamJs, /SSE_STAGE_OUT_OF_SEQUENCE/);
+  assert.match(councilStreamJs, /COUNCIL_STREAM_INCOMPLETE/);
+  assert.doesNotMatch(councilStreamJs, /localStorage|sessionStorage|providerId:|modelId:/);
+});
+
+test("Auth0 Native uses secure storage, PKCE, HTTPS callback, and remains disabled by default", () => {
+  assert.match(authConfigJs, /["']?enabled["']?\s*:\s*false/);
+  assert.match(authConfigGenerator, /AUTH0_ENABLED === "true"/);
+  assert.match(authConfigGenerator, /default Auth0 tenant host/);
+  assert.match(authConfigGenerator, /REQUIRED_AUDIENCE/);
+  assert.match(auth0Resources, /auth0-disabled\.invalid/);
+  assert.match(auth0Resources, /name="auth0_client_id"><\/string>/);
+  assert.match(appGradle, /com\.auth0\.android:auth0:3\.21\.3/);
+  assert.match(appGradle, /auth0Scheme: "https"/);
+  assert.ok(appGradle.includes("auth0Domain: project.ext.auth0ManifestDomain"));
+  assert.ok(auth0GeneratedGradle.includes("auth0ManifestDomain = \"auth0-disabled.invalid\""));
+  assert.ok(authConfigGenerator.includes("android/app/auth0.generated.gradle"));
+  assert.match(mainActivityJava, /registerPlugin\(CouncilAuthPlugin\.class\)/);
+  assert.match(authPluginJava, /SecureCredentialsManager/);
+  assert.match(authPluginJava, /SharedPreferencesStorage/);
+  assert.match(authPluginJava, /withAudience\(REQUIRED_AUDIENCE\)/);
+  assert.match(authPluginJava, /withScope\("openid"\)/);
+  assert.match(authPluginJava, /getRefreshToken\(\)/);
+  assert.match(authPluginJava, /getRefreshToken\(\) != null/);
+  assert.match(authPluginJava, /getCredentials\([\s\S]*MIN_TOKEN_TTL_SECONDS/);
+  assert.match(authPluginJava, /protected void handleOnResume\(\)/);
+  assert.match(authPluginJava, /hasValidCredentials\(\(long\) MIN_TOKEN_TTL_SECONDS\)/);
+  assert.match(authPluginJava, /clearCredentials\(\)/);
+  assert.doesNotMatch(authPluginJava, /withScope\([^)]*offline_access|client_secret\s*=|Log\.(?:d|i|w|e)\(/i);
+  assert.match(authBridgeJs, /window\.Capacitor\.Plugins\.CouncilAuth/);
+  assert.match(authBridgeJs, /isAuthenticated\(\)/);
+  assert.doesNotMatch(authBridgeJs, /localStorage|sessionStorage|client_secret|refresh_token/);
+  assert.match(workflow, /AUTH0_ENABLED: \${{ vars\.AUTH0_ENABLED }}/);
+  assert.match(workflow, /AUTH0_DOMAIN: \${{ vars\.AUTH0_DOMAIN }}/);
+  assert.match(workflow, /AUTH0_CLIENT_ID: \${{ vars\.AUTH0_CLIENT_ID }}/);
+  assert.match(workflow, /AUTH0_AUDIENCE: \${{ vars\.AUTH0_AUDIENCE }}/);
 });
 
 test("Android manifest preserves RTL and blocks cleartext and backup", () => {
@@ -203,5 +265,14 @@ test("CI workflow builds a debug APK on a free GitHub-hosted runner with only op
   const workflowSecretRefs = [...workflow.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((match) => match[1]);
   assert.deepEqual(workflowSecretRefs, ["POSTHOG_PROJECT_TOKEN"]);
   assert.ok(workflow.includes("POSTHOG_TELEMETRY_ENABLED: ${{ vars.POSTHOG_TELEMETRY_ENABLED }}"));
-  assert.doesNotMatch(workflow, /cloudflare|wrangler|d1\b|migration|deploy/i);
+  assert.ok(workflow.includes("AICOUNCIL_STREAM_ENABLED: ${{ vars.AICOUNCIL_STREAM_ENABLED }}"));
+  assert.ok(workflow.includes("AICOUNCIL_API_BASE_URL: ${{ vars.AICOUNCIL_API_BASE_URL }}"));
+  assert.ok(workflow.includes("AUTH0_ENABLED: ${{ vars.AUTH0_ENABLED }}"));
+  assert.ok(workflow.includes("AUTH0_DOMAIN: ${{ vars.AUTH0_DOMAIN }}"));
+  assert.ok(workflow.includes("AUTH0_CLIENT_ID: ${{ vars.AUTH0_CLIENT_ID }}"));
+  assert.ok(workflow.includes("AUTH0_AUDIENCE: ${{ vars.AUTH0_AUDIENCE }}"));
+  assert.ok(workflow.includes('"worker/**"'));
+  assert.ok(workflow.includes('"tests/**"'));
+  assert.ok(workflow.includes('"migrations/**"'));
+  assert.doesNotMatch(workflow, /cloudflare|wrangler|\bnpx\s+.*deploy\b|wrangler\s+deploy/i);
 });

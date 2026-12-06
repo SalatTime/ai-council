@@ -22,7 +22,6 @@ on:
   pull_request:
     branches:
       - main
-      - feat/posthog-privacy-telemetry
     paths:
       - "web/**"
       - "android/**"

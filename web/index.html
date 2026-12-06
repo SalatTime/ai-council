@@ -94,14 +94,13 @@
               <div class="command-controls-left">
                 <button class="command-attach" id="command-attach-button" type="button" aria-label="إضافة ملفات من هذا الجهاز" title="إضافة ملفات من هذا الجهاز">+</button>
                 <input id="command-files" type="file" multiple hidden aria-label="اختر ملفات محلية">
-                <div class="command-mode-picker">
-                  <button class="command-pill" id="mode-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="mode-menu">
-                    <span class="mode-symbol" aria-hidden="true">◌</span><span id="mode-label">Normal</span><span class="pill-chevron" aria-hidden="true">⌄</span>
+                <div class="command-mode-picker" role="group" aria-label="نمط التفكير">
+                  <button class="command-pill" type="button" data-mode="normal" aria-pressed="true">
+                    <span class="mode-symbol" aria-hidden="true">◌</span>Normal<span class="pill-chevron" aria-hidden="true">⌄</span>
                   </button>
-                  <div class="command-mode-menu" id="mode-menu" role="group" aria-label="اختيار نمط التفكير" hidden>
-                    <button type="button" data-mode="normal" aria-pressed="true"><strong>Normal</strong><small>استجابة مباشرة ومركّزة</small></button>
-                    <button type="button" data-mode="deepthink" aria-pressed="false"><strong>DeepThink</strong><small>تفكيك أعمق للمسألة</small></button>
-                  </div>
+                  <button class="command-pill" type="button" data-mode="deepthink" aria-pressed="false">
+                    <span class="mode-symbol" aria-hidden="true">✧</span>DeepThink<span class="pill-chevron" aria-hidden="true">⌄</span>
+                  </button>
                 </div>
               </div>
               <div class="command-controls-right">

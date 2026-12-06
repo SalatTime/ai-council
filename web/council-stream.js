@@ -1,0 +1,296 @@
+(() => {
+  "use strict";
+
+  const config = window.AICOUNCIL_API_CONFIG;
+  const STAGES = ["analysis", "critique", "alternative", "answer"];
+  const MAX_PROMPT_CHARS = 4_000;
+  const MAX_FRAME_BYTES = 32 * 1024;
+  const MAX_STREAM_BYTES = 128 * 1024;
+
+  class CouncilStreamError extends Error {
+    constructor(code, status = 0) {
+      super(code);
+      this.name = "CouncilStreamError";
+      this.code = code;
+      this.status = status;
+    }
+  }
+
+  function configuredBaseUrl() {
+    if (!config || config.enabled !== true || typeof config.baseUrl !== "string") {
+      throw new CouncilStreamError("COUNCIL_API_DISABLED");
+    }
+    let base;
+    try {
+      base = new URL(config.baseUrl);
+    } catch {
+      throw new CouncilStreamError("COUNCIL_API_CONFIGURATION_INVALID");
+    }
+    if (
+      base.protocol !== "https:" ||
+      base.username ||
+      base.password ||
+      base.search ||
+      base.hash ||
+      base.pathname !== "/"
+    ) {
+      throw new CouncilStreamError("COUNCIL_API_CONFIGURATION_INVALID");
+    }
+    return base.origin;
+  }
+
+  function getAuthProvider() {
+    const auth = window.AICouncilAuth;
+    if (!auth || typeof auth.getAccessToken !== "function") {
+      throw new CouncilStreamError("AUTH_NOT_CONFIGURED");
+    }
+    return auth;
+  }
+
+  function parseFrame(frame) {
+    let eventName = "message";
+    const dataLines = [];
+    for (const line of frame.split("\n")) {
+      if (!line || line.startsWith(":")) continue;
+      const separator = line.indexOf(":");
+      const field = separator < 0 ? line : line.slice(0, separator);
+      let value = separator < 0 ? "" : line.slice(separator + 1);
+      if (value.startsWith(" ")) value = value.slice(1);
+      if (field === "event") eventName = value;
+      else if (field === "data") dataLines.push(value);
+    }
+    if (dataLines.length === 0) return null;
+    let data;
+    try {
+      data = JSON.parse(dataLines.join("\n"));
+    } catch {
+      throw new CouncilStreamError("SSE_INVALID_JSON");
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new CouncilStreamError("SSE_INVALID_EVENT");
+    }
+    return { event: eventName, data };
+  }
+
+  function validateAndNotify(event, state, onEvent) {
+    if (!event) return null;
+    const { event: name, data } = event;
+
+    if (name === "session") {
+      if (
+        state.sessionStarted ||
+        state.expectedStage !== 0 ||
+        data.status !== "started" ||
+        data.stageCount !== STAGES.length
+      ) {
+        throw new CouncilStreamError("SSE_INVALID_SESSION_EVENT");
+      }
+      state.sessionStarted = true;
+    } else if (name === "stage") {
+      if (!state.sessionStarted || state.terminal) {
+        throw new CouncilStreamError("SSE_STAGE_OUT_OF_SEQUENCE");
+      }
+      const expectedId = STAGES[state.expectedStage];
+      if (data.id !== expectedId) throw new CouncilStreamError("SSE_STAGE_OUT_OF_SEQUENCE");
+      if (data.status === "started") {
+        if (state.activeStage !== null) throw new CouncilStreamError("SSE_STAGE_OUT_OF_SEQUENCE");
+        state.activeStage = expectedId;
+      } else if (data.status === "completed") {
+        if (state.activeStage !== expectedId || typeof data.answer !== "string" || data.answer.length > 5_000) {
+          throw new CouncilStreamError("SSE_STAGE_OUT_OF_SEQUENCE");
+        }
+        state.activeStage = null;
+        state.expectedStage += 1;
+      } else {
+        throw new CouncilStreamError("SSE_INVALID_STAGE_STATUS");
+      }
+    } else if (name === "done") {
+      if (
+        !state.sessionStarted ||
+        state.activeStage !== null ||
+        state.expectedStage !== STAGES.length ||
+        typeof data.answer !== "string" ||
+        data.answer.length > 5_000 ||
+        !Array.isArray(data.stages) ||
+        data.stages.length !== STAGES.length
+      ) {
+        throw new CouncilStreamError("SSE_PREMATURE_COMPLETION");
+      }
+      state.terminal = "done";
+    } else if (name === "error") {
+      if (!state.sessionStarted || state.terminal) {
+        throw new CouncilStreamError("SSE_INVALID_ERROR_EVENT");
+      }
+      state.terminal = "error";
+    } else {
+      throw new CouncilStreamError("SSE_UNKNOWN_EVENT");
+    }
+
+    if (typeof onEvent === "function") onEvent(name, data);
+    if (name === "error") {
+      throw new CouncilStreamError(
+        typeof data.code === "string" ? data.code : "COUNCIL_STREAM_FAILED"
+      );
+    }
+    return name === "done" ? data : null;
+  }
+
+  async function streamCouncil(options = {}) {
+    const prompt = typeof options.prompt === "string" ? options.prompt.trim() : "";
+    if (!prompt || prompt.length > MAX_PROMPT_CHARS) {
+      throw new CouncilStreamError("INVALID_PROMPT");
+    }
+    if (options.confirmedPublic !== true) {
+      throw new CouncilStreamError("PUBLIC_CONFIRMATION_REQUIRED");
+    }
+
+    const baseUrl = configuredBaseUrl();
+    const auth = getAuthProvider();
+    const token = await auth.getAccessToken();
+    if (typeof token !== "string" || token.trim().length < 16 || token.length > 16_384) {
+      throw new CouncilStreamError("AUTH_TOKEN_UNAVAILABLE");
+    }
+
+    const fetchImpl = typeof options.fetchImpl === "function" ? options.fetchImpl : window.fetch;
+    if (typeof fetchImpl !== "function") throw new CouncilStreamError("FETCH_UNAVAILABLE");
+
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const abortFromCaller = () => {
+      if (controller) controller.abort();
+    };
+    if (options.signal) {
+      if (options.signal.aborted) throw new CouncilStreamError("CANCELLED");
+      options.signal.addEventListener("abort", abortFromCaller, { once: true });
+    }
+
+    const requestOptions = {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream"
+      },
+      body: JSON.stringify({
+        prompt,
+        dataClassification: "PUBLIC"
+      }),
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+      ...(controller ? { signal: controller.signal } : {})
+    };
+
+    let reader = null;
+    let streamComplete = false;
+    try {
+      let response;
+      try {
+        response = await fetchImpl(baseUrl + "/v1/council/stream", requestOptions);
+      } catch (error) {
+        if (options.signal && options.signal.aborted) throw new CouncilStreamError("CANCELLED");
+        throw new CouncilStreamError("COUNCIL_NETWORK_UNAVAILABLE");
+      }
+
+      if (!response || !response.ok) {
+        throw new CouncilStreamError(
+          response && response.status === 401 ? "AUTH_REQUIRED" :
+          response && response.status === 403 ? "ACCESS_DENIED" :
+          response && response.status === 503 ? "COUNCIL_NOT_READY" :
+          "COUNCIL_HTTP_ERROR",
+          response ? response.status : 0
+        );
+      }
+      if (!/text\/event-stream/i.test(response.headers.get("content-type") || "")) {
+        throw new CouncilStreamError("COUNCIL_INVALID_CONTENT_TYPE", response.status);
+      }
+      if (!response.body || typeof response.body.getReader !== "function") {
+        throw new CouncilStreamError("STREAMING_NOT_SUPPORTED");
+      }
+
+      reader = response.body.getReader();
+      const decoder = new TextDecoder("utf-8", { fatal: true });
+      const state = {
+        sessionStarted: false,
+        expectedStage: 0,
+        activeStage: null,
+        terminal: null
+      };
+      let buffer = "";
+      let totalBytes = 0;
+      let doneData = null;
+
+      while (true) {
+        if (options.signal && options.signal.aborted) throw new CouncilStreamError("CANCELLED");
+        let item;
+        try {
+          item = await reader.read();
+        } catch {
+          if (options.signal && options.signal.aborted) throw new CouncilStreamError("CANCELLED");
+          throw new CouncilStreamError("COUNCIL_STREAM_INTERRUPTED");
+        }
+        if (item.done) break;
+        if (!(item.value instanceof Uint8Array)) throw new CouncilStreamError("SSE_INVALID_CHUNK");
+
+        totalBytes += item.value.byteLength;
+        if (totalBytes > MAX_STREAM_BYTES) throw new CouncilStreamError("SSE_STREAM_TOO_LARGE");
+        try {
+          buffer += decoder.decode(item.value, { stream: true });
+        } catch {
+          throw new CouncilStreamError("SSE_INVALID_UTF8");
+        }
+        if (new TextEncoder().encode(buffer).byteLength > MAX_FRAME_BYTES && !buffer.includes("\n\n")) {
+          throw new CouncilStreamError("SSE_FRAME_TOO_LARGE");
+        }
+
+        buffer = buffer.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+        let boundary;
+        while ((boundary = buffer.indexOf("\n\n")) >= 0) {
+          const frame = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          if (new TextEncoder().encode(frame).byteLength > MAX_FRAME_BYTES) {
+            throw new CouncilStreamError("SSE_FRAME_TOO_LARGE");
+          }
+          const result = validateAndNotify(parseFrame(frame), state, options.onEvent);
+          if (result) doneData = result;
+        }
+      }
+
+      try {
+        buffer += decoder.decode();
+      } catch {
+        throw new CouncilStreamError("SSE_INVALID_UTF8");
+      }
+      if (buffer.trim()) {
+        const result = validateAndNotify(parseFrame(buffer), state, options.onEvent);
+        if (result) doneData = result;
+      }
+      if (state.terminal !== "done" || !doneData) {
+        throw new CouncilStreamError("COUNCIL_STREAM_INCOMPLETE");
+      }
+      streamComplete = true;
+      return doneData;
+    } finally {
+      if (options.signal) options.signal.removeEventListener("abort", abortFromCaller);
+      if (reader && !streamComplete) {
+        try { await reader.cancel(); } catch { /* Preserve the original stream error. */ }
+      }
+    }
+  }
+
+  window.AICouncilStream = Object.freeze({
+    isConfigured() {
+      try {
+        configuredBaseUrl();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    isAvailable() {
+      if (!this.isConfigured()) return false;
+      return Boolean(window.AICouncilAuth && typeof window.AICouncilAuth.getAccessToken === "function");
+    },
+    run: streamCouncil,
+    CouncilStreamError
+  });
+})();

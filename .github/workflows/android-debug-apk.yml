@@ -12,12 +12,12 @@ on:
       - "capacitor.config.json"
       - "package.json"
       - "package-lock.json"
-      - "tests/android-packaging.test.js"
-      - "tests/worker-entry.test.js"
+      - "tests/**"
       - "worker/**"
       - "src/**"
       - "migrations/**"
       - "docs/COUNCIL_STREAMING_AR.md"
+      - "docs/AUTH0_FREE_SETUP_AR.md"
       - ".github/workflows/android-debug-apk.yml"
   pull_request:
     branches:
@@ -29,12 +29,12 @@ on:
       - "capacitor.config.json"
       - "package.json"
       - "package-lock.json"
-      - "tests/android-packaging.test.js"
-      - "tests/worker-entry.test.js"
+      - "tests/**"
       - "worker/**"
       - "src/**"
       - "migrations/**"
       - "docs/COUNCIL_STREAMING_AR.md"
+      - "docs/AUTH0_FREE_SETUP_AR.md"
       - ".github/workflows/android-debug-apk.yml"
 
 permissions:

@@ -49,6 +49,20 @@ test("current project registry is structurally valid and fail-closed", async () 
   const cloudflare = registry.discoveryQueue.find((provider) => provider.providerId === "cloudflare-workers-ai");
   assert.match(cloudflare.reason, /account plan, payment method, paid-path\/auto-recharge flags, and remaining Neurons are NOT verified/i);
   assert.doesNotMatch(cloudflare.reason, /confirmed active with no payment method/i);
+  const groq = registry.discoveryQueue.find((provider) => provider.providerId === "groq");
+  const exception = registry.policy.emergencyPrivacyFallback;
+  assert.equal(exception.enabled, true);
+  assert.equal(exception.allowedDataClassification, "PUBLIC_SEARCH_QUERY");
+  assert.equal(exception.searchSubprocessor, "Exa");
+  assert.equal(exception.allowQueryDataUseForProductImprovementAndTraining, true);
+  assert.equal(exception.sendFullPrompt, false);
+  assert.equal(exception.sendPersonalData, false);
+  assert.equal(exception.sendSensitiveData, false);
+  assert.equal(exception.sendConfidentialData, false);
+  assert.equal(exception.sendCredentialsOrSecrets, false);
+  assert.equal(exception.requireGroqZeroDataRetention, true);
+  assert.match(groq.reason, /only a minimized PUBLIC_SEARCH_QUERY/i);
+  assert.match(groq.reason, /Exa's default policy allows public Query Data/i);
 });
 
 test("new discovery candidates are quarantined and GitHub discovery is not proof", () => {
@@ -274,4 +288,14 @@ test("registry policy cannot weaken any privacy requirement", () => {
     assert.equal(result.valid, false, key + " cannot be disabled");
     assert.ok(result.errors.includes("FREE_ONLY_POLICY_MUST_FAIL_CLOSED"));
   }
+});
+
+
+test("registry rejects a broadened emergency search privacy exception", async () => {
+  const raw = await readFile(new URL("../registry/providers.json", import.meta.url), "utf8");
+  const registry = JSON.parse(raw);
+  registry.policy.emergencyPrivacyFallback.sendFullPrompt = true;
+  const result = validateProviderRegistry(registry, NOW);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("EMERGENCY_PRIVACY_FALLBACK_SCOPE_INVALID"));
 });

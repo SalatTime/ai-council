@@ -169,6 +169,9 @@ const councilConnectionChip = document.getElementById("council-connection-chip")
 const councilConnectionTitle = document.getElementById("council-connection-title");
 const councilConnectionDescription = document.getElementById("council-connection-description");
 const councilRunway = document.getElementById("council-runway");
+const councilElapsed = document.getElementById("council-elapsed");
+const councilCompletedCount = document.getElementById("council-completed-count");
+const councilLastEvent = document.getElementById("council-last-event");
 const councilOutput = document.getElementById("council-output");
 const councilAnswer = document.getElementById("council-answer");
 const councilOutputStatus = document.getElementById("council-output-status");
@@ -198,6 +201,9 @@ const homeOrbCoreState = document.querySelector(".orbit-core .core-state");
 let councilAbortController = null;
 let councilRunning = false;
 let councilSessionStarted = false;
+let councilMetricsStartedAt = null;
+let councilMetricsTimer = null;
+const councilCompletedStages = new Set();
 
 const councilStageNames = {
   analysis: "التحليل المستقل",
@@ -292,7 +298,50 @@ function updateCouncilAvailability() {
   }
 }
 
+function councilMonotonicNow() {
+  return window.performance && typeof window.performance.now === "function"
+    ? window.performance.now()
+    : Date.now();
+}
+
+function updateCouncilMetrics() {
+  if (councilElapsed && councilMetricsStartedAt !== null) {
+    const seconds = Math.floor(Math.max(0, councilMonotonicNow() - councilMetricsStartedAt) / 1000);
+    const minutes = Math.floor(seconds / 60).toString().padStart(2, "0");
+    const remainder = (seconds % 60).toString().padStart(2, "0");
+    councilElapsed.textContent = minutes + ":" + remainder;
+  }
+  if (councilCompletedCount) {
+    councilCompletedCount.textContent = councilCompletedStages.size + " / 4";
+  }
+}
+
+function setCouncilLastEvent(message) {
+  if (councilLastEvent) councilLastEvent.textContent = message;
+}
+
+function startCouncilMetrics() {
+  if (councilMetricsTimer !== null) window.clearInterval(councilMetricsTimer);
+  councilCompletedStages.clear();
+  councilMetricsStartedAt = councilMonotonicNow();
+  updateCouncilMetrics();
+  councilMetricsTimer = window.setInterval(updateCouncilMetrics, 1000);
+}
+
+function stopCouncilMetrics(lastEvent) {
+  if (councilMetricsTimer !== null) window.clearInterval(councilMetricsTimer);
+  councilMetricsTimer = null;
+  updateCouncilMetrics();
+  if (lastEvent) setCouncilLastEvent(lastEvent);
+}
+
 function resetCouncilStages() {
+  stopCouncilMetrics();
+  councilMetricsStartedAt = null;
+  councilCompletedStages.clear();
+  if (councilElapsed) councilElapsed.textContent = "00:00";
+  if (councilCompletedCount) councilCompletedCount.textContent = "0 / 4";
+  setCouncilLastEvent("بانتظار الخادم");
   councilSessionStarted = false;
   for (const [id, node] of councilStageNodes) {
     node.dataset.status = "pending";
@@ -343,6 +392,8 @@ function councilEngineLabel(engine) {
 function handleCouncilEvent(name, data) {
   if (name === "session") {
     councilSessionStarted = true;
+    startCouncilMetrics();
+    setCouncilLastEvent("قبل الخادم الجلسة");
     if (councilStatus) councilStatus.textContent = "بدأت الجلسة · أربع مراحل";
     setOrbCouncilState("LIVE", "جلسة نشطة · تدفق حقيقي");
     if (councilConnectionChip) councilConnectionChip.textContent = "جلسة نشطة";
@@ -359,11 +410,15 @@ function handleCouncilEvent(name, data) {
   if (name === "stage") {
     const label = councilStageNames[data.id] || "مرحلة المجلس";
     if (data.status === "started") {
+      setCouncilLastEvent("بدأت: " + label);
       setCouncilStageStatus(data.id, "active", "جارٍ التنفيذ فعليًا");
       setOrbStageStatus(data.id, "active");
       if (councilStatus) councilStatus.textContent = "جارٍ: " + label;
       setCouncilFeedback("بدأت مرحلة " + label + ".", "active");
     } else if (data.status === "completed") {
+      councilCompletedStages.add(data.id);
+      updateCouncilMetrics();
+      setCouncilLastEvent("اكتملت: " + label);
       const engineLabel = councilEngineLabel(data.engine);
       setCouncilStageStatus(
         data.id,
@@ -382,6 +437,7 @@ function handleCouncilEvent(name, data) {
 
   if (name === "error") {
     councilSessionStarted = false;
+    stopCouncilMetrics("توقف آمن من الخادم");
     const code = typeof data.code === "string" ? data.code : "COUNCIL_STREAM_FAILED";
     if (data.failedStage && councilStageNodes.has(data.failedStage)) {
       setCouncilStageStatus(data.failedStage, "failed", "توقفت المرحلة · بلا إعادة محاولة");
@@ -395,6 +451,7 @@ function handleCouncilEvent(name, data) {
 
   if (name === "done") {
     councilSessionStarted = false;
+    stopCouncilMetrics("اكتملت المداولة");
     if (councilAnswer) councilAnswer.textContent = data.answer;
     if (councilOutput) councilOutput.hidden = false;
     if (councilOutputStatus) {
@@ -550,6 +607,7 @@ if (startCouncilButton) {
       });
     } catch (error) {
       const code = error && typeof error.code === "string" ? error.code : "COUNCIL_STREAM_FAILED";
+      stopCouncilMetrics(code === "CANCELLED" ? "أوقف المستخدم الجلسة" : "انقطع التدفق بأمان");
       if (councilSessionStarted) {
         for (const [stageId, node] of councilStageNodes) {
           if (node.dataset.status === "active") {
@@ -575,6 +633,7 @@ if (startCouncilButton) {
         setCouncilFeedback(councilErrorMessages[code] || ("لم تكتمل الجلسة: " + code), "error");
       }
     } finally {
+      stopCouncilMetrics();
       setCouncilRunning(false);
     }
   });

@@ -59,9 +59,13 @@ test("runtime health is honest and diagnoses bindings and schema without provide
 
 test("staging deployment workflow is main-only and gated against paid paths", async () => {
   const workflow = await readFile(new URL("../.github/workflows/deploy-staging-workers.yml", import.meta.url), "utf8");
+  assert.match(workflow, /^on:\n  workflow_dispatch:/m);
+  assert.doesNotMatch(workflow, /^\s{2}(push|pull_request):/m);
   assert.match(workflow, /workflow_dispatch/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /environment:\s*staging-worker-deploy/);
   assert.match(workflow, /STAGING_BILLING_NO_PAID_PATH_ACK/);
+  assert.match(workflow, /test "\$STAGING_BILLING_NO_PAID_PATH_ACK" = "\$BILLING_ACK_EXPECTED"/);
   assert.match(workflow, /CLOUDFLARE_API_TOKEN/);
   assert.match(workflow, /wrangler@4\.171\.0/);
   assert.match(workflow, /staging-migrate\.yml/);
@@ -69,4 +73,6 @@ test("staging deployment workflow is main-only and gated against paid paths", as
   assert.match(workflow, /wrangler\.staging\.toml/);
   assert.match(workflow, /GROQ_API_KEY/);
   assert.match(workflow, /secret put GROQ_API_KEY/);
+  assert.doesNotMatch(workflow, /wrangler d1 execute/i);
+  assert.doesNotMatch(workflow, /ai-council-db|ccabdf85-ba45-45ef-9ac5-293a672d10bb/);
 });

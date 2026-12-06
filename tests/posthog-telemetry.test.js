@@ -5,30 +5,72 @@ import vm from "node:vm";
 
 const telemetrySource = await readFile(new URL("../web/telemetry.js", import.meta.url), "utf8");
 
-function createHarness(config) {
+function createHarness(config, options = {}) {
   const calls = [];
   const listeners = {};
-  const values = new Map();
+  const sessionValues = new Map();
+  const localValues = options.localValues || new Map();
+  const fetchResponse = options.fetchResponse || {
+    ok: true,
+    status: 200,
+    async json() {
+      return { results: { event: { result: "ok" } } };
+    }
+  };
   const window = {
     AICOUNCIL_POSTHOG_CONFIG: config,
-    console: { error() {} },
-    crypto: { randomUUID: () => "anon-session-uuid-00000001" },
-    sessionStorage: {
-      getItem(key) { return values.get(key) || null; },
-      setItem(key, value) { values.set(key, value); }
+    crypto: {
+      getRandomValues(bytes) {
+        for (let index = 0; index < bytes.length; index += 1) bytes[index] = (index * 17 + 11) & 0xff;
+        return bytes;
+      }
     },
-    fetch(url, options) {
-      calls.push({ url, options: JSON.parse(JSON.stringify(options)) });
-      return Promise.resolve({ ok: true, status: 200 });
+    sessionStorage: {
+      getItem(key) { return sessionValues.get(key) || null; },
+      setItem(key, value) { sessionValues.set(key, value); }
+    },
+    localStorage: {
+      getItem(key) { return localValues.get(key) || null; },
+      setItem(key, value) { localValues.set(key, value); },
+      removeItem(key) { localValues.delete(key); }
+    },
+    fetch(url, requestOptions) {
+      calls.push({ url, options: JSON.parse(JSON.stringify(requestOptions)) });
+      return options.fetchImpl ? options.fetchImpl(url, requestOptions) : Promise.resolve(fetchResponse);
     },
     addEventListener(name, callback) {
       listeners[name] = callback;
     }
   };
 
-  vm.runInNewContext(telemetrySource, { window, Object, Array, Set, Uint8Array, Math, JSON });
-  return { window, calls, listeners };
+  if (options.noLocalStorage) {
+    window.localStorage = {
+      getItem() { throw new Error("storage disabled"); },
+      setItem() { throw new Error("storage disabled"); },
+      removeItem() { throw new Error("storage disabled"); }
+    };
+  }
+
+  vm.runInNewContext(telemetrySource, {
+    window,
+    Object,
+    Array,
+    Set,
+    Uint8Array,
+    Math,
+    JSON,
+    Date,
+    Promise
+  });
+  return { window, calls, listeners, localValues };
 }
+
+const validConfig = {
+  enabled: true,
+  projectToken: "phc_testpublictoken123456789",
+  apiHost: "https://eu.i.posthog.com",
+  buildMode: "debug"
+};
 
 test("telemetry stays disabled and makes no network request by default", () => {
   const { window, calls } = createHarness({ enabled: false });
@@ -37,36 +79,32 @@ test("telemetry stays disabled and makes no network request by default", () => {
   assert.equal(calls.length, 0);
 });
 
-test("only named events reach the EU ingestion endpoint", () => {
-  const { window, calls } = createHarness({
-    enabled: true,
-    projectToken: "phc_testpublictoken123456789",
-    apiHost: "https://eu.i.posthog.com",
-    buildMode: "debug"
-  });
+test("uses Capture v1, an anonymous session ID, UUIDv7, and EU ingestion", async () => {
+  const { window, calls } = createHarness(validConfig);
 
   assert.equal(window.AICouncilTelemetry.capture("screen opened", { screen: "home" }), true);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, "https://eu.i.posthog.com/i/v0/e/");
+  assert.equal(calls[0].url, "https://eu.i.posthog.com/i/v1/analytics/events");
   assert.equal(calls[0].options.method, "POST");
   assert.equal(calls[0].options.credentials, "omit");
+  assert.equal(calls[0].options.headers.Authorization, "Bearer phc_testpublictoken123456789");
 
   const payload = JSON.parse(calls[0].options.body);
-  assert.equal(payload.api_key, "phc_testpublictoken123456789");
-  assert.equal(payload.event, "screen opened");
-  assert.equal(payload.distinct_id, "anon-session-uuid-00000001");
-  assert.equal(payload.properties.screen, "home");
-  assert.equal(payload.properties["$process_person_profile"], false);
-  assert.equal(payload.properties.app_version, "0.6.0");
+  assert.equal(typeof payload.created_at, "string");
+  assert.equal(payload.batch.length, 1);
+  const event = payload.batch[0];
+  assert.equal(event.event, "screen opened");
+  assert.match(event.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  assert.equal(event.distinct_id, event.session_id);
+  assert.equal(event.options.process_person_profile, false);
+  assert.equal(event.properties.screen, "home");
+  assert.equal(event.properties.app_version, "0.6.0");
+  assert.equal(event.properties.app_platform, "capacitor");
+  assert.equal(Object.prototype.hasOwnProperty.call(event.properties, "$process_person_profile"), false);
 });
 
 test("unapproved events and arbitrary properties are discarded", () => {
-  const { window, calls } = createHarness({
-    enabled: true,
-    projectToken: "phc_testpublictoken123456789",
-    apiHost: "https://eu.i.posthog.com",
-    buildMode: "debug"
-  });
+  const { window, calls } = createHarness(validConfig);
 
   assert.equal(window.AICouncilTelemetry.capture("model prompt sent", { prompt: "private prompt" }), false);
   assert.equal(window.AICouncilTelemetry.capture("screen opened", {
@@ -78,12 +116,8 @@ test("unapproved events and arbitrary properties are discarded", () => {
   }), true);
 
   const payload = JSON.parse(calls[0].options.body);
-  assert.deepEqual(Object.keys(payload.properties).sort(), [
-    "$process_person_profile",
-    "app_platform",
-    "app_version",
-    "screen"
-  ].sort());
+  const properties = payload.batch[0].properties;
+  assert.deepEqual(Object.keys(properties).sort(), ["app_platform", "app_version", "screen"].sort());
   assert.equal(JSON.stringify(payload).includes("private prompt"), false);
   assert.equal(JSON.stringify(payload).includes("private model output"), false);
   assert.equal(JSON.stringify(payload).includes("private@example.com"), false);
@@ -91,21 +125,15 @@ test("unapproved events and arbitrary properties are discarded", () => {
 });
 
 test("error telemetry sends only a fixed error category and source, never details", () => {
-  const { listeners, calls } = createHarness({
-    enabled: true,
-    projectToken: "phc_testpublictoken123456789",
-    apiHost: "https://eu.i.posthog.com",
-    buildMode: "debug"
-  });
+  const { listeners, calls } = createHarness(validConfig);
 
   listeners.error({ error: { name: "TypeError", message: "contains private user text", stack: "private stack" } });
   listeners.unhandledrejection({ reason: { name: "CustomFailure", message: "private rejection" } });
 
   assert.equal(calls.length, 2);
-  const first = JSON.parse(calls[0].options.body);
-  const second = JSON.parse(calls[1].options.body);
+  const first = JSON.parse(calls[0].options.body).batch[0];
+  const second = JSON.parse(calls[1].options.body).batch[0];
   assert.deepEqual(JSON.parse(JSON.stringify(first.properties)), {
-    "$process_person_profile": false,
     app_version: "0.6.0",
     app_platform: "capacitor",
     source: "window_error",
@@ -118,15 +146,63 @@ test("error telemetry sends only a fixed error category and source, never detail
   assert.equal(JSON.stringify(calls).includes("private rejection"), false);
 });
 
-test("an invalid or non-EU configuration fails closed", () => {
-  const { window, calls } = createHarness({
-    enabled: true,
-    projectToken: "phc_testpublictoken123456789",
-    apiHost: "https://us.i.posthog.com",
-    buildMode: "production"
+test("a quota drop blocks all further events for the rest of the billing month", async () => {
+  const localValues = new Map();
+  const harness = createHarness(validConfig, {
+    localValues,
+    fetchResponse: {
+      ok: true,
+      status: 200,
+      async json() {
+        return { results: { event: { result: "drop", details: "events_over_quota" } } };
+      }
+    }
   });
 
-  assert.equal(window.AICouncilTelemetry.enabled, false);
-  assert.equal(window.AICouncilTelemetry.capture("app opened"), false);
-  assert.equal(calls.length, 0);
+  assert.equal(harness.window.AICouncilTelemetry.capture("app opened"), true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(harness.window.AICouncilTelemetry.capture("screen opened", { screen: "home" }), false);
+  assert.equal(harness.calls.length, 1);
+
+  const month = new Date().toISOString().slice(0, 7);
+  assert.equal(localValues.get("ai-council-posthog-quota-month-v1"), month);
+
+  const relaunched = createHarness(validConfig, { localValues });
+  assert.equal(relaunched.window.AICouncilTelemetry.capture("app opened"), false);
+  assert.equal(relaunched.calls.length, 0);
+});
+
+test("HTTP 402 also persists a monthly quota lock without retrying", async () => {
+  const localValues = new Map();
+  const harness = createHarness(validConfig, {
+    localValues,
+    fetchResponse: {
+      ok: false,
+      status: 402,
+      async json() {
+        return {};
+      }
+    }
+  });
+
+  assert.equal(harness.window.AICouncilTelemetry.capture("app opened"), true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(harness.window.AICouncilTelemetry.capture("app opened"), false);
+  assert.equal(harness.calls.length, 1);
+  assert.equal(localValues.get("ai-council-posthog-quota-month-v1"), new Date().toISOString().slice(0, 7));
+});
+
+test("a non-EU config or unavailable persistent storage fails closed", () => {
+  const wrongRegion = createHarness({
+    ...validConfig,
+    apiHost: "https://us.i.posthog.com"
+  });
+  assert.equal(wrongRegion.window.AICouncilTelemetry.enabled, false);
+  assert.equal(wrongRegion.window.AICouncilTelemetry.capture("app opened"), false);
+  assert.equal(wrongRegion.calls.length, 0);
+
+  const noStorage = createHarness(validConfig, { noLocalStorage: true });
+  assert.equal(noStorage.window.AICouncilTelemetry.enabled, false);
+  assert.equal(noStorage.window.AICouncilTelemetry.capture("app opened"), false);
+  assert.equal(noStorage.calls.length, 0);
 });

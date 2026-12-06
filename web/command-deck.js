@@ -279,12 +279,12 @@
         return;
       }
 
+      resetReport();
       const stored = saveDraft(prompt);
       if (reportQuery) {
         reportQuery.textContent = "السؤال: " + prompt + " · النمط: Normal · التصنيف: PUBLIC";
         reportQuery.hidden = false;
       }
-      resetReport();
       setRunning(true);
       setStatus(
         stored

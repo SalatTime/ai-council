@@ -33,9 +33,9 @@ function providerInsert(db, providerId, now) {
 function providerModelInsert(db, providerId) {
   return db.prepare(
     "INSERT INTO provider_models (" +
-    "provider_id,model_id,family_id,adapter_id,roles_csv,supports_public,enabled,priority," +
+    "provider_id,model_id,family_id,adapter_id,auth_mode,roles_csv,supports_public,enabled,priority," +
     "quota_unit,input_units_per_token,output_units_per_token" +
-    ") VALUES (?,?,'zai','cloudflare-workers-ai'," +
+    ") VALUES (?,?,'zai','cloudflare-workers-ai','cloudflare_ai_binding'," +
     "'analysis,critique,alternative,answer',1,0,10,'micro_neurons',5500,36400)",
   ).bind(providerId, "@cf/zai-org/glm-4.7-flash");
 }
@@ -70,6 +70,19 @@ function windowInsert(db, providerId, windowId, now, unit) {
     now - 1000,
     now + 60 * 60 * 1000,
   );
+}
+
+export function buildSmokeSetupStatements(
+  db,
+  { tokenProvider, neuronProvider, tokenWindows, neuronWindows, now },
+) {
+  return [
+    providerInsert(db, tokenProvider, now),
+    providerInsert(db, neuronProvider, now),
+    ...tokenWindows.map((id) => windowInsert(db, tokenProvider, id, now, "tokens")),
+    ...neuronWindows.map((id) => windowInsert(db, neuronProvider, id, now, "micro_neurons")),
+    providerModelInsert(db, neuronProvider),
+  ];
 }
 
 function pendingLockDenial(error) {
@@ -424,13 +437,13 @@ export async function runStagingD1SmokeTests(db, now = Date.now()) {
   let result;
   try {
     const batchRollbackVerified = await verifyD1BatchRollback(db);
-    const setupStatements = [
-      providerInsert(db, tokenProvider, now),
-      providerInsert(db, neuronProvider, now),
-      ...tokenWindows.map((id) => windowInsert(db, tokenProvider, id, now, "tokens")),
-      ...neuronWindows.map((id) => windowInsert(db, neuronProvider, id, now, "micro_neurons")),
-      providerModelInsert(db, neuronProvider),
-    ];
+    const setupStatements = buildSmokeSetupStatements(db, {
+      tokenProvider,
+      neuronProvider,
+      tokenWindows,
+      neuronWindows,
+      now,
+    });
     const setupResults = await db.batch(setupStatements);
     if (
       !Array.isArray(setupResults) ||

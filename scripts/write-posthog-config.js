@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 const EU_INGESTION_HOST = "https://eu.i.posthog.com";
 const enabledRequested = process.env.POSTHOG_TELEMETRY_ENABLED === "true";
 const projectToken = (process.env.POSTHOG_PROJECT_TOKEN || "").trim();
-const apiHost = (process.env.POSTHOG_API_HOST || EU_INGESTION_HOST).trim();
+const apiHost = (process.env.POSTHOG_API_HOST || "").trim();
 const buildMode = process.env.POSTHOG_BUILD_MODE === "production" ? "production" : "debug";
 
 if (enabledRequested) {
@@ -19,7 +19,7 @@ if (enabledRequested) {
 const config = {
   enabled: enabledRequested,
   projectToken: enabledRequested ? projectToken : "",
-  apiHost: enabledRequested ? EU_INGESTION_HOST : "",
+  apiHost: enabledRequested ? apiHost : "",
   buildMode,
 };
 

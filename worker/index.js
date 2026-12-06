@@ -5,6 +5,9 @@ import {
   D1ProviderRepository,
   D1SecretStore,
 } from "../src/d1-provider-repository.js";
+import { createDisabledAdapters } from "../src/provider-adapters.js";
+
+export { createDisabledAdapters };
 
 function json(status, payload) {
   return new Response(JSON.stringify(payload), {
@@ -17,21 +20,6 @@ function json(status, payload) {
   });
 }
 
-
-export function createDisabledAdapters() {
-  return {
-    get(adapterId) {
-      if (typeof adapterId !== "string" || adapterId.length === 0) return null;
-      return {
-        async complete() {
-          const error = new Error("LIVE_CONNECTORS_DISABLED");
-          error.dispatchState = "not_sent";
-          throw error;
-        },
-      };
-    },
-  };
-}
 
 function estimatePromptTokensConservatively(prompt) {
   // Byte-level tokenizers cannot emit more content tokens than UTF-8 bytes.
@@ -106,6 +94,34 @@ export async function handleWorkerRequest(request, env) {
   }
 }
 
+async function reconciliationSchemaReady(database) {
+  // Read-only probe: D1 may restrict sqlite_master introspection through the
+  // Worker binding, so validate the exact columns the reconciliation needs.
+  await database.prepare(
+    "SELECT reservation_id, status, created_at_ms, dispatch_started_at_ms " +
+    "FROM quota_reservations LIMIT 1",
+  ).all();
+  return true;
+}
+
+function reconciliationStatusForError(error) {
+  const message = String(error?.message || error).toLowerCase();
+  return message.includes("no such table") || message.includes("no such column")
+    ? "schema_not_ready"
+    : "reconciliation_failed";
+}
+
+function reconciliationResult(status, result = {}) {
+  if (status !== "completed") {
+    console.error("SCHEDULED_RECONCILIATION_" + status.toUpperCase());
+  }
+  return {
+    releasedBeforeDispatch: result.releasedBeforeDispatch ?? 0,
+    markedUnknownAfterDispatch: result.markedUnknownAfterDispatch ?? 0,
+    reconciliationStatus: status,
+  };
+}
+
 export async function handleScheduledReconciliation(controller, env) {
   if (!env || !env.DB || typeof env.DB.prepare !== "function") {
     throw new Error("D1 binding is required for scheduled reconciliation.");
@@ -113,7 +129,24 @@ export async function handleScheduledReconciliation(controller, env) {
   const now = controller && Number.isSafeInteger(controller.scheduledTime)
     ? controller.scheduledTime
     : Date.now();
-  return new D1QuotaLedger(env.DB).reconcileStaleReservations({ now, batchSize: 5 });
+
+  try {
+    if (!(await reconciliationSchemaReady(env.DB))) {
+      return reconciliationResult("schema_not_ready");
+    }
+  } catch (error) {
+    return reconciliationResult(reconciliationStatusForError(error));
+  }
+
+  try {
+    const result = await new D1QuotaLedger(env.DB).reconcileStaleReservations({
+      now,
+      batchSize: 5,
+    });
+    return reconciliationResult("completed", result);
+  } catch (error) {
+    return reconciliationResult(reconciliationStatusForError(error));
+  }
 }
 
 export default {

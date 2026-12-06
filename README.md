@@ -29,6 +29,8 @@ The registry starts fail-closed: newly discovered providers are quarantined as `
 
 - [Project roadmap and current implementation status](docs/ROADMAP_AR.md)
 
+- [Phase 1 free-only provider onboarding audit, evidence notes, and owner-side checklist](docs/PROVIDER_ONBOARDING_PHASE1.md)
+
 - [Free hosting decision: Cloudflare Workers + D1](docs/HOSTING_DECISION_AR.md)
 
 - [Cloudflare Worker runtime scaffold and activation checklist](docs/WORKER_RUNTIME_AR.md)

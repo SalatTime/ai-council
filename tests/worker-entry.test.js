@@ -1,6 +1,47 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { handleScheduledReconciliation, handleWorkerRequest } from "../worker/index.js";
+import worker, {
+  createDisabledAdapters,
+  handleScheduledReconciliation,
+  handleWorkerRequest,
+} from "../worker/index.js";
+
+function makeD1({
+  schemaError = null,
+  runErrors = [],
+  changes = [],
+} = {}) {
+  const runs = [];
+  const allCalls = [];
+  let runIndex = 0;
+
+  return {
+    runs,
+    allCalls,
+    prepare(sql) {
+      return {
+        sql,
+        values: [],
+        bind(...values) {
+          this.values = values;
+          return this;
+        },
+        async all() {
+          allCalls.push({ sql, values: this.values });
+          if (schemaError) throw schemaError;
+          return { success: true, results: [] };
+        },
+        async run() {
+          runs.push({ sql, values: this.values });
+          const error = runErrors[runIndex];
+          runIndex += 1;
+          if (error) throw error;
+          return { success: true, meta: { changes: changes.shift() ?? 0 } };
+        },
+      };
+    },
+  };
+}
 
 test("health route is read-only and reports live connectors disabled", async () => {
   const response = await worker.fetch(new Request("https://council.example/health"), {});
@@ -32,6 +73,17 @@ test("disabled provider adapters remain inaccessible without trusted OIDC config
   assert.equal(response.status, 503);
 });
 
+test("worker disabled adapter factory never dispatches", async () => {
+  const adapters = createDisabledAdapters();
+  assert.equal(adapters.get(""), null);
+  assert.equal(adapters.get(null), null);
+  const adapter = adapters.get("openai-compatible");
+  await assert.rejects(adapter.complete({ prompt: "Hello" }), (error) => {
+    assert.equal(error.message, "LIVE_CONNECTORS_DISABLED");
+    assert.equal(error.dispatchState, "not_sent");
+    return true;
+  });
+});
 
 test("rejects malformed OIDC bearer tokens before querying D1", async () => {
   let databaseTouched = false;
@@ -59,7 +111,6 @@ test("rejects malformed OIDC bearer tokens before querying D1", async () => {
   assert.equal(databaseTouched, false);
 });
 
-
 test("scheduled reconciliation requires a configured D1 binding", async () => {
   await assert.rejects(
     handleScheduledReconciliation({ scheduledTime: Date.now() }, {}),
@@ -67,26 +118,27 @@ test("scheduled reconciliation requires a configured D1 binding", async () => {
   );
 });
 
+test("scheduled reconciliation skips safely when the D1 schema is absent", async () => {
+  const DB = makeD1({
+    schemaError: new Error("D1_ERROR: no such table: quota_reservations"),
+  });
+  const result = await handleScheduledReconciliation(
+    { scheduledTime: 1_800_000_000_000 },
+    { DB },
+  );
+  assert.deepEqual(result, {
+    releasedBeforeDispatch: 0,
+    markedUnknownAfterDispatch: 0,
+    reconciliationStatus: "schema_not_ready",
+  });
+  assert.equal(DB.allCalls.length, 1);
+  assert.match(DB.allCalls[0].sql, /FROM quota_reservations/);
+  assert.match(DB.allCalls[0].sql, /dispatch_started_at_ms/);
+  assert.equal(DB.runs.length, 0);
+});
 
 test("scheduled event runs both bounded reconciliation phases against D1", async () => {
-  const statements = [];
-  const DB = {
-    prepare(sql) {
-      const statement = {
-        sql,
-        values: [],
-        bind(...values) {
-          this.values = values;
-          return this;
-        },
-        async run() {
-          statements.push({ sql: this.sql, values: this.values });
-          return { success: true, meta: { changes: 0 } };
-        },
-      };
-      return statement;
-    },
-  };
+  const DB = makeD1({ changes: [1, 1] });
   const scheduledTime = 1_800_000_000_000;
   let scheduledPromise;
   worker.scheduled(
@@ -97,16 +149,107 @@ test("scheduled event runs both bounded reconciliation phases against D1", async
   assert.ok(scheduledPromise instanceof Promise);
   const result = await scheduledPromise;
   assert.deepEqual(result, {
-    releasedBeforeDispatch: 0,
-    markedUnknownAfterDispatch: 0,
+    releasedBeforeDispatch: 1,
+    markedUnknownAfterDispatch: 1,
+    reconciliationStatus: "completed",
   });
-  assert.equal(statements.length, 2);
-  assert.match(statements[0].sql, /dispatch_started_at_ms IS NULL/);
-  assert.deepEqual(statements[0].values, [
+  assert.equal(DB.runs.length, 2);
+  assert.match(DB.runs[0].sql, /dispatch_started_at_ms IS NULL/);
+  assert.deepEqual(DB.runs[0].values, [
     scheduledTime, scheduledTime - 120_000, 5,
   ]);
-  assert.match(statements[1].sql, /dispatch_started_at_ms IS NOT NULL/);
-  assert.deepEqual(statements[1].values, [
+  assert.match(DB.runs[1].sql, /dispatch_started_at_ms IS NOT NULL/);
+  assert.deepEqual(DB.runs[1].values, [
     scheduledTime, scheduledTime - 1_800_000, 5,
   ]);
+});
+
+test("repeated scheduled reconciliation runs are idempotent", async () => {
+  const DB = makeD1({ changes: [1, 1, 0, 0] });
+  const scheduledTime = 1_800_000_000_000;
+
+  const first = await handleScheduledReconciliation({ scheduledTime }, { DB });
+  const second = await handleScheduledReconciliation({ scheduledTime }, { DB });
+
+  assert.deepEqual(first, {
+    releasedBeforeDispatch: 1,
+    markedUnknownAfterDispatch: 1,
+    reconciliationStatus: "completed",
+  });
+  assert.deepEqual(second, {
+    releasedBeforeDispatch: 0,
+    markedUnknownAfterDispatch: 0,
+    reconciliationStatus: "completed",
+  });
+  assert.equal(DB.runs.length, 4);
+  for (let index = 0; index < DB.runs.length; index += 2) {
+    assert.match(DB.runs[index].sql, /status='reserved'/);
+    assert.match(DB.runs[index].sql, /dispatch_started_at_ms IS NULL/);
+    assert.deepEqual(DB.runs[index].values, [
+      scheduledTime, scheduledTime - 120_000, 5,
+    ]);
+    assert.match(DB.runs[index + 1].sql, /status='reserved'/);
+    assert.match(DB.runs[index + 1].sql, /dispatch_started_at_ms IS NOT NULL/);
+    assert.deepEqual(DB.runs[index + 1].values, [
+      scheduledTime, scheduledTime - 1_800_000, 5,
+    ]);
+  }
+});
+
+test("partially applied migrations are reported as schema_not_ready without throwing", async () => {
+  const DB = makeD1({
+    runErrors: [new Error("D1_ERROR: no such column: dispatch_started_at_ms")],
+  });
+  const result = await handleScheduledReconciliation(
+    { scheduledTime: 1_800_000_000_000 },
+    { DB },
+  );
+  assert.deepEqual(result, {
+    releasedBeforeDispatch: 0,
+    markedUnknownAfterDispatch: 0,
+    reconciliationStatus: "schema_not_ready",
+  });
+});
+
+test("unexpected reconciliation errors fail closed without exposing database details", async () => {
+  const DB = makeD1({
+    runErrors: [new Error("D1_ERROR: internal detail that must not be returned")],
+  });
+  const result = await handleScheduledReconciliation(
+    { scheduledTime: 1_800_000_000_000 },
+    { DB },
+  );
+  assert.deepEqual(result, {
+    releasedBeforeDispatch: 0,
+    markedUnknownAfterDispatch: 0,
+    reconciliationStatus: "reconciliation_failed",
+  });
+  assert.ok(!JSON.stringify(result).includes("internal detail"));
+});
+
+test("schema preflight failures do not run update phases", async () => {
+  const DB = makeD1({ schemaError: new Error("D1_ERROR: unavailable") });
+  const result = await handleScheduledReconciliation(
+    { scheduledTime: 1_800_000_000_000 },
+    { DB },
+  );
+  assert.equal(result.reconciliationStatus, "reconciliation_failed");
+  assert.equal(DB.runs.length, 0);
+});
+
+test("scheduled reconciliation falls back to the wall clock when scheduledTime is invalid", async () => {
+  const DB = makeD1({ changes: [0, 0] });
+  const before = Date.now();
+  const result = await handleScheduledReconciliation(
+    { scheduledTime: "not-a-number" },
+    { DB },
+  );
+  const after = Date.now();
+
+  assert.equal(result.reconciliationStatus, "completed");
+  assert.equal(DB.runs.length, 2);
+  const now = DB.runs[0].values[0];
+  assert.ok(Number.isSafeInteger(now));
+  assert.ok(now >= before && now <= after);
+  assert.deepEqual(DB.runs[0].values.slice(1), [now - 120_000, 5]);
 });

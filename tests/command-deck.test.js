@@ -15,7 +15,7 @@ test("command screen is wired to the real authenticated research stream", () => 
   assert.match(html, /src="\.\/command-deck\.js"/);
   assert.ok(html.indexOf('src="./council-stream.js"') < html.indexOf('src="./command-deck.js"'));
   assert.match(js, /window\.AICouncilStream/);
-  assert.match(js, /stream\.run\(/);
+  assert.match(js, /stream\.runResearch\(/);
   assert.match(js, /confirmedPublic: true/);
   assert.match(js, /signal: activeController\.signal/);
 });

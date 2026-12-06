@@ -25,7 +25,13 @@ registerHooks({
   },
 });
 
-const { CouncilSessionDurableObject } = await import("../worker/council-session-do.js");
+const {
+  CouncilSessionDurableObject,
+  DO_IDENTITY_MISMATCH,
+  DO_IDENTITY_UNAVAILABLE,
+  ALARM_ERROR_STATE_KEY,
+  ALARM_ERROR_MAX_ATTEMPTS,
+} = await import("../worker/council-session-do.js");
 
 const NOW = Date.parse("2026-12-06T12:00:00.000Z");
 const AUTH = Object.freeze({
@@ -170,8 +176,11 @@ class FakeSqlCursor {
 }
 
 class FakeSqlStorage {
-  constructor(db) {
+  constructor(db, { rowsWrittenBias = 0 } = {}) {
     this.db = db;
+    // Models SqlStorageCursor.rowsWritten including index writes. The store
+    // must never use this value as SQLite changes().
+    this.rowsWrittenBias = rowsWrittenBias;
   }
   exec(query, ...bindings) {
     const normalized = query.trim().toUpperCase();
@@ -180,18 +189,21 @@ class FakeSqlStorage {
       return new FakeSqlCursor([], 0);
     }
     const statement = this.db.prepare(query);
-    if (normalized.startsWith("SELECT")) {
-      return new FakeSqlCursor(statement.all(...bindings), 0);
+    if (normalized.startsWith("SELECT") || /\bRETURNING\b/.test(normalized)) {
+      const rows = statement.all(...bindings);
+      return new FakeSqlCursor(rows, rows.length + this.rowsWrittenBias);
     }
     const result = statement.run(...bindings);
-    return new FakeSqlCursor([], Number(result.changes));
+    return new FakeSqlCursor([], Number(result.changes) + this.rowsWrittenBias);
   }
 }
 
-function createFakeDurableObjectContext() {
+function createFakeDurableObjectContext({ rowsWrittenBias = 0, idName } = {}) {
   const db = new DatabaseSync(":memory:");
+  const kv = new Map();
   const storage = {
-    sql: new FakeSqlStorage(db),
+    sql: new FakeSqlStorage(db, { rowsWrittenBias }),
+    kv,
     alarmTime: null,
     transactionSync(fn) {
       db.exec("BEGIN IMMEDIATE");
@@ -213,8 +225,21 @@ function createFakeDurableObjectContext() {
     async getAlarm() {
       return this.alarmTime;
     },
+    async get(key) {
+      return kv.get(key);
+    },
+    async put(key, value) {
+      kv.set(key, value);
+    },
+    async delete(key) {
+      return kv.delete(key);
+    },
   };
-  return { db, ctx: { storage } };
+  const ctx = {
+    id: { name: idName ?? sessionObjectKey(AUTH.tenantId, AUTH.sessionId) },
+    storage,
+  };
+  return { db, ctx, kv };
 }
 
 function tableNames(db) {
@@ -815,6 +840,22 @@ test("a single Durable Object cannot host a second session identity", () => {
   );
 });
 
+test("a CAS that matches zero rows fails instead of trusting a write counter", () => {
+  const { db, store } = createHarness();
+  createSession(store);
+  db.exec(
+    "CREATE TRIGGER ignore_next_seq BEFORE UPDATE OF next_seq ON council_session " +
+    "BEGIN SELECT RAISE(IGNORE); END",
+  );
+
+  assert.throws(() => dispatch(store, "analysis"), isCode("EVENT_SEQUENCE_CONFLICT"));
+  assert.equal(
+    readAll(store).filter((event) => event.type === "stage.dispatch.intent").length,
+    0,
+  );
+  assert.equal(store.getSummary(AUTH).status, "active");
+});
+
 test("a failed intent write rolls back and never calls the provider", async () => {
   const { db, store } = createHarness();
   createSession(store);
@@ -860,6 +901,280 @@ test("a failed intent write rolls back and never calls the provider", async () =
   });
   assert.equal(result.status, "active");
   assert.equal(providerCalls, 1);
+});
+
+test("Durable Object refuses RPC when ctx.id.name is not the canonical session key", async () => {
+  const { db, ctx } = createFakeDurableObjectContext({
+    idName: sessionObjectKey("tenant-b", AUTH.sessionId),
+  });
+  const durableObject = new CouncilSessionDurableObject(ctx, {
+    COUNCIL_SESSION_DO_ENABLED: "true",
+  });
+
+  await assert.rejects(
+    durableObject.createSession({
+      ...AUTH,
+      prompt: "public question",
+      dataClassification: "PUBLIC",
+      idempotencyKey: "create-1",
+    }),
+    (error) => error.message === DO_IDENTITY_MISMATCH,
+  );
+  await assert.rejects(durableObject.getSummary(AUTH), (error) => error.message === DO_IDENTITY_MISMATCH);
+  assert.deepEqual(tableNames(db), []);
+});
+
+test("Durable Object refuses RPC when its object id has no name", async () => {
+  for (const id of [undefined, { name: "" }]) {
+    const { db, ctx } = createFakeDurableObjectContext();
+    ctx.id = id;
+    const durableObject = new CouncilSessionDurableObject(ctx, {
+      COUNCIL_SESSION_DO_ENABLED: "true",
+    });
+    await assert.rejects(
+      durableObject.createSession({
+        ...AUTH,
+        prompt: "public question",
+        dataClassification: "PUBLIC",
+        idempotencyKey: "create-1",
+      }),
+      (error) => error.message === DO_IDENTITY_UNAVAILABLE,
+    );
+    assert.deepEqual(tableNames(db), []);
+  }
+});
+
+test("Durable Object rejects operations for a different session key", async () => {
+  const { ctx } = createFakeDurableObjectContext();
+  const durableObject = new CouncilSessionDurableObject(ctx, {
+    COUNCIL_SESSION_DO_ENABLED: "true",
+  });
+  await durableObject.createSession({
+    ...AUTH,
+    prompt: "public question",
+    dataClassification: "PUBLIC",
+    idempotencyKey: "create-1",
+  });
+
+  await assert.rejects(
+    durableObject.getSummary({ ...AUTH, sessionId: "session-2" }),
+    (error) => error.message === DO_IDENTITY_MISMATCH,
+  );
+  await assert.rejects(
+    durableObject.beginDispatch({
+      ...AUTH,
+      sessionId: "session-2",
+      stageId: "analysis",
+      reservationId: "reservation-analysis",
+      providerId: "provider-1",
+      idempotencyKey: "dispatch-analysis",
+    }),
+    (error) => error.message === DO_IDENTITY_MISMATCH,
+  );
+});
+
+test("client-supplied now cannot move the dispatch lease or event clock", async () => {
+  const { ctx } = createFakeDurableObjectContext();
+  const durableObject = new CouncilSessionDurableObject(ctx, {
+    COUNCIL_SESSION_DO_ENABLED: "true",
+  });
+
+  const before = Date.now();
+  await durableObject.createSession({
+    ...AUTH,
+    prompt: "public question",
+    dataClassification: "PUBLIC",
+    idempotencyKey: "create-1",
+    now: 0,
+  });
+  const intent = await durableObject.beginDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    idempotencyKey: "dispatch-analysis",
+    now: 0,
+  });
+  const after = Date.now();
+
+  const leaseMs = 2 * 60 * 1000;
+  assert.ok(intent.alarmDueMs >= before + leaseMs, "lease must use server time");
+  assert.ok(intent.alarmDueMs <= after + leaseMs, "lease must not use the spoofed time");
+
+  const replay = await durableObject.beginDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    idempotencyKey: "dispatch-analysis",
+    now: Date.now() + 10 * 365 * 24 * 60 * 60 * 1000,
+  });
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.alarmDueMs, intent.alarmDueMs);
+
+  await durableObject.completeDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    outcome: outcome("analysis"),
+    idempotencyKey: "complete-analysis",
+    now: 0,
+  });
+
+  const events = (await durableObject.readEvents({ ...AUTH, limit: 200 })).events;
+  const created = events.find((event) => event.type === "session.created");
+  const completed = events.find((event) => event.type === "stage.completed");
+  assert.ok(created.createdAtMs >= before);
+  assert.ok(completed.createdAtMs >= before);
+  assert.equal(ctx.storage.alarmTime, null);
+});
+
+test("CAS success is independent of the rowsWritten billing counter", async () => {
+  // rowsWritten can include index writes. A fake that reports 97 extra writes
+  // must not make any UPDATE ... RETURNING CAS look like a conflict.
+  const { ctx } = createFakeDurableObjectContext({ rowsWrittenBias: 97 });
+  const durableObject = new CouncilSessionDurableObject(ctx, {
+    COUNCIL_SESSION_DO_ENABLED: "true",
+  });
+
+  await durableObject.createSession({
+    ...AUTH,
+    prompt: "public question",
+    dataClassification: "PUBLIC",
+    idempotencyKey: "create-1",
+  });
+  await durableObject.beginDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    idempotencyKey: "dispatch-analysis",
+  });
+  const completed = await durableObject.completeDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    outcome: outcome("analysis"),
+    idempotencyKey: "complete-analysis",
+  });
+
+  assert.equal(completed.status, "active");
+  assert.equal(completed.completedStageCount, 1);
+  const events = (await durableObject.readEvents({ ...AUTH, limit: 200 })).events;
+  assert.deepEqual(events.map((event) => event.type), [
+    "session.created",
+    "stage.dispatch.intent",
+    "stage.completed",
+  ]);
+});
+
+test("alarm reschedules store errors a bounded number of times and records exhaustion", async () => {
+  const { db, ctx } = createFakeDurableObjectContext();
+  const durableObject = new CouncilSessionDurableObject(ctx, {
+    COUNCIL_SESSION_DO_ENABLED: "true",
+  });
+  await durableObject.createSession({
+    ...AUTH,
+    prompt: "public question",
+    dataClassification: "PUBLIC",
+    idempotencyKey: "create-1",
+  });
+  await durableObject.beginDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    idempotencyKey: "dispatch-analysis",
+  });
+
+  // A dispatching session with no dispatching intent makes handleAlarm throw
+  // RECOVERY_STATE_INCONSISTENT on every delivery.
+  db.exec("DELETE FROM council_dispatch_intent");
+  db.exec("UPDATE council_session SET alarm_due_ms = 1");
+  const before = Date.now();
+
+  for (let attempt = 1; attempt <= ALARM_ERROR_MAX_ATTEMPTS; attempt += 1) {
+    await durableObject.alarm();
+    assert.ok(ctx.storage.alarmTime > before, `attempt ${attempt} should reschedule`);
+    const state = await ctx.storage.get(ALARM_ERROR_STATE_KEY);
+    assert.equal(state.attempts, attempt);
+    assert.equal(state.exhausted, false);
+    assert.equal(state.code, "RECOVERY_STATE_INCONSISTENT");
+  }
+
+  await durableObject.alarm();
+  assert.equal(ctx.storage.alarmTime, null);
+  const exhausted = await ctx.storage.get(ALARM_ERROR_STATE_KEY);
+  assert.equal(exhausted.attempts, ALARM_ERROR_MAX_ATTEMPTS + 1);
+  assert.equal(exhausted.exhausted, true);
+  assert.equal(exhausted.code, "RECOVERY_STATE_INCONSISTENT");
+
+  const row = db.prepare(
+    "SELECT status, alarm_due_ms FROM council_session WHERE session_id = ?",
+  ).get(AUTH.sessionId);
+  assert.equal(row.status, "dispatching");
+  assert.equal(row.alarm_due_ms, 1);
+});
+
+test("alarm clears the error marker after a successful delivery", async () => {
+  const { db, ctx } = createFakeDurableObjectContext();
+  const durableObject = new CouncilSessionDurableObject(ctx, {
+    COUNCIL_SESSION_DO_ENABLED: "true",
+  });
+  await durableObject.createSession({
+    ...AUTH,
+    prompt: "public question",
+    dataClassification: "PUBLIC",
+    idempotencyKey: "create-1",
+  });
+  await durableObject.beginDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    idempotencyKey: "dispatch-analysis",
+  });
+
+  db.exec("DELETE FROM council_dispatch_intent");
+  db.exec("UPDATE council_session SET alarm_due_ms = 1");
+  await durableObject.alarm();
+  assert.ok(await ctx.storage.get(ALARM_ERROR_STATE_KEY));
+
+  db.exec("UPDATE council_session SET status = 'active', alarm_due_ms = NULL");
+  await durableObject.alarm();
+  assert.equal(await ctx.storage.get(ALARM_ERROR_STATE_KEY), undefined);
+  assert.equal(ctx.storage.alarmTime, null);
+});
+
+test("alarm refuses to process a session when ctx.id.name does not match", async () => {
+  const { db, ctx } = createFakeDurableObjectContext();
+  const durableObject = new CouncilSessionDurableObject(ctx, {
+    COUNCIL_SESSION_DO_ENABLED: "true",
+  });
+  await durableObject.createSession({
+    ...AUTH,
+    prompt: "public question",
+    dataClassification: "PUBLIC",
+    idempotencyKey: "create-1",
+  });
+  await durableObject.beginDispatch({
+    ...AUTH,
+    stageId: "analysis",
+    reservationId: "reservation-analysis",
+    providerId: "provider-1",
+    idempotencyKey: "dispatch-analysis",
+  });
+
+  ctx.id.name = sessionObjectKey("tenant-b", AUTH.sessionId);
+  db.exec("UPDATE council_session SET alarm_due_ms = 1");
+  const before = Date.now();
+  await durableObject.alarm();
+
+  const row = db.prepare(
+    "SELECT status FROM council_session WHERE session_id = ?",
+  ).get(AUTH.sessionId);
+  assert.equal(row.status, "dispatching");
+  const state = await ctx.storage.get(ALARM_ERROR_STATE_KEY);
+  assert.equal(state.code, DO_IDENTITY_MISMATCH);
+  assert.ok(ctx.storage.alarmTime > before);
 });
 
 test("Durable Object is disabled by default and exposes no public mutation route", async () => {

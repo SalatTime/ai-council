@@ -7,16 +7,36 @@
  *
  * The class is disabled unless COUNCIL_SESSION_DO_ENABLED is explicitly "true".
  * No committed configuration sets that variable.
+ *
+ * Safety boundaries enforced here, not by callers:
+ * - The object id name must equal sessionObjectKey(tenantId, sessionId).
+ * - Client-supplied timestamps are discarded; the server clock is used.
+ * - alarm() catches store errors and reschedules a bounded number of times.
+ *   It never dispatches or retries a provider.
  */
 
 import { DurableObject } from "cloudflare:workers";
 import {
   createCouncilSessionStore,
   initializeCouncilSessionSchema,
+  sessionObjectKey,
 } from "../src/council-session-store.js";
 
 const DISABLED_CODE = "COUNCIL_SESSION_DO_DISABLED";
 const NOT_WIRED_CODE = "COUNCIL_SESSION_DO_NOT_WIRED";
+
+export const DO_IDENTITY_MISMATCH = "COUNCIL_SESSION_DO_IDENTITY_MISMATCH";
+export const DO_IDENTITY_UNAVAILABLE = "COUNCIL_SESSION_DO_IDENTITY_UNAVAILABLE";
+export const ALARM_ERROR_STATE_KEY = "council-session-alarm-error-v1";
+export const ALARM_ERROR_MAX_ATTEMPTS = 6;
+export const ALARM_ERROR_BASE_DELAY_MS = 60_000;
+export const ALARM_ERROR_MAX_DELAY_MS = 60 * 60_000;
+
+function adapterError(code) {
+  const error = new Error(code);
+  error.code = code;
+  return error;
+}
 
 function json(status, payload) {
   return new Response(JSON.stringify(payload), {
@@ -46,10 +66,10 @@ function createDoSql(database) {
     },
     run(query, ...bindings) {
       const cursor = database.exec(query, ...bindings);
-      // Cloudflare documents rowsWritten as a billing counter and requires
-      // cursors to be fully consumed synchronously before the next await.
+      // Consume the cursor synchronously. rowsWritten is a billing counter that
+      // can include index writes, so it is never used as SQLite changes().
       cursor.toArray();
-      return { changes: Number(cursor.rowsWritten ?? 0) };
+      return { rowsWritten: Number(cursor.rowsWritten ?? 0) };
     },
   };
 }
@@ -63,6 +83,11 @@ export class CouncilSessionDurableObject extends DurableObject {
         typeof ctx.storage.transactionSync !== "function") {
       throw new TypeError("Durable Object SQLite storage is required.");
     }
+    if (typeof ctx.storage.get !== "function" ||
+        typeof ctx.storage.put !== "function" ||
+        typeof ctx.storage.delete !== "function") {
+      throw new TypeError("Durable Object key-value storage is required for alarm recovery.");
+    }
     super(ctx, env);
     this.ctx = ctx;
     this.env = env ?? {};
@@ -70,8 +95,12 @@ export class CouncilSessionDurableObject extends DurableObject {
     this.store = createCouncilSessionStore({
       sql: this.#sql,
       transaction: (fn) => ctx.storage.transactionSync(fn),
-      now: () => Date.now(),
+      now: () => this.#serverNow(),
     });
+  }
+
+  #serverNow() {
+    return Date.now();
   }
 
   #ensureInitialized() {
@@ -84,39 +113,66 @@ export class CouncilSessionDurableObject extends DurableObject {
     if (this.env.COUNCIL_SESSION_DO_ENABLED !== "true") {
       throw new Error(DISABLED_CODE);
     }
+  }
+
+  #assertObjectIdentity(tenantId, sessionId) {
+    const name = this.ctx?.id?.name;
+    if (typeof name !== "string" || name.length === 0) {
+      throw adapterError(DO_IDENTITY_UNAVAILABLE);
+    }
+    const expected = sessionObjectKey(tenantId, sessionId);
+    if (name !== expected) {
+      throw adapterError(DO_IDENTITY_MISMATCH);
+    }
+  }
+
+  // Drop any caller-supplied timestamp and stamp the request with the server
+  // clock, so a client cannot move lease expiry, recovery, or alarm decisions.
+  #rpcInput(input) {
+    return { ...input, now: this.#serverNow() };
+  }
+
+  #prepare(input) {
+    this.#assertEnabled();
+    this.#assertObjectIdentity(input?.tenantId, input?.sessionId);
     this.#ensureInitialized();
   }
 
   async createSession(input) {
-    this.#assertEnabled();
-    return this.store.createSession(input);
+    const payload = this.#rpcInput(input);
+    this.#prepare(payload);
+    return this.store.createSession(payload);
   }
 
   async getSummary(input) {
-    this.#assertEnabled();
-    return this.store.getSummary(input);
+    const payload = this.#rpcInput(input);
+    this.#prepare(payload);
+    return this.store.getSummary(payload);
   }
 
   async readEvents(input) {
-    this.#assertEnabled();
-    return this.store.readEvents(input);
+    const payload = this.#rpcInput(input);
+    this.#prepare(payload);
+    return this.store.readEvents(payload);
   }
 
   async getProviderHolds(input) {
-    this.#assertEnabled();
-    return this.store.getProviderHolds(input);
+    const payload = this.#rpcInput(input);
+    this.#prepare(payload);
+    return this.store.getProviderHolds(payload);
   }
 
   async beginDispatch(input) {
-    this.#assertEnabled();
-    const result = this.store.beginDispatch(input);
+    const payload = this.#rpcInput(input);
+    this.#prepare(payload);
+    const result = this.store.beginDispatch(payload);
     if (result.status === "dispatching") {
       let alarmDueMs = result.alarmDueMs;
       if (result.replayed === true) {
         const summary = this.store.getSummary({
-          tenantId: input.tenantId,
-          subjectId: input.subjectId,
-          sessionId: input.sessionId,
+          tenantId: payload.tenantId,
+          subjectId: payload.subjectId,
+          sessionId: payload.sessionId,
         });
         // A replay can outlive the dispatch it describes. Do not resurrect an
         // alarm for a stage that is no longer in flight.
@@ -135,53 +191,134 @@ export class CouncilSessionDurableObject extends DurableObject {
   }
 
   async completeDispatch(input) {
-    this.#assertEnabled();
-    const result = this.store.completeDispatch(input);
+    const payload = this.#rpcInput(input);
+    this.#prepare(payload);
+    const result = this.store.completeDispatch(payload);
     if (result.status !== "dispatching") await this.ctx.storage.deleteAlarm();
     return result;
   }
 
   async markDispatchUnknown(input) {
-    this.#assertEnabled();
-    const result = this.store.markDispatchUnknown(input);
+    const payload = this.#rpcInput(input);
+    this.#prepare(payload);
+    const result = this.store.markDispatchUnknown(payload);
     if (result.status !== "dispatching") await this.ctx.storage.deleteAlarm();
     return result;
   }
 
   async recoverSession(input) {
-    this.#assertEnabled();
-    const result = this.store.recoverSession(input);
+    const payload = this.#rpcInput(input);
+    this.#prepare(payload);
+    const result = this.store.recoverSession(payload);
     if (result.status !== "dispatching") await this.ctx.storage.deleteAlarm();
     return result;
   }
 
   async resumeSession(input) {
-    this.#assertEnabled();
-    const result = this.store.resumeSession(input);
+    const payload = this.#rpcInput(input);
+    this.#prepare(payload);
+    const result = this.store.resumeSession(payload);
     if (result.status !== "dispatching") await this.ctx.storage.deleteAlarm();
     return result;
+  }
+
+  async #clearAlarmErrorState() {
+    try {
+      await this.ctx.storage.delete(ALARM_ERROR_STATE_KEY);
+    } catch {
+      // Best effort only. The durable session row is the source of truth.
+    }
+  }
+
+  async #rescheduleAfterAlarmError(error) {
+    const nowMs = this.#serverNow();
+    const code = typeof error?.code === "string" ? error.code : "ALARM_HANDLER_ERROR";
+    let attempts = 1;
+    try {
+      const previous = await this.ctx.storage.get(ALARM_ERROR_STATE_KEY);
+      if (previous && Number.isSafeInteger(previous.attempts)) {
+        attempts = previous.attempts + 1;
+      }
+    } catch {
+      // Fall through with attempts = 1.
+    }
+
+    if (attempts > ALARM_ERROR_MAX_ATTEMPTS) {
+      try {
+        await this.ctx.storage.put(ALARM_ERROR_STATE_KEY, {
+          attempts,
+          code,
+          exhausted: true,
+          atMs: nowMs,
+        });
+      } catch {
+        // No durable marker available; operators still see the original error.
+      }
+      try {
+        await this.ctx.storage.deleteAlarm();
+      } catch {
+        // Nothing else can be done here without throwing out of alarm().
+      }
+      return;
+    }
+
+    const delay = Math.min(
+      ALARM_ERROR_BASE_DELAY_MS * 2 ** (attempts - 1),
+      ALARM_ERROR_MAX_DELAY_MS,
+    );
+    const nextDueMs = nowMs + delay;
+    try {
+      await this.ctx.storage.put(ALARM_ERROR_STATE_KEY, {
+        attempts,
+        code,
+        exhausted: false,
+        atMs: nowMs,
+        nextDueMs,
+      });
+      await this.ctx.storage.setAlarm(nextDueMs);
+    } catch {
+      // A failed reschedule must not throw out of alarm() and burn the
+      // runtime retry budget. The marker above is the last recovery signal.
+      try {
+        await this.ctx.storage.deleteAlarm();
+      } catch {
+        // Ignore a secondary failure.
+      }
+    }
   }
 
   async alarm() {
     if (this.env.COUNCIL_SESSION_DO_ENABLED !== "true") {
       // Do not leave a repeating alarm on a disabled prototype.
-      await this.ctx.storage.deleteAlarm();
+      try {
+        await this.ctx.storage.deleteAlarm();
+      } catch {
+        // A disabled object must not throw out of alarm().
+      }
       return;
     }
-    this.#ensureInitialized();
-    const identity = this.store.getSessionIdentity();
-    if (!identity) {
-      await this.ctx.storage.deleteAlarm();
-      return;
-    }
-    const result = this.store.handleAlarm({
-      sessionId: identity.sessionId,
-      now: Date.now(),
-    });
-    if (result.action === "reschedule") {
-      await this.ctx.storage.setAlarm(result.alarmDueMs);
-    } else {
-      await this.ctx.storage.deleteAlarm();
+
+    try {
+      this.#ensureInitialized();
+      const identity = this.store.getSessionIdentity();
+      if (!identity) {
+        await this.#clearAlarmErrorState();
+        await this.ctx.storage.deleteAlarm();
+        return;
+      }
+      this.#assertObjectIdentity(identity.tenantId, identity.sessionId);
+      const result = this.store.handleAlarm({
+        sessionId: identity.sessionId,
+        now: this.#serverNow(),
+      });
+      await this.#clearAlarmErrorState();
+      if (result.action === "reschedule") {
+        await this.ctx.storage.setAlarm(result.alarmDueMs);
+      } else {
+        await this.ctx.storage.deleteAlarm();
+      }
+    } catch (error) {
+      await this.#rescheduleAfterAlarmError(error);
     }
   }
 

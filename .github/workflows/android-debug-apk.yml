@@ -80,6 +80,13 @@ jobs:
           AICOUNCIL_STREAM_ENABLED: ${{ vars.AICOUNCIL_STREAM_ENABLED }}
           AICOUNCIL_API_BASE_URL: ${{ vars.AICOUNCIL_API_BASE_URL }}
         run: node scripts/write-council-config.js
+      - name: Prepare optional Auth0 Native configuration
+        env:
+          AUTH0_ENABLED: ${{ vars.AUTH0_ENABLED }}
+          AUTH0_DOMAIN: ${{ vars.AUTH0_DOMAIN }}
+          AUTH0_CLIENT_ID: ${{ vars.AUTH0_CLIENT_ID }}
+          AUTH0_AUDIENCE: ${{ vars.AUTH0_AUDIENCE }}
+        run: node scripts/write-auth0-config.js
       - name: Run syntax, packaging, and existing tests
         run: |
           npm run check

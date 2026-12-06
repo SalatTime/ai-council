@@ -19,7 +19,7 @@
 
 ## طريقة الاختبار المعتمدة
 
-PR #2 يستهدف `main` مباشرة، وتم تحديث فرعه إلى أحدث main. يحتوي التغيير على Worker مستقل `ai-council-staging-migrator` مع D1 binding واحد فقط باسم `STAGING_DB` يشير إلى staging. لا يملك GitHub Actions صلاحية نشر Worker أو Cloudflare API token؛ يستخدم GitHub OIDC قصير العمر ومقيّدًا بهوية المستودع والفرع والـ workflow والبيئة.
+PR #2 يستهدف `main` مباشرة، وتم تحديث فرعه إلى أحدث main. يحتوي التغيير على Worker معزول ومستقل `ai-council-staging-migrator` مع D1 binding واحد فقط باسم `STAGING_DB` يشير إلى staging. لا يملك GitHub Actions صلاحية نشر Worker أو Cloudflare API token؛ يستخدم GitHub OIDC قصير العمر ومقيّدًا بهوية المستودع والفرع والـ workflow والبيئة.
 
 بعد مراجعة ودمج كود PR #2، يقوم المالك فقط بالخطوات التالية:
 

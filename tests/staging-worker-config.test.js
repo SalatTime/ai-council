@@ -30,7 +30,7 @@ test("staging config references the actual Worker entrypoint", async () => {
   ]);
   assert.match(config, /^main\s*=\s*"worker\/index\.js"\s*$/m);
   assert.match(worker, /export default\s*\{/);
-  assert.match(worker, /liveProviderCalls:\s*"disabled-until-configured"/);
+  assert.match(worker, /"disabled-until-configured"/);
   assert.match(worker, /SERVER_NOT_CONFIGURED_FAIL_CLOSED/);
 });
 

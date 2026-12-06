@@ -29,6 +29,7 @@ The registry starts fail-closed: newly discovered providers are quarantined as `
 
 - [Project roadmap and current implementation status](docs/ROADMAP_AR.md)
 - [Council SSE orchestration endpoint and safety model](docs/COUNCIL_STREAMING_AR.md)
+- [شريحة P6 المحلية بمحرك Mock عبر بوابة الحصة والتسوية](docs/P6_LOCAL_MOCK_VERTICAL_SLICE_AR.md)
 
 - [Phase 1 free-only provider onboarding audit, evidence notes, and owner-side checklist](docs/PROVIDER_ONBOARDING_PHASE1.md)
 

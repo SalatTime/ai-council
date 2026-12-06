@@ -6,12 +6,13 @@
   "description": "Free-only, human-led multi-model deliberation system",
   "scripts": {
     "test": "node --test",
-    "check": "bash -n .github/scripts/staging-migrator-call.sh && node --check src/oidc-auth.js && node --check src/free-only-guard.js && node --check src/free-only-gateway.js && node --check src/d1-quota-ledger.js && node --check src/d1-provider-repository.js && node --check src/provider-registry.js && node --check src/provider-adapters.js && node --check src/cloudflare-workers-ai-adapter.js && node --check src/council-orchestrator.js && node --check src/council-session-store.js && node --check worker/index.js && node --check worker/council-session-do.js && node --check worker/staging-migrator.js && node --check worker/staging-migrator-auth.js && node --check worker/staging-migrator-migrations.js && node --check worker/staging-migrator-smoke.js && node --check scripts/check-provider-registry.js && node --check web/council-stream.js && node --check scripts/write-council-config.js && node --check web/app.js && node --check web/auth-bridge.js && node --check scripts/write-auth0-config.js",
+    "check": "bash -n .github/scripts/staging-migrator-call.sh && node --check src/oidc-auth.js && node --check src/free-only-guard.js && node --check src/free-only-gateway.js && node --check src/d1-quota-ledger.js && node --check src/d1-provider-repository.js && node --check src/provider-registry.js && node --check src/provider-adapters.js && node --check src/cloudflare-workers-ai-adapter.js && node --check src/council-orchestrator.js && node --check src/council-session-store.js && node --check worker/index.js && node --check worker/council-session-do.js && node --check worker/staging-migrator.js && node --check worker/staging-migrator-auth.js && node --check worker/staging-migrator-migrations.js && node --check worker/staging-migrator-smoke.js && node --check scripts/check-provider-registry.js && node --check web/council-stream.js && node --check scripts/write-council-config.js && node --check web/app.js && node --check web/auth-bridge.js && node --check scripts/write-auth0-config.js && node --check tests/local-mock-vertical-slice.test.js",
     "registry:check": "node scripts/check-provider-registry.js",
     "ui:check": "node --test tests/ui-responsive.test.js",
     "android:sync": "cap sync android",
     "android:build:debug": "npm run android:sync && cd android && ./gradlew assembleDebug",
-    "android:check": "node --test tests/android-packaging.test.js"
+    "android:check": "node --test tests/android-packaging.test.js",
+    "mock:check": "node --test tests/local-mock-vertical-slice.test.js"
   },
   "engines": {
     "node": ">=18"

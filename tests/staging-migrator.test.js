@@ -12,6 +12,7 @@ import {
   planMigrations,
   splitSqlStatements,
   validateMigrationSql,
+  verifyFinalSchema,
 } from "../worker/staging-migrator-migrations.js";
 import {
   createD1QueryBudget,
@@ -374,6 +375,7 @@ test("validates every committed project migration into D1 batch statements", asy
     "0007_atomic_quota_audit.sql",
     "0008_dispatch_phase_reconciliation.sql",
     "0009_resource_quota_units.sql",
+    "0010_provider_auth_mode.sql",
   ];
   for (const name of names) {
     const sql = await readFile(new URL("../migrations/" + name, import.meta.url), "utf8");
@@ -381,6 +383,70 @@ test("validates every committed project migration into D1 batch statements", asy
     assert.ok(statements.length > 0, name);
     assert.ok(statements.length <= 100, name);
   }
+});
+
+test("final staging schema requires auth_mode and both adapter-mismatch triggers", async () => {
+  const names = [
+    "provider_controls", "provider_quota_windows", "quota_reservations",
+    "provider_models", "provider_audit_events", "d1_migrations",
+    "staging_migration_hashes", "provider_controls_free_only_insert",
+    "provider_controls_free_only_update", "quota_reservations_no_parallel_pending",
+    "quota_reservations_after_unknown_audit", "quota_reservations_validate_unit_settlement",
+    "quota_reservations_after_unit_overrun", "provider_models_auth_mode_insert",
+    "provider_models_auth_mode_update",
+  ];
+  const db = {
+    prepare(sql) {
+      return {
+        async all() {
+          if (sql.includes("sqlite_master")) {
+            return { success: true, results: names.map((name) => ({
+              name,
+              type: name.startsWith("provider_models_auth_mode") ||
+                name.startsWith("provider_controls_") ||
+                name.startsWith("quota_reservations_") ? "trigger" : "table",
+            })) };
+          }
+          if (sql === "SELECT auth_mode FROM provider_models LIMIT 0") {
+            return { success: true, results: [] };
+          }
+          throw new Error("Unexpected schema verification query");
+        },
+      };
+    },
+  };
+  const result = await verifyFinalSchema(db);
+  assert.equal(result.providerAuthMode, "verified");
+});
+
+test("final staging schema fails closed when provider auth_mode is missing", async () => {
+  const names = [
+    "provider_controls", "provider_quota_windows", "quota_reservations",
+    "provider_models", "provider_audit_events", "d1_migrations",
+    "staging_migration_hashes", "provider_controls_free_only_insert",
+    "provider_controls_free_only_update", "quota_reservations_no_parallel_pending",
+    "quota_reservations_after_unknown_audit", "quota_reservations_validate_unit_settlement",
+    "quota_reservations_after_unit_overrun", "provider_models_auth_mode_insert",
+    "provider_models_auth_mode_update",
+  ];
+  const db = {
+    prepare(sql) {
+      return {
+        async all() {
+          if (sql.includes("sqlite_master")) {
+            return { success: true, results: names.map((name) => ({
+              name,
+              type: name.startsWith("provider_models_auth_mode") ||
+                name.startsWith("provider_controls_") ||
+                name.startsWith("quota_reservations_") ? "trigger" : "table",
+            })) };
+          }
+          throw new Error("no such column: auth_mode");
+        },
+      };
+    },
+  };
+  await assert.rejects(verifyFinalSchema(db), /STAGING_PROVIDER_AUTH_MODE_SCHEMA_MISSING/);
 });
 
 test("refuses migrations that alter migrator control tables or use transaction control", () => {
@@ -424,13 +490,37 @@ test("rejects a migration sequence gap", async () => {
   );
 });
 
-test("health route discloses no database details and requires no D1 access", async () => {
+test("migrator health fails closed when no staging database binding exists", async () => {
   const worker = createStagingMigrator({ now: () => now, fetchImpl: jwksFetch() });
   const response = await worker.fetch(new Request("https://migrator.example/health"), {});
   const body = await response.json();
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 503);
   assert.equal(body.mode, "staging-only");
+  assert.equal(body.databaseBound, false);
+  assert.equal(body.stagingGuardVerified, false);
   assert.equal(body.cloudflareApiTokenStored, false);
+});
+
+test("migrator health verifies the exact staging marker before reporting healthy", async () => {
+  const worker = createStagingMigrator({ now: () => now, fetchImpl: jwksFetch() });
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        first: async () => ({ marker: STAGING_GUARD_VALUE }),
+        all: async () => ({ success: true, results: [] }),
+      };
+    },
+    batch: async () => [],
+  };
+  const response = await worker.fetch(
+    new Request("https://migrator.example/health"),
+    { STAGING_DB: db },
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.databaseBound, true);
+  assert.equal(body.stagingGuardVerified, true);
 });
 
 test("rejects malformed requests and bearer tokens before touching D1", async () => {

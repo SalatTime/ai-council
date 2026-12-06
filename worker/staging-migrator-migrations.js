@@ -410,12 +410,20 @@ export async function verifyFinalSchema(db) {
     "trigger:quota_reservations_after_unknown_audit",
     "trigger:quota_reservations_validate_unit_settlement",
     "trigger:quota_reservations_after_unit_overrun",
+    "trigger:provider_models_auth_mode_insert",
+    "trigger:provider_models_auth_mode_update",
   ];
   if (required.some((name) => !found.has(name))) {
     throw new Error("STAGING_SCHEMA_VERIFICATION_FAILED");
   }
+  try {
+    await db.prepare("SELECT auth_mode FROM provider_models LIMIT 0").all();
+  } catch {
+    throw new Error("STAGING_PROVIDER_AUTH_MODE_SCHEMA_MISSING");
+  }
   return {
     tables: result.results.filter((row) => row.type === "table").length,
     triggers: result.results.filter((row) => row.type === "trigger").length,
+    providerAuthMode: "verified",
   };
 }

@@ -268,7 +268,7 @@ test("CI workflow builds a debug APK on a free GitHub-hosted runner with only op
   assert.ok(workflow.includes("AUTH0_CLIENT_ID: ${{ vars.AUTH0_CLIENT_ID }}"));
   assert.ok(workflow.includes("AUTH0_AUDIENCE: ${{ vars.AUTH0_AUDIENCE }}"));
   assert.ok(workflow.includes('"worker/**"'));
-  assert.ok(workflow.includes('"tests/worker-entry.test.js"'));
+  assert.ok(workflow.includes('"tests/**"'));
   assert.ok(workflow.includes('"migrations/**"'));
   assert.doesNotMatch(workflow, /cloudflare|wrangler|\bnpx\s+.*deploy\b|wrangler\s+deploy/i);
 });

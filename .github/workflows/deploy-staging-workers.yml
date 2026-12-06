@@ -1,0 +1,123 @@
+name: Deploy isolated staging Workers
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deploy the isolated migrator first, or the API Worker after staging migrations pass
+        required: true
+        type: choice
+        options:
+          - migrator
+          - runtime
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ai-council-staging-worker-deploy
+  cancel-in-progress: false
+
+env:
+  STAGING_MIGRATOR_URL: "https://ai-council-staging-migrator.scriblith.workers.dev"
+  BILLING_ACK_EXPECTED: "verified-workers-free-no-paid-path-v1"
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
+  deploy-migrator:
+    if: github.ref == 'refs/heads/main' && inputs.target == 'migrator'
+    needs: [validate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging-worker-deploy
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      STAGING_BILLING_NO_PAID_PATH_ACK: ${{ vars.STAGING_BILLING_NO_PAID_PATH_ACK }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Require explicit free-plan and no-paid-path verification
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing protected CLOUDFLARE_API_TOKEN secret."; exit 1; }
+          test "$STAGING_BILLING_NO_PAID_PATH_ACK" = "$BILLING_ACK_EXPECTED" || {
+            echo "Verify the Cloudflare account is on Workers Free and has no paid path/auto-recharge, then set the protected environment variable STAGING_BILLING_NO_PAID_PATH_ACK."
+            exit 1
+          }
+      - name: Validate deploy bundle without publishing
+        run: npx --yes wrangler@4.171.0 deploy --dry-run --config wrangler.staging-migrator.toml
+      - name: Deploy staging-only migration Worker
+        run: npx --yes wrangler@4.171.0 deploy --config wrangler.staging-migrator.toml
+      - name: Verify the remote staging guard
+        run: |
+          health="$(curl --proto '=https' --tlsv1.2 --fail --silent --show-error "$STAGING_MIGRATOR_URL/health")"
+          printf '%s' "$health" | jq --exit-status '.service == "ai-council-staging-migrator" and .databaseBound == true and .stagingGuardVerified == true'
+
+  deploy-runtime:
+    if: github.ref == 'refs/heads/main' && inputs.target == 'runtime'
+    needs: [validate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging-worker-deploy
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      STAGING_BILLING_NO_PAID_PATH_ACK: ${{ vars.STAGING_BILLING_NO_PAID_PATH_ACK }}
+      OIDC_ISSUER: ${{ vars.OIDC_ISSUER }}
+      OIDC_AUDIENCE: ${{ vars.OIDC_AUDIENCE }}
+      OIDC_JWKS_URL: ${{ vars.OIDC_JWKS_URL }}
+      OIDC_ALLOWED_SUBJECTS: ${{ vars.OIDC_ALLOWED_SUBJECTS }}
+      OIDC_ALLOWED_CLIENT_IDS: ${{ vars.OIDC_ALLOWED_CLIENT_IDS }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Require billing, deploy credential, and OIDC configuration
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing protected CLOUDFLARE_API_TOKEN secret."; exit 1; }
+          test "$STAGING_BILLING_NO_PAID_PATH_ACK" = "$BILLING_ACK_EXPECTED" || {
+            echo "Cloudflare Free/no-paid-path verification is required before staging deployment."
+            exit 1
+          }
+          for name in OIDC_ISSUER OIDC_AUDIENCE OIDC_JWKS_URL OIDC_ALLOWED_SUBJECTS OIDC_ALLOWED_CLIENT_IDS; do
+            test -n "${!name}" || { echo "Missing protected environment variable: $name"; exit 1; }
+          done
+      - name: Require a successful staging migration and remote smoke run for this exact commit
+        run: |
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/staging-migrate.yml/runs?branch=main&per_page=30" \
+            --jq ".workflow_runs[] | select(.event == \"workflow_dispatch\" and .head_sha == \"$GITHUB_SHA\" and .conclusion == \"success\") | .id" | head -n 1)"
+          test -n "$run_id" || {
+            echo "No successful staging plan/apply/smoke workflow exists for this exact main commit."
+            exit 1
+          }
+          health="$(curl --proto '=https' --tlsv1.2 --fail --silent --show-error "$STAGING_MIGRATOR_URL/health")"
+          printf '%s' "$health" | jq --exit-status '.databaseBound == true and .stagingGuardVerified == true'
+      - name: Validate runtime Worker bundle without publishing
+        run: npx --yes wrangler@4.171.0 deploy --dry-run --config wrangler.staging.toml --var "OIDC_ISSUER:$OIDC_ISSUER" --var "OIDC_AUDIENCE:$OIDC_AUDIENCE" --var "OIDC_JWKS_URL:$OIDC_JWKS_URL" --var "OIDC_ALLOWED_SUBJECTS:$OIDC_ALLOWED_SUBJECTS" --var "OIDC_ALLOWED_CLIENT_IDS:$OIDC_ALLOWED_CLIENT_IDS"
+      - name: Deploy staging API Worker
+        run: npx --yes wrangler@4.171.0 deploy --config wrangler.staging.toml --var "OIDC_ISSUER:$OIDC_ISSUER" --var "OIDC_AUDIENCE:$OIDC_AUDIENCE" --var "OIDC_JWKS_URL:$OIDC_JWKS_URL" --var "OIDC_ALLOWED_SUBJECTS:$OIDC_ALLOWED_SUBJECTS" --var "OIDC_ALLOWED_CLIENT_IDS:$OIDC_ALLOWED_CLIENT_IDS"
+      - name: Verify runtime diagnostics
+        run: |
+          health="$(curl --proto '=https' --tlsv1.2 --fail --silent --show-error "https://ai-council-staging.scriblith.workers.dev/health")"
+          printf '%s' "$health" | jq --exit-status '.service == "ai-council" and .apiReady == true and .bindings.database == true and .bindings.workersAi == true and .bindings.oidc == true and .bindings.schema == true'

@@ -7,6 +7,8 @@
     window.Capacitor.Plugins &&
     window.Capacitor.Plugins.CouncilAuth;
 
+  let authenticated = false;
+
   function isConfigured() {
     return Boolean(
       config &&
@@ -36,19 +38,32 @@
 
   window.AICouncilAuth = Object.freeze({
     isConfigured,
+    isAuthenticated() {
+      return authenticated;
+    },
     async getStatus() {
-      if (!isConfigured()) return { configured: false, authenticated: false };
+      if (!isConfigured()) {
+        authenticated = false;
+        return { configured: false, authenticated: false };
+      }
       const status = await callNative("getStatus");
+      authenticated = status.configured === true && status.authenticated === true;
       return {
         configured: status.configured === true,
-        authenticated: status.authenticated === true
+        authenticated
       };
     },
     async login() {
-      return callNative("login");
+      await callNative("login");
+      authenticated = true;
+      window.dispatchEvent(new Event("aicouncil-auth-state-changed"));
+      return { authenticated: true };
     },
     async logout() {
-      return callNative("logout");
+      const result = await callNative("logout");
+      authenticated = false;
+      window.dispatchEvent(new Event("aicouncil-auth-state-changed"));
+      return result;
     },
     async getAccessToken() {
       const result = await callNative("getAccessToken");
@@ -65,7 +80,13 @@
   });
 
   if (nativePlugin && typeof nativePlugin.addListener === "function") {
-    Promise.resolve(nativePlugin.addListener("authStateChanged", () => {
+    Promise.resolve(nativePlugin.addListener("authStateChanged", async () => {
+      try {
+        const status = await nativePlugin.getStatus();
+        authenticated = status.configured === true && status.authenticated === true;
+      } catch {
+        authenticated = false;
+      }
       window.dispatchEvent(new Event("aicouncil-auth-state-changed"));
     })).catch(() => {});
   }

@@ -207,8 +207,11 @@ export function createCouncilOrchestrator({
       stopHeartbeat();
     };
     if (request.signal) {
+      // Register first, then re-check: an abort between the two steps would
+      // otherwise be missed because an already-aborted signal does not replay
+      // its event to a listener added afterward.
+      request.signal.addEventListener("abort", abortStream, { once: true });
       if (request.signal.aborted) abortStream();
-      else request.signal.addEventListener("abort", abortStream, { once: true });
     }
     const stream = new ReadableStream({
       async start(controller) {
@@ -219,6 +222,7 @@ export function createCouncilOrchestrator({
             return true;
           } catch {
             cancelled = true;
+            stopHeartbeat();
             return false;
           }
         };
@@ -334,6 +338,7 @@ export function createCouncilOrchestrator({
         // provider may still complete and consume quota; this cannot recall it.
         cancelled = true;
         stopHeartbeat();
+        if (request.signal) request.signal.removeEventListener("abort", abortStream);
       },
     });
 

@@ -10,6 +10,8 @@ function makeD1({
   schemaError = null,
   runErrors = [],
   changes = [],
+  candidateResults = [],
+  eligibilityError = null,
 } = {}) {
   const runs = [];
   const allCalls = [];
@@ -29,6 +31,10 @@ function makeD1({
         async all() {
           allCalls.push({ sql, values: this.values });
           if (schemaError) throw schemaError;
+          if (sql.includes("JOIN provider_controls p") && sql.includes("FROM provider_models m")) {
+            if (eligibilityError) throw eligibilityError;
+            return { success: true, results: candidateResults };
+          }
           return { success: true, results: [] };
         },
         async run() {
@@ -126,6 +132,10 @@ test("health route reports missing staging bindings honestly without provider ca
   const body = await response.json();
   assert.equal(response.status, 503);
   assert.equal(body.mode, "staging-runtime");
+  assert.equal(body.status, "ok");
+  assert.equal(body.runtimeReady, false);
+  assert.equal(body.inferenceReady, false);
+  assert.equal(body.providerEligible, null);
   assert.equal(body.apiReady, false);
   assert.equal(body.bindings.database, false);
   assert.equal(body.liveProviderCalls, "disabled-until-configured");
@@ -146,13 +156,71 @@ test("health route confirms complete staging runtime bindings and auth-mode sche
   });
   const body = await response.json();
   assert.equal(response.status, 200);
+  assert.equal(body.status, "ok");
+  assert.equal(body.runtimeReady, true);
+  assert.equal(body.inferenceReady, false);
+  assert.equal(body.providerEligible, false);
   assert.equal(body.apiReady, true);
   assert.deepEqual(body.bindings, {
     database: true, workersAi: true, oidc: true, schema: true,
   });
-  assert.equal(body.liveProviderCalls, "quota-and-approval-gated");
-  assert.equal(DB.allCalls.length, 4);
+  assert.equal(body.liveProviderCalls, "disabled-until-configured");
+  assert.equal(DB.allCalls.length, 5);
   assert.equal(providerCalls, 0);
+});
+
+test("health reports inference readiness only when an eligible provider exists, without provider calls", async () => {
+  let providerCalls = 0;
+  const DB = makeD1({
+    candidateResults: [{
+      providerId: "staging-candidate-provider",
+      adapterId: "staging-candidate-adapter",
+      authMode: "api_key",
+      privacyMode: "standard",
+      modelId: "staging-candidate-model",
+      familyId: "staging-candidate-family",
+      windowId: "staging-candidate-window",
+      quotaUnit: "tokens",
+      inputUnitsPerToken: 1,
+      outputUnitsPerToken: 1,
+    }],
+  });
+  const response = await worker.fetch(new Request("https://council.example/health"), {
+    DB,
+    AI: { async run() { providerCalls += 1; return {}; } },
+    OIDC_ISSUER: "https://identity.example.test/",
+    OIDC_AUDIENCE: "ai-council-api",
+    OIDC_JWKS_URL: "https://identity.example.test/.well-known/jwks.json",
+    OIDC_ALLOWED_SUBJECTS: "user-123",
+    OIDC_ALLOWED_CLIENT_IDS: "native-mobile-client-id",
+  });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.runtimeReady, true);
+  assert.equal(body.inferenceReady, true);
+  assert.equal(body.providerEligible, true);
+  assert.equal(body.liveProviderCalls, "quota-and-approval-gated");
+  assert.equal(providerCalls, 0);
+  assert.doesNotMatch(JSON.stringify(body), /staging-candidate/);
+});
+
+test("health keeps runtime readiness but never claims inference when eligibility cannot be proven", async () => {
+  const DB = makeD1({ eligibilityError: new Error("no such column: unit_limit") });
+  const response = await worker.fetch(new Request("https://council.example/health"), {
+    DB,
+    AI: { async run() { return {}; } },
+    OIDC_ISSUER: "https://identity.example.test/",
+    OIDC_AUDIENCE: "ai-council-api",
+    OIDC_JWKS_URL: "https://identity.example.test/.well-known/jwks.json",
+    OIDC_ALLOWED_SUBJECTS: "user-123",
+    OIDC_ALLOWED_CLIENT_IDS: "native-mobile-client-id",
+  });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.runtimeReady, true);
+  assert.equal(body.inferenceReady, false);
+  assert.equal(body.providerEligible, null);
+  assert.equal(body.liveProviderCalls, "disabled-until-configured");
 });
 
 test("health route validates OIDC URL configuration without fetching JWKS", async () => {
@@ -174,6 +242,8 @@ test("health route validates OIDC URL configuration without fetching JWKS", asyn
     });
     const body = await response.json();
     assert.equal(response.status, 503);
+    assert.equal(body.runtimeReady, false);
+    assert.equal(body.inferenceReady, false);
     assert.equal(body.apiReady, false);
     assert.equal(body.bindings.oidc, false);
     assert.equal(body.bindings.schema, true);

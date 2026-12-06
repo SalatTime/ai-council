@@ -228,3 +228,35 @@ test("stops scheduling new stages after the client disconnects", async () => {
   assert.equal(text.includes("event: done"), false);
   assert.equal(text.includes("event: error"), false);
 });
+
+test("does not miss an abort that lands while the signal listener is registered", async () => {
+  let gatewayCalls = 0;
+  const handler = createCouncilOrchestrator({
+    authenticate: async () => ({ subjectId: "user-1" }),
+    gateway: async () => {
+      gatewayCalls += 1;
+      return new Response(JSON.stringify({
+        answer: "ok",
+        engine: { providerId: "mock", modelId: "mock-model", familyId: "mock" },
+        usage: { inputTokens: 1, outputTokens: 1 },
+      }), { status: 200 });
+    },
+  });
+
+  const req = request({ prompt: "Public question", dataClassification: "PUBLIC" });
+  const signal = {
+    aborted: false,
+    addEventListener() {
+      // Simulate an abort racing the registration: the already-aborted signal
+      // does not replay the event to the listener that was just added.
+      this.aborted = true;
+    },
+    removeEventListener() {},
+  };
+  Object.defineProperty(req, "signal", { value: signal, configurable: true });
+
+  const response = await handler(req);
+  const text = await response.text();
+  assert.equal(gatewayCalls, 0);
+  assert.equal(text.includes("event: session"), false);
+});

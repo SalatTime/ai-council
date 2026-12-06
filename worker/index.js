@@ -131,18 +131,41 @@ export async function handleWorkerRequest(request, env) {
         schemaReady = false;
       }
     }
-    const apiReady = hasDatabase && hasAiBinding && hasOidc && schemaReady;
-    return withCors(json(apiReady ? 200 : 503, {
+    let providerEligible = null;
+    if (hasDatabase && schemaReady) {
+      try {
+        const candidates = await new D1ProviderRepository(env.DB).selectCandidates({
+          role: "analysis",
+          dataClassification: "PUBLIC",
+          limit: 1,
+          now: Date.now(),
+        });
+        providerEligible = Array.isArray(candidates) && candidates.length > 0;
+      } catch {
+        // The schema exists but eligibility cannot be proven. Never turn that
+        // into a positive readiness claim, and never call a provider here.
+        providerEligible = null;
+      }
+    }
+    const runtimeReady = hasDatabase && hasAiBinding && hasOidc && schemaReady;
+    const inferenceReady = runtimeReady && providerEligible === true;
+    return withCors(json(runtimeReady ? 200 : 503, {
       service: "ai-council",
       mode: "staging-runtime",
-      apiReady,
+      status: "ok",
+      runtimeReady,
+      inferenceReady,
+      // Retained for existing deployment checks; this is runtime configuration,
+      // not proof that an eligible provider can serve inference.
+      apiReady: runtimeReady,
+      providerEligible,
       bindings: {
         database: hasDatabase,
         workersAi: hasAiBinding,
         oidc: hasOidc,
         schema: schemaReady,
       },
-      liveProviderCalls: apiReady ? "quota-and-approval-gated" : "disabled-until-configured",
+      liveProviderCalls: inferenceReady ? "quota-and-approval-gated" : "disabled-until-configured",
     }), origin);
   }
 

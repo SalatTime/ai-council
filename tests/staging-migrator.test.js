@@ -374,6 +374,7 @@ test("validates every committed project migration into D1 batch statements", asy
     "0007_atomic_quota_audit.sql",
     "0008_dispatch_phase_reconciliation.sql",
     "0009_resource_quota_units.sql",
+    "0010_provider_auth_mode.sql",
   ];
   for (const name of names) {
     const sql = await readFile(new URL("../migrations/" + name, import.meta.url), "utf8");

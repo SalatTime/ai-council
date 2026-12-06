@@ -207,6 +207,7 @@ public final class CouncilAuthPlugin extends Plugin {
             WebAuthProvider.login(auth0)
                 .withAudience(REQUIRED_AUDIENCE)
                 .withScope("openid profile")
+                .withScheme("https")
                 // The SDK uses Authorization Code + PKCE and the HTTPS App Link
                 // callback configured by the merged Auth0 Android manifest.
                 // No client secret or offline_access/refresh-token scope is used.

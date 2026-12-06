@@ -158,6 +158,28 @@ public final class CouncilAuthPlugin extends Plugin {
         notifyListeners("authStateChanged", state, true);
     }
 
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        if (loginInProgress) {
+            return;
+        }
+
+        boolean authenticated = false;
+        if (hasValidConfiguration()) {
+            try {
+                SecureCredentialsManager manager = getCredentialsManager();
+                authenticated = manager != null
+                    && manager.hasValidCredentials((long) MIN_TOKEN_TTL_SECONDS);
+            } catch (RuntimeException error) {
+                authenticated = false;
+            }
+        }
+        // This is a local encrypted-store check only: it performs no network
+        // request and does not renew or extend the user's authentication session.
+        notifyAuthenticationState(authenticated);
+    }
+
     @PluginMethod
     public void isConfigured(PluginCall call) {
         JSObject result = new JSObject();

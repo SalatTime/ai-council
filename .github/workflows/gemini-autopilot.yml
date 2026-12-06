@@ -91,7 +91,6 @@ jobs:
               'Return JSON only, matching the response schema.',
               'Choose at most ONE small, non-duplicate task that materially advances a usable Android APK.',
               'Only propose a unified git diff changing exactly one existing file under docs/ or a web/ HTML/CSS file. Never change JavaScript, tests, package files, workflows, migrations, provider registry/adapters, quota or billing logic, auth trust roots, Cloudflare, D1, secrets, or production settings.',
-              'Never change package files, workflows, migrations, provider registry/adapters, quota or billing logic, auth trust roots, Cloudflare, D1, secrets, or production settings.',
               'Do not add dependencies, call external services, or include secrets.',
               'If no safe unique task is clear, set has_work=false and patch to an empty string.',
               'The patch must be applicable with git apply and must not contain binary data, renames, symlinks, or path traversal.',

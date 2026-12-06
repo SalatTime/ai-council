@@ -425,13 +425,37 @@ test("rejects a migration sequence gap", async () => {
   );
 });
 
-test("health route discloses no database details and requires no D1 access", async () => {
+test("migrator health fails closed when no staging database binding exists", async () => {
   const worker = createStagingMigrator({ now: () => now, fetchImpl: jwksFetch() });
   const response = await worker.fetch(new Request("https://migrator.example/health"), {});
   const body = await response.json();
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 503);
   assert.equal(body.mode, "staging-only");
+  assert.equal(body.databaseBound, false);
+  assert.equal(body.stagingGuardVerified, false);
   assert.equal(body.cloudflareApiTokenStored, false);
+});
+
+test("migrator health verifies the exact staging marker before reporting healthy", async () => {
+  const worker = createStagingMigrator({ now: () => now, fetchImpl: jwksFetch() });
+  const db = {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        first: async () => ({ marker: STAGING_GUARD_VALUE }),
+        all: async () => ({ success: true, results: [] }),
+      };
+    },
+    batch: async () => [],
+  };
+  const response = await worker.fetch(
+    new Request("https://migrator.example/health"),
+    { STAGING_DB: db },
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.databaseBound, true);
+  assert.equal(body.stagingGuardVerified, true);
 });
 
 test("rejects malformed requests and bearer tokens before touching D1", async () => {

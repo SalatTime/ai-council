@@ -101,50 +101,66 @@
       "providerId": "cloudflare-workers-ai",
       "displayName": "Cloudflare Workers AI",
       "status": "BILLING_RISK",
-      "reason": "BILLING_RISK: GLM-4.7-Flash is a strong conditional model candidate explicitly listed for Workers Free, with multilingual/function-calling/reasoning support and Cloudflare's standard-inference no-retention/no-training commitments. The user's actual plan, billing/card state, live Neuron quota, and D1 staging access are not verified.",
+      "reason": "CONDITIONAL_CANDIDATE: Cloudflare Workers Free is confirmed active with no payment method on file. Official docs list @cf/zai-org/glm-4.7-flash as available on Workers Free, with a 10,000-Neuron daily free allocation and fail-closed over-limit behavior on Free. Cloudflare documents no training, no product improvement from safety/legal exception data, and zero retention for standard inference. Account-specific remaining Neurons, auto-recharge/paid-path flags, and the actual staging Worker binding remain unverified; keep quarantined until fresh quota evidence and human activation approval.",
       "discoverySources": [
         {
           "url": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
-          "discoveredAt": "2026-12-05",
-          "proofOfFreeAccess": false
+          "discoveredAt": "2026-12-06",
+          "proofOfFreeAccess": true
         },
         {
           "url": "https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/",
-          "discoveredAt": "2026-12-05",
-          "proofOfFreeAccess": false
-        },
-        {
-          "url": "https://developers.cloudflare.com/d1/platform/limits/",
-          "discoveredAt": "2026-12-05",
-          "proofOfFreeAccess": false
-        },
-        {
-          "url": "https://developers.cloudflare.com/d1/reference/faq/",
-          "discoveredAt": "2026-12-05",
-          "proofOfFreeAccess": false
-        },
-        {
-          "url": "https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/",
-          "discoveredAt": "2026-12-05",
-          "proofOfFreeAccess": false
-        },
-        {
-          "url": "https://developers.cloudflare.com/workers/platform/limits/",
-          "discoveredAt": "2026-12-05",
-          "proofOfFreeAccess": false
+          "discoveredAt": "2026-12-06",
+          "proofOfFreeAccess": true
         },
         {
           "url": "https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/",
-          "discoveredAt": "2026-12-05",
-          "proofOfFreeAccess": false
+          "discoveredAt": "2026-12-06",
+          "proofOfFreeAccess": true
         },
         {
           "url": "https://developers.cloudflare.com/workers-ai/platform/data-usage/",
-          "discoveredAt": "2026-12-05",
+          "discoveredAt": "2026-12-06",
           "proofOfFreeAccess": false
         }
       ],
-      "officialEvidence": []
+      "officialEvidence": [
+        {
+          "kind": "pricing",
+          "url": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+          "officialSource": true,
+          "checkedAt": "2026-12-06T01:35:00.000Z",
+          "validUntil": "2026-12-13T01:35:00.000Z"
+        },
+        {
+          "kind": "quota",
+          "url": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+          "officialSource": true,
+          "checkedAt": "2026-12-06T01:35:00.000Z",
+          "validUntil": "2026-12-13T01:35:00.000Z"
+        },
+        {
+          "kind": "privacy_no_training",
+          "url": "https://developers.cloudflare.com/workers-ai/platform/data-usage/",
+          "officialSource": true,
+          "checkedAt": "2026-12-06T01:35:00.000Z",
+          "validUntil": "2026-12-13T01:35:00.000Z"
+        },
+        {
+          "kind": "privacy_no_product_improvement",
+          "url": "https://developers.cloudflare.com/workers-ai/platform/data-usage/",
+          "officialSource": true,
+          "checkedAt": "2026-12-06T01:35:00.000Z",
+          "validUntil": "2026-12-13T01:35:00.000Z"
+        },
+        {
+          "kind": "privacy_zero_retention",
+          "url": "https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/",
+          "officialSource": true,
+          "checkedAt": "2026-12-06T01:35:00.000Z",
+          "validUntil": "2026-12-13T01:35:00.000Z"
+        }
+      ]
     }
   ]
 }

@@ -7,7 +7,7 @@ Adds a guarded, approximately 20-minute Gemini engineering workflow.
 - Gemini is called through the Gemini Developer API directly; no agentic CLI or shell tools are given to the model.
 - The API key exists only in the single bounded request step. It is not included in the prompt, repository artifacts, or later jobs.
 - Gemini receives limited repository context and returns a single-file unified patch.
-- The patch is restricted to existing files under `web/`, `tests/`, or `docs/`.
+- The patch is restricted to existing Markdown files under `docs/` and HTML/CSS files under `web/`. JavaScript and tests are never modified by the model.
 - A separate unprivileged job validates the patch and runs tests without the Gemini key or write token.
 - A final publisher job receives only the validated patch. It does not run repository scripts and has no Gemini key.
 - GitHub write permissions are limited to the publisher job; the Gemini planning job is read-only.

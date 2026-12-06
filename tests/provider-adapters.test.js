@@ -53,3 +53,114 @@ test("adapter registry rejects invalid ids and missing complete()", () => {
   assert.throws(() => createAdapterRegistry([null]), /Adapter entry must be an object/);
   assert.throws(() => createAdapterRegistry("not-an-array"), /must be an array/);
 });
+
+
+import { createGroqBrowserSearchAdapter } from "../src/groq-browser-search-adapter.js";
+import { sanitizePublicSearchQuery } from "../src/public-search-query.js";
+
+test("public search query sanitizer accepts short public queries only", () => {
+  assert.equal(
+    sanitizePublicSearchQuery("  Latest   open-source AI agent research  "),
+    "Latest open-source AI agent research",
+  );
+  assert.equal(sanitizePublicSearchQuery("My email is person@example.com"), null);
+  assert.equal(sanitizePublicSearchQuery("Bearer abcdefghijklmnop"), null);
+  assert.equal(sanitizePublicSearchQuery("مفتاح API: sk-12345678901234567890"), null);
+  assert.equal(sanitizePublicSearchQuery("معلومات داخلية عن مشروعنا"), null);
+  assert.equal(sanitizePublicSearchQuery("x".repeat(513)), null);
+});
+
+test("Groq browser search sends only the minimized public query and returns verified usage and sources", async () => {
+  let sent;
+  const adapter = createGroqBrowserSearchAdapter(async (url, options) => {
+    sent = { url, options, body: JSON.parse(options.body) };
+    return {
+      ok: true,
+      async json() {
+        return {
+          choices: [{
+            message: {
+              content: "ملخص بحث موثق [1].",
+              annotations: [{
+                type: "url_citation",
+                url_citation: {
+                  url: "https://example.org/research",
+                  title: "Primary research",
+                },
+              }],
+            },
+          }],
+          usage: { prompt_tokens: 80, completion_tokens: 45 },
+        };
+      },
+    };
+  });
+  const result = await adapter.complete({
+    apiKey: "server-side-groq-secret",
+    authMode: "api_key",
+    modelId: "openai/gpt-oss-20b",
+    prompt: "  Latest   public AI safety research  ",
+    role: "search",
+    dataClassification: "PUBLIC_SEARCH_QUERY",
+    maxOutputTokens: 512,
+    signal: new AbortController().signal,
+  });
+  assert.equal(sent.url, "https://api.groq.com/openai/v1/chat/completions");
+  assert.equal(sent.options.headers.authorization, "Bearer server-side-groq-secret");
+  assert.equal(sent.body.model, "openai/gpt-oss-20b");
+  assert.equal(sent.body.tool_choice, "required");
+  assert.deepEqual(sent.body.tools, [{ type: "browser_search" }]);
+  assert.equal(sent.body.messages[1].content, "Latest public AI safety research");
+  assert.doesNotMatch(JSON.stringify(sent.body), /server-side-groq-secret/);
+  assert.equal(result.modelId, "openai/gpt-oss-20b");
+  assert.deepEqual(result.usage, { inputTokens: 80, outputTokens: 45 });
+  assert.deepEqual(result.sources, [{
+    url: "https://example.org/research",
+    title: "Primary research",
+  }]);
+});
+
+test("Groq browser search refuses unclassified or personal queries before network dispatch", async () => {
+  let calls = 0;
+  const adapter = createGroqBrowserSearchAdapter(async () => {
+    calls += 1;
+    throw new Error("must not call");
+  });
+  await assert.rejects(adapter.complete({
+    apiKey: "server-side-groq-secret",
+    authMode: "api_key",
+    modelId: "openai/gpt-oss-20b",
+    prompt: "Search my email person@example.com",
+    role: "search",
+    dataClassification: "PUBLIC_SEARCH_QUERY",
+    maxOutputTokens: 512,
+  }), /GROQ_BROWSER_SEARCH_INPUT_OR_POLICY_MISMATCH/);
+  await assert.rejects(adapter.complete({
+    apiKey: "server-side-groq-secret",
+    authMode: "api_key",
+    modelId: "openai/gpt-oss-20b",
+    prompt: "Public AI research",
+    role: "search",
+    dataClassification: "PUBLIC",
+    maxOutputTokens: 512,
+  }), /GROQ_BROWSER_SEARCH_INPUT_OR_POLICY_MISMATCH/);
+  assert.equal(calls, 0);
+});
+
+test("Groq browser search fails closed when usage metadata is absent", async () => {
+  const adapter = createGroqBrowserSearchAdapter(async () => ({
+    ok: true,
+    async json() {
+      return { choices: [{ message: { content: "No verified usage." } }] };
+    },
+  }));
+  await assert.rejects(adapter.complete({
+    apiKey: "server-side-groq-secret",
+    authMode: "api_key",
+    modelId: "openai/gpt-oss-20b",
+    prompt: "Public AI research",
+    role: "search",
+    dataClassification: "PUBLIC_SEARCH_QUERY",
+    maxOutputTokens: 512,
+  }), /GROQ_BROWSER_SEARCH_USAGE_OR_CONTENT_UNVERIFIED/);
+});

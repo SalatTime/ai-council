@@ -113,3 +113,30 @@ test("rejects malformed methods and body classifications", async () => {
   const typeResponse = await handler(request({ prompt: "x" }, { contentType: "text/plain" }));
   assert.equal(typeResponse.status, 415);
 });
+
+
+test("bounds every internal stage prompt by UTF-8 bytes for multibyte Arabic and emoji input", async () => {
+  const prompts = [];
+  const handler = createCouncilOrchestrator({
+    authenticate: async () => ({ subjectId: "user-1" }),
+    gateway: async (req) => {
+      const body = await req.json();
+      prompts.push(body.prompt);
+      return new Response(JSON.stringify({
+        answer: "رد",
+        engine: { providerId: "mock", modelId: "mock-model", familyId: "mock" },
+        usage: { inputTokens: 1, outputTokens: 1 },
+      }), { status: 200 });
+    },
+  });
+  const response = await handler(request({
+    prompt: "😀".repeat(3_000),
+    dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 200);
+  await response.text();
+  assert.equal(prompts.length, 4);
+  for (const prompt of prompts) {
+    assert.ok(new TextEncoder().encode(prompt).byteLength <= 10_000);
+  }
+});

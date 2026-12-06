@@ -31,8 +31,12 @@
     if (!isConfigured()) throw unavailableError("AUTH0_NOT_CONFIGURED");
     try {
       return await nativePlugin[method](args || {});
-    } catch {
-      throw unavailableError("AUTH0_" + method.toUpperCase() + "_FAILED");
+    } catch (error) {
+      const nativeCode = error && typeof error.message === "string" ? error.message : "";
+      const code = /^AUTH0_[A-Z0-9_]+$/.test(nativeCode)
+        ? nativeCode
+        : "AUTH0_" + method.toUpperCase() + "_FAILED";
+      throw unavailableError(code);
     }
   }
 

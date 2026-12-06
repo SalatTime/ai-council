@@ -204,3 +204,71 @@ test("builds an evidence-backed dispatch snapshot with the shortest evidence exp
   assert.equal(snapshot.registryEvidenceValidUntil, "2026-12-11T19:00:00.000Z");
   assert.equal(snapshot.enabled, true);
 });
+
+
+test("each privacy guarantee is independently mandatory for active providers", () => {
+  const requiredPrivacyKinds = [
+    "privacy_no_training",
+    "privacy_no_product_improvement",
+    "privacy_zero_retention",
+  ];
+
+  for (const missingKind of requiredPrivacyKinds) {
+    const provider = validProvider({
+      officialEvidence: validProvider().officialEvidence.filter(
+        (item) => item.kind !== missingKind,
+      ),
+    });
+    assert.equal(
+      getEffectiveProviderStatus(provider, NOW),
+      "BILLING_RISK",
+      missingKind + " evidence must be required",
+    );
+  }
+});
+
+test("privacy evidence must be official and fresh", () => {
+  for (const mutate of [
+    (item) => ({ ...item, officialSource: false }),
+    (item) => ({ ...item, validUntil: "2026-12-04T19:59:59.000Z" }),
+    (item) => ({ ...item, checkedAt: "2026-12-04T20:01:00.000Z" }),
+  ]) {
+    const provider = validProvider({
+      officialEvidence: validProvider().officialEvidence.map((item) =>
+        item.kind === "privacy_zero_retention" ? mutate(item) : item,
+      ),
+    });
+    assert.equal(getEffectiveProviderStatus(provider, NOW), "BILLING_RISK");
+  }
+});
+
+test("registry policy cannot weaken any privacy requirement", () => {
+  const basePolicy = {
+    freeOnly: true,
+    paidFallbackAllowed: false,
+    autoRechargeAllowed: false,
+    cardAllowed: false,
+    unknownDefaultsTo: "BILLING_RISK",
+    requireOfficialEvidence: true,
+    requireNoTraining: true,
+    requireNoProductImprovementUse: true,
+    requireZeroDataRetention: true,
+    requireHumanApprovalForActivation: true,
+    failClosed: true,
+  };
+
+  for (const key of [
+    "requireNoTraining",
+    "requireNoProductImprovementUse",
+    "requireZeroDataRetention",
+  ]) {
+    const policy = { ...basePolicy, [key]: false };
+    const result = validateProviderRegistry({
+      policy,
+      providers: [],
+      discoveryQueue: [],
+    }, NOW);
+    assert.equal(result.valid, false, key + " cannot be disabled");
+    assert.ok(result.errors.includes("FREE_ONLY_POLICY_MUST_FAIL_CLOSED"));
+  }
+});

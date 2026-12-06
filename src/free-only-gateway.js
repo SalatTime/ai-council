@@ -511,7 +511,7 @@ export function createCouncilGateway(deps) {
             dataClassification: "PUBLIC_SEARCH_QUERY",
             queryMinimized: true,
             searchSubprocessor: "Exa",
-            providerMayUseQueryForProductImprovementOrTraining: true,
+            queryMayBeRetainedOrUsedForProductImprovementOrTrainingByExa: true,
           },
         } : {}),
         providerHoldWarning,

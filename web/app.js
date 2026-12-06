@@ -43,6 +43,7 @@ function setActiveScreen(screenName) {
   });
 
   if (titleNode) titleNode.textContent = pageTitles[screenName];
+  if (window.AICouncilTelemetry) window.AICouncilTelemetry.capture("screen opened", { screen: screenName });
   if (moreMenu) moreMenu.hidden = true;
   if (moreToggle) moreToggle.setAttribute("aria-expanded", "false");
 
@@ -95,7 +96,9 @@ try {
 }
 
 function toggleTheme() {
-  applyTheme(root.dataset.theme === "dark" ? "light" : "dark");
+  const nextTheme = root.dataset.theme === "dark" ? "light" : "dark";
+  applyTheme(nextTheme);
+  if (window.AICouncilTelemetry) window.AICouncilTelemetry.capture("theme changed", { theme: nextTheme });
 }
 
 document.querySelectorAll(".theme-toggle, #settings-theme").forEach((button) => {
@@ -134,6 +137,7 @@ if (saveDraftButton && draftInput) {
     try {
       window.localStorage.setItem(draftStorageKey, draftInput.value);
       if (draftFeedback) draftFeedback.textContent = "حُفظت المسودة على هذا الجهاز فقط.";
+      if (window.AICouncilTelemetry) window.AICouncilTelemetry.capture("draft saved locally");
       showToast("تم حفظ المسودة محليًا. لم يتم إرسالها.");
     } catch {
       if (draftFeedback) draftFeedback.textContent = "تعذر الحفظ المحلي. قد تكون مساحة التخزين معطلة.";
@@ -151,6 +155,7 @@ if (clearDraftButton && draftInput) {
       // The visible draft is still cleared in the current page.
     }
     if (draftFeedback) draftFeedback.textContent = "تم مسح المسودة من الشاشة والتخزين المحلي.";
+    if (window.AICouncilTelemetry) window.AICouncilTelemetry.capture("draft cleared locally");
   });
 }
 
@@ -187,3 +192,4 @@ providerFilterButtons.forEach((button) => {
 
 const initialScreen = window.location.hash.replace("#", "");
 setActiveScreen(Object.prototype.hasOwnProperty.call(pageTitles, initialScreen) ? initialScreen : "home");
+if (window.AICouncilTelemetry) window.AICouncilTelemetry.capture("app opened");

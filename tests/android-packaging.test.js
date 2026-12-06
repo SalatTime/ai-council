@@ -43,6 +43,9 @@ const variablesGradle = await read("android/variables.gradle");
 const androidGitignore = await read("android/.gitignore");
 const webHtml = await read("web/index.html");
 const webJs = await read("web/app.js");
+const telemetryJs = await read("web/telemetry.js");
+const posthogConfigJs = await read("web/posthog-config.js");
+const posthogConfigGenerator = await read("scripts/write-posthog-config.js");
 const workflow = await read(".github/workflows/android-debug-apk.yml");
 
 test("Capacitor config wraps the existing static web directory without remote content", () => {
@@ -74,6 +77,28 @@ test("web code has no network or model call path", () => {
   assert.doesNotMatch(webJs, /https?:\/\//);
   assert.doesNotMatch(webHtml, /(?:src|href)=["']https?:\/\//i);
   assert.match(webJs, /localStorage\.setItem\(draftStorageKey/);
+});
+
+test("PostHog telemetry is a separate, EU-only, privacy-minimal opt-in module", () => {
+  assert.match(webHtml, /posthog-config\.js[\s\S]*?telemetry\.js[\s\S]*?app\.js/);
+  assert.match(posthogConfigJs, /["']?enabled["']?\s*:\s*(?:true|false)/);
+  assert.match(posthogConfigGenerator, /POSTHOG_TELEMETRY_ENABLED === "true"/);
+  assert.match(posthogConfigGenerator, /if \(enabledRequested\)/);
+  assert.match(posthogConfigGenerator, /POSTHOG_PROJECT_TOKEN/);
+  assert.match(telemetryJs, /https:\/\/eu\.i\.posthog\.com/);
+  assert.match(telemetryJs, /"\/i\/v1\/analytics\/events"/);
+  assert.match(telemetryJs, /process_person_profile: false/);
+  assert.match(telemetryJs, /const QUOTA_LOCK_KEY/);
+  assert.match(telemetryJs, /disableForCurrentMonth/);
+  assert.match(telemetryJs, /status === 402/);
+  assert.match(telemetryJs, /randomUuidV7/);
+  assert.doesNotMatch(telemetryJs, /\$process_person_profile/);
+  assert.match(telemetryJs, /const EVENT_PROPERTIES/);
+  assert.doesNotMatch(telemetryJs, /autocapture|session.?replay|sendBeacon|EventSource|XMLHttpRequest/i);
+  assert.doesNotMatch(telemetryJs, /draft-prompt|draftInput|\.stack|\.message|prompt|completion/i);
+  assert.doesNotMatch(telemetryJs, /https:\/\/(?!eu\.i\.posthog\.com)/);
+  assert.match(webJs, /capture\("draft saved locally"\)/);
+  assert.doesNotMatch(webJs, /capture\([^\n]*(?:draftInput\.value|prompt|completion)/i);
 });
 
 test("Android manifest preserves RTL and blocks cleartext and backup", () => {
@@ -162,7 +187,7 @@ test("Android activity delegates to the Capacitor bridge", async () => {
   assert.match(activity, /package com\.salattime\.aicouncil;/);
 });
 
-test("CI workflow builds a debug APK on a free GitHub-hosted runner without secrets", () => {
+test("CI workflow builds a debug APK on a free GitHub-hosted runner with only optional PostHog project config", () => {
   assert.match(workflow, /runs-on: ubuntu-latest/);
   assert.match(workflow, /pull_request:/);
   assert.match(workflow, /workflow_dispatch:/);
@@ -175,6 +200,8 @@ test("CI workflow builds a debug APK on a free GitHub-hosted runner without secr
   assert.match(workflow, /assembleDebug/);
   assert.match(workflow, /actions\/upload-artifact@/);
   assert.match(workflow, /app-debug\.apk/);
-  assert.doesNotMatch(workflow, /secrets\./);
+  const workflowSecretRefs = [...workflow.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((match) => match[1]);
+  assert.deepEqual(workflowSecretRefs, ["POSTHOG_PROJECT_TOKEN"]);
+  assert.ok(workflow.includes("POSTHOG_TELEMETRY_ENABLED: ${{ vars.POSTHOG_TELEMETRY_ENABLED }}"));
   assert.doesNotMatch(workflow, /cloudflare|wrangler|d1\b|migration|deploy/i);
 });

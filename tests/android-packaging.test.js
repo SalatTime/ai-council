@@ -89,7 +89,7 @@ test("PostHog telemetry is a separate, EU-only, privacy-minimal opt-in module", 
   assert.match(telemetryJs, /"\/i\/v1\/analytics\/events"/);
   assert.match(telemetryJs, /process_person_profile: false/);
   assert.match(telemetryJs, /const QUOTA_LOCK_KEY/);
-  assert.match(telemetryJs, /disableForQuotaMonth/);
+  assert.match(telemetryJs, /disableForCurrentMonth/);
   assert.match(telemetryJs, /status === 402/);
   assert.match(telemetryJs, /randomUuidV7/);
   assert.doesNotMatch(telemetryJs, /\$process_person_profile/);

@@ -13,8 +13,9 @@
 أنشئ GitHub Environment باسم `staging-worker-deploy`، واجعله محميًا بمراجع بشري قبل النشر. أضف إليه:
 
 1. Secret باسم `CLOUDFLARE_API_TOKEN` بصلاحية Workers Scripts Write، وD1 Read اللازمة لقراءة تعريف binding فقط. لا تمنح D1 Write أو Account Admin.
-2. Variables: `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL`, `OIDC_ALLOWED_SUBJECTS`, `OIDC_ALLOWED_CLIENT_IDS`.
-3. بعد التحقق يدويًا من أن الحساب على Workers Free، وأن مسار الدفع/الزيادة التلقائية غير مفعّل، أضف المتغير `STAGING_BILLING_NO_PAID_PATH_ACK` بالقيمة الدقيقة `verified-workers-free-no-paid-path-v1`.
+2. Secret اختياري باسم `GROQ_API_KEY`. عند وجوده، يمرره workflow مباشرة إلى Cloudflare Worker Secret ولا يطبعه أو يخزنه في Git أو D1.
+3. Variables: `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL`, `OIDC_ALLOWED_SUBJECTS`, `OIDC_ALLOWED_CLIENT_IDS`.
+4. بعد التحقق يدويًا من أن الحساب على Workers Free، وأن مسار الدفع/الزيادة التلقائية غير مفعّل، أضف المتغير `STAGING_BILLING_NO_PAID_PATH_ACK` بالقيمة الدقيقة `verified-workers-free-no-paid-path-v1`.
 
 لا تضف أي API key إلى Git أو ملفات TOML. مفاتيح المزودين - إن لزموا - تبقى Worker Secrets فقط.
 
@@ -38,3 +39,12 @@
 - فحص runtime deployment يفرض نجاح أحدث migration + smoke لنفس commit.
 - فحص المخطط يتحقق الآن من عمود `provider_models.auth_mode` وtriggerَي الحماية في migration 0010.
 - اختبار migration chain كان يتوقف عند 0009 رغم وجود migration 0010؛ أُضيفت 0010 إلى الاختبار.
+
+
+## استثناء البحث الطارئ (Groq + Exa)
+
+- يستخدم البحث نموذج `openai/gpt-oss-20b` مع أداة Groq المدمجة `browser_search`؛ Groq يذكر أن أداة البحث تعمل عبر Exa.
+- استثناء الخصوصية يخص استعلامًا عامًا قصيرًا فقط (`PUBLIC_SEARCH_QUERY`، حد 512 حرفًا). سياسة Exa الافتراضية قد تسمح بالاحتفاظ بالاستعلام واستخدامه لتحسين المنتجات أو التدريب.
+- لا يرسل النظام نص المحادثة الكامل، ولا كلمات مرور أو مفاتيح API أو بيانات شخصية أو صحية أو مالية خاصة أو معلومات داخلية/سرية أو كود المشروع.
+- أُضيف فحص آلي لأنماط الأسرار والبريد وبعض مؤشرات البيانات الخاصة، لكنه ليس بديلًا عن عدم إدخال بيانات خاصة في خانة البحث.
+- سجل المزوّد يبقى `BILLING_RISK`، والعامل يبقى معطلًا لهذا المزود حتى تثبت حصة الحساب المجانية، وعدم وجود بطاقة أو مسار مدفوع، وتفعيل Groq ZDR، وحدود أداة البحث، ثم موافقة التفعيل. لا توجد حصة أو quota window مزروعة تلقائيًا.

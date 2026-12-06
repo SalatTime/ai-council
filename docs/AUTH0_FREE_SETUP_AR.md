@@ -68,7 +68,7 @@ https://support.auth0.com/center/s/article/How-to-use-Token-Expiration-For-Brows
 
 SDK المضمّن في Android هو `com.auth0.android:auth0:3.21.3`، لأنه يحافظ على `minSdkVersion 24` الحالي. لم نرفع الحد الأدنى إلى API 26 من أجل SDK v4. يستخدم التطبيق HTTPS App Link الذي يضيفه Auth0 Android SDK إلى Manifest؛ لا نستخدم custom scheme قابلًا لاعتراض تطبيق آخر.
 
-**المهم بخصوص التجديد:** لم نطلب `offline_access` عمدًا، لذلك لا يتم إصدار أو تخزين refresh token. يستخدم التطبيق `SecureCredentialsManager` مع Android Keystore لتخزين بيانات الاعتماد المشفرة محليًا، ويطلب access token لا تقل صلاحيته المتبقية عن 120 ثانية. عند انتهاء الرمز أو اقتراب انتهائه، يجب تسجيل الدخول مجددًا يدويًا. لا يوجد تجديد صامت أو حفظ لرمز الدخول داخل localStorage/sessionStorage. زر تسجيل الخروج يمسح بيانات الاعتماد المحلية المشفرة، لكنه لا يدّعي إنهاء جلسة المتصفح لدى Auth0.
+**المهم بخصوص التجديد:** لم نطلب `offline_access` عمدًا، لذلك لا نطلب إلا نطاق `openid` لتقليل بيانات الملف الشخصي. ولا يتم إصدار أو تخزين refresh token؛ وإذا أعاد Auth0 أي refresh token رغم عدم طلبه، يرفض التطبيق حفظ بيانات الاعتماد. يستخدم التطبيق `SecureCredentialsManager` مع Android Keystore لتخزين بيانات الاعتماد المشفرة محليًا، ويطلب access token لا تقل صلاحيته المتبقية عن 120 ثانية. عند انتهاء الرمز أو اقتراب انتهائه، يجب تسجيل الدخول مجددًا يدويًا. لا يوجد تجديد صامت أو حفظ لرمز الدخول داخل localStorage/sessionStorage. زر تسجيل الخروج يمسح بيانات الاعتماد المحلية المشفرة، لكنه لا يدّعي إنهاء جلسة المتصفح لدى Auth0.
 
 **إعداد البناء (Repository Variables، وليست Secrets):** بعد إنشاء Native Application وAPI والتأكد من إعداد callback أعلاه، يمكن وضع القيم العامة التالية في GitHub Settings → Secrets and variables → Actions → Variables:
 - `AUTH0_ENABLED=true`
@@ -102,7 +102,7 @@ SDK المضمّن في Android هو `com.auth0.android:auth0:3.21.3`، لأنه
 يستخدم عميل الهاتف Auth0 Native SDK أو مكتبة OAuth/OIDC موثوقة لتنفيذ Authorization Code + PKCE (S256). يطلب:
 
 - `audience=https://ai-council-api.example`
-- `scope=openid profile` (يمكن تقليصها لاحقًا)
+- `scope=openid` (يمكن تقليصها لاحقًا)
 - Authorization Code مع PKCE، دون Client Secret.
 
 ثم يرسل Access Token في ترويسة:

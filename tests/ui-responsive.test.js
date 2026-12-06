@@ -52,7 +52,8 @@ test("local preview never performs provider or backend network calls", () => {
 
 test("draft storage is explicitly local and does not send a request", () => {
   assert.match(js, /localStorage\.setItem\(draftStorageKey/);
-  assert.match(html, /المسودة لا تغادر متصفحك/);
+  assert.match(html, /حفظ محليًا/);
+  assert.match(html, /public-data-confirm/);
   assert.match(html, /save-draft/);
 });
 
@@ -69,10 +70,23 @@ test("cinematic command deck defaults to dark mode and communicates real connect
   assert.match(html, /لا محركات متصلة حاليًا/);
   assert.match(html, /لن نعرض نشاطًا وهميًا/);
 });
-test("cinematic deliberation stages never claim live search or model execution", () => {
+test("cinematic runway maps only the four real server-side stages", () => {
   assert.match(html, /class="cinematic-runway"/);
-  assert.match(html, /مصادر البحث غير مفعلة/);
-  assert.match(html, /المحركات غير متصلة/);
+  for (const stage of ["analysis", "critique", "alternative", "answer"]) {
+    assert.match(html, new RegExp('data-council-stage="' + stage + '"'));
+  }
+  assert.match(html, /هذا المسار لا ينفذ بحثًا على الويب/);
+  assert.match(html, /تتغير المؤشرات فقط عند وصول أحداث المراحل من الخادم/);
+});
+
+test("Council requests remain disabled until OIDC, staging, and public-data confirmation exist", () => {
+  assert.match(html, /id="start-council" disabled/);
+  assert.match(html, /id="public-data-confirm"/);
+  assert.match(js, /window\.AICouncilStream\.isAvailable\(\)/);
+  assert.match(js, /confirmedPublic: true/);
+  assert.match(js, /window\.AICouncilAuth/);
+  assert.match(js, /dataClassification|PUBLIC_CONFIRMATION_REQUIRED/);
+  assert.match(js, /onEvent: handleCouncilEvent/);
 });
 test("ambient motion respects reduced-motion preferences", () => {
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)[\s\S]*?\.orbit-core/);

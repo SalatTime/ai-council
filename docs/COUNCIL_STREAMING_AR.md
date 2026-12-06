@@ -27,7 +27,17 @@
 
 ## تكامل واجهة Android/Capacitor
 
-أُضيف عميل واجهة منفصل إلى `web/council-stream.js`، ويستخدم `fetch` streaming مع POST بدل `EventSource` لأن المسار يحتاج Bearer OIDC وطلب POST. يتعامل العميل مع UTF-8 المقسّم، وحدود حجم التدفق والإطار، ويتحقق من ترتيب مراحل المجلس قبل عرض أي حالة تقدم.
+أُضيف عميل واجهة منفصل إلى `web/council-stream.js`، ويستخدم `fetch` streaming مع POST بدل `EventSource` لأن المسار يحتاج Bearer OIDC وطلب POST.
+
+في Android/Capacitor يستخدم WebView أصل `https://localhost` مع إعداد `androidScheme: "https"`. أُضيف CORS في Worker لهذا الأصل تحديدًا فقط:
+
+- `Access-Control-Allow-Origin: https://localhost` مع `Vary: Origin`.
+- preflight يقبل `POST` فقط، مع `OPTIONS`، والترويسات `Authorization` و`Content-Type` و`Accept` فقط.
+- لا يسمح بـ wildcard origin أو credentials/cookies.
+- أي Origin آخر، أو ترويسة preflight غير معتمدة، يُرفض قبل المصادقة أو قراءة قاعدة البيانات.
+- تُضاف ترويسات CORS أيضًا إلى ردود API العادية وأخطاء الخادم لأصل Android المسموح حتى يستطيع WebView قراءة رمز HTTP/رسالة الخطأ.
+- طلبات CLI والخادم من دون Origin تستمر دون الحاجة إلى CORS؛ ولا يمنح CORS أي صلاحية بحد ذاته، فـ OIDC وقيود مالك الحساب تظل إلزامية.
+ يتعامل العميل مع UTF-8 المقسّم، وحدود حجم التدفق والإطار، ويتحقق من ترتيب مراحل المجلس قبل عرض أي حالة تقدم.
 
 - نقطة الاتصال تُحقن وقت البناء عبر `AICOUNCIL_API_BASE_URL`، مع `AICOUNCIL_STREAM_ENABLED=true` فقط بعد إعداد staging؛ مولّد الإعداد يرفض أي عنوان ليس HTTPS origin.
 - الإعداد الملتزم في Git هو `enabled: false` وعنوان فارغ. عند غياب المتغيرات يبقى زر البدء معطلًا.

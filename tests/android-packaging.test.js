@@ -139,8 +139,8 @@ test("Auth0 Native uses secure storage, PKCE, HTTPS callback, and remains disabl
   assert.match(auth0Resources, /name="auth0_client_id"><\/string>/);
   assert.match(appGradle, /com\.auth0\.android:auth0:3\.21\.3/);
   assert.match(appGradle, /auth0Scheme: "https"/);
-  assert.match(appGradle, /auth0Domain: project\\.ext\\.auth0ManifestDomain/);
-  assert.match(auth0GeneratedGradle, /auth0ManifestDomain = "auth0-disabled\\.invalid"/);
+  assert.ok(appGradle.includes("auth0Domain: project.ext.auth0ManifestDomain"));
+  assert.ok(auth0GeneratedGradle.includes("auth0ManifestDomain = \"auth0-disabled.invalid\""));
   assert.match(authConfigGenerator, /android\\/app\\/auth0\\.generated\\.gradle/);
   assert.match(mainActivityJava, /registerPlugin\(CouncilAuthPlugin\.class\)/);
   assert.match(authPluginJava, /SecureCredentialsManager/);

@@ -33,3 +33,23 @@ test("staging config references the actual Worker entrypoint", async () => {
   assert.match(worker, /liveProviderCalls:\s*"disabled"/);
   assert.match(worker, /SERVER_NOT_CONFIGURED_FAIL_CLOSED/);
 });
+
+
+test("staging migrator has a deployable config pinned only to the staging D1 database", async () => {
+  const config = await readFile(new URL("../wrangler.staging-migrator.toml", import.meta.url), "utf8");
+  assert.match(config, /^name\s*=\s*"ai-council-staging-migrator"\s*$/m);
+  assert.match(config, /^main\s*=\s*"worker\/staging-migrator\.js"\s*$/m);
+  assert.match(config, /^binding\s*=\s*"STAGING_DB"\s*$/m);
+  assert.match(config, /^database_name\s*=\s*"ai-council-staging"\s*$/m);
+  assert.match(config, /^database_id\s*=\s*"d707fc82-baf8-4be4-85ae-69d403043ef8"\s*$/m);
+  assert.doesNotMatch(config, /\[ai\]/);
+  assert.doesNotMatch(config, /ccabdf85-ba45-45ef-9ac5-293a672d10bb|ai-council-db/);
+});
+
+test("runtime health is honest and diagnoses bindings and schema without provider calls", async () => {
+  const worker = await readFile(workerUrl, "utf8");
+  assert.match(worker, /apiReady/);
+  assert.match(worker, /disabled-until-configured/);
+  assert.match(worker, /SELECT auth_mode FROM provider_models LIMIT 0/);
+  assert.match(worker, /quota-and-approval-gated/);
+});

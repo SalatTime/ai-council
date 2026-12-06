@@ -40,7 +40,7 @@ test("Auth0 config generator writes a disabled, sentinel-only default without ac
     const xml = await readFile(join(directory, "android/app/src/main/res/values/auth0.xml"), "utf8");
     const gradle = await readFile(join(directory, "android/app/auth0.generated.gradle"), "utf8");
 
-    assert.match(web, /"enabled": false/);
+    assert.match(web, /"enabled":false/);
     assert.match(xml, /auth0-disabled\.invalid/);
     assert.match(xml, /name="auth0_client_id"><\/string>/);
     assert.match(xml, /name="auth0_audience"><\/string>/);
@@ -65,7 +65,7 @@ test("Auth0 config generator injects only public Native identifiers and the real
     const xml = await readFile(join(directory, "android/app/src/main/res/values/auth0.xml"), "utf8");
     const gradle = await readFile(join(directory, "android/app/auth0.generated.gradle"), "utf8");
 
-    assert.match(web, /"enabled": true/);
+    assert.match(web, /"enabled":true/);
     assert.match(xml, new RegExp(clientId));
     assert.match(xml, /tenant\.eu\.auth0\.com/);
     assert.match(xml, /https:\/\/ai-council-api\.example/);

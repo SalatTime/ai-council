@@ -79,6 +79,7 @@ jobs:
     environment: staging-worker-deploy
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       STAGING_BILLING_NO_PAID_PATH_ACK: ${{ vars.STAGING_BILLING_NO_PAID_PATH_ACK }}
       OIDC_ISSUER: ${{ vars.OIDC_ISSUER }}
       OIDC_AUDIENCE: ${{ vars.OIDC_AUDIENCE }}
@@ -117,6 +118,9 @@ jobs:
         run: npx --yes wrangler@4.171.0 deploy --dry-run --config wrangler.staging.toml --var "OIDC_ISSUER:$OIDC_ISSUER" --var "OIDC_AUDIENCE:$OIDC_AUDIENCE" --var "OIDC_JWKS_URL:$OIDC_JWKS_URL" --var "OIDC_ALLOWED_SUBJECTS:$OIDC_ALLOWED_SUBJECTS" --var "OIDC_ALLOWED_CLIENT_IDS:$OIDC_ALLOWED_CLIENT_IDS"
       - name: Deploy staging API Worker
         run: npx --yes wrangler@4.171.0 deploy --config wrangler.staging.toml --var "OIDC_ISSUER:$OIDC_ISSUER" --var "OIDC_AUDIENCE:$OIDC_AUDIENCE" --var "OIDC_JWKS_URL:$OIDC_JWKS_URL" --var "OIDC_ALLOWED_SUBJECTS:$OIDC_ALLOWED_SUBJECTS" --var "OIDC_ALLOWED_CLIENT_IDS:$OIDC_ALLOWED_CLIENT_IDS"
+      - name: Configure optional Groq API secret without exposing its value
+        if: env.GROQ_API_KEY != ''
+        run: printf '%s' "$GROQ_API_KEY" | npx --yes wrangler@4.171.0 secret put GROQ_API_KEY --config wrangler.staging.toml
       - name: Verify runtime diagnostics
         run: |
           health="$(curl --proto '=https' --tlsv1.2 --fail --silent --show-error "https://ai-council-staging.scriblith.workers.dev/health")"

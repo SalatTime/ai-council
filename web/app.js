@@ -1,4 +1,5 @@
 const pageTitles = {
+  command: "غرفة الأوامر",
   home: "الرئيسية",
   council: "غرفة المجلس",
   engines: "المحركات",
@@ -30,6 +31,8 @@ function showToast(message) {
 
 function setActiveScreen(screenName) {
   if (!Object.prototype.hasOwnProperty.call(pageTitles, screenName)) return;
+
+  root.classList.toggle("command-mode", screenName === "command");
 
   screens.forEach((screen) => {
     screen.hidden = screen.dataset.screenView !== screenName;
@@ -79,7 +82,7 @@ function applyTheme(theme) {
   const value = theme === "dark" ? "dark" : "light";
   root.dataset.theme = value;
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute("content", value === "dark" ? "#111522" : "#f4f6fb");
+  if (metaTheme) metaTheme.setAttribute("content", value === "dark" ? "#0d0f14" : "#f4f6fb");
   try {
     window.localStorage.setItem("ai-council-theme", value);
   } catch {
@@ -186,4 +189,4 @@ providerFilterButtons.forEach((button) => {
 });
 
 const initialScreen = window.location.hash.replace("#", "");
-setActiveScreen(Object.prototype.hasOwnProperty.call(pageTitles, initialScreen) ? initialScreen : "home");
+setActiveScreen(Object.prototype.hasOwnProperty.call(pageTitles, initialScreen) ? initialScreen : "command");

@@ -176,7 +176,10 @@ export class CouncilSessionDurableObject extends DurableObject {
         });
         // A replay can outlive the dispatch it describes. Do not resurrect an
         // alarm for a stage that is no longer in flight.
-        if (summary.status !== "dispatching") return result;
+        if (summary.status !== "dispatching") {
+          await this.#clearAlarmErrorState();
+          return result;
+        }
         alarmDueMs = summary.alarmDueMs ?? result.alarmDueMs;
       }
       try {
@@ -186,40 +189,44 @@ export class CouncilSessionDurableObject extends DurableObject {
         // the recovery alarm could not be scheduled.
         throw new Error("COUNCIL_SESSION_ALARM_SCHEDULE_FAILED");
       }
+      // A fresh dispatch starts a new alarm incident. Do not inherit a stale
+      // attempt count from a dispatch that already finished.
+      await this.#clearAlarmErrorState();
     }
+    return result;
+  }
+
+  async #settleDispatch(result) {
+    if (result.status === "dispatching") return result;
+    await this.ctx.storage.deleteAlarm();
+    // The dispatch is resolved, so any retry budget from an earlier alarm
+    // error belongs to a finished incident and must not carry forward.
+    await this.#clearAlarmErrorState();
     return result;
   }
 
   async completeDispatch(input) {
     const payload = this.#rpcInput(input);
     this.#prepare(payload);
-    const result = this.store.completeDispatch(payload);
-    if (result.status !== "dispatching") await this.ctx.storage.deleteAlarm();
-    return result;
+    return this.#settleDispatch(this.store.completeDispatch(payload));
   }
 
   async markDispatchUnknown(input) {
     const payload = this.#rpcInput(input);
     this.#prepare(payload);
-    const result = this.store.markDispatchUnknown(payload);
-    if (result.status !== "dispatching") await this.ctx.storage.deleteAlarm();
-    return result;
+    return this.#settleDispatch(this.store.markDispatchUnknown(payload));
   }
 
   async recoverSession(input) {
     const payload = this.#rpcInput(input);
     this.#prepare(payload);
-    const result = this.store.recoverSession(payload);
-    if (result.status !== "dispatching") await this.ctx.storage.deleteAlarm();
-    return result;
+    return this.#settleDispatch(this.store.recoverSession(payload));
   }
 
   async resumeSession(input) {
     const payload = this.#rpcInput(input);
     this.#prepare(payload);
-    const result = this.store.resumeSession(payload);
-    if (result.status !== "dispatching") await this.ctx.storage.deleteAlarm();
-    return result;
+    return this.#settleDispatch(this.store.resumeSession(payload));
   }
 
   async #clearAlarmErrorState() {
@@ -302,8 +309,8 @@ export class CouncilSessionDurableObject extends DurableObject {
       this.#ensureInitialized();
       const identity = this.store.getSessionIdentity();
       if (!identity) {
-        await this.#clearAlarmErrorState();
         await this.ctx.storage.deleteAlarm();
+        await this.#clearAlarmErrorState();
         return;
       }
       this.#assertObjectIdentity(identity.tenantId, identity.sessionId);
@@ -311,12 +318,15 @@ export class CouncilSessionDurableObject extends DurableObject {
         sessionId: identity.sessionId,
         now: this.#serverNow(),
       });
-      await this.#clearAlarmErrorState();
       if (result.action === "reschedule") {
         await this.ctx.storage.setAlarm(result.alarmDueMs);
       } else {
         await this.ctx.storage.deleteAlarm();
       }
+      // Clear the retry budget only after the alarm action succeeds. Clearing
+      // before setAlarm/deleteAlarm would reset the counter on every failed
+      // action and make the retry bound ineffective.
+      await this.#clearAlarmErrorState();
     } catch (error) {
       await this.#rescheduleAfterAlarmError(error);
     }

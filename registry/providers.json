@@ -101,7 +101,7 @@
       "providerId": "cloudflare-workers-ai",
       "displayName": "Cloudflare Workers AI",
       "status": "BILLING_RISK",
-      "reason": "CONDITIONAL_CANDIDATE: Cloudflare Workers Free is confirmed active with no payment method on file. Official docs list @cf/zai-org/glm-4.7-flash as available on Workers Free, with a 10,000-Neuron daily free allocation and fail-closed over-limit behavior on Free. Cloudflare documents no training, no product improvement from safety/legal exception data, and zero retention for standard inference. Account-specific remaining Neurons, auto-recharge/paid-path flags, and the actual staging Worker binding remain unverified; keep quarantined until fresh quota evidence and human activation approval.",
+      "reason": "CONDITIONAL_CANDIDATE: Official Cloudflare documentation lists @cf/zai-org/glm-4.7-flash as available on Workers Free, documents a 10,000-Neuron daily free allocation, and commits to no training, no product improvement use, and zero retention for standard inference. The user's account plan, payment method, paid-path/auto-recharge flags, and remaining Neurons are NOT verified by available account tools. Keep quarantined until account-specific no-paid-path and fresh quota evidence are independently verified, staging is deployed and tested, and human activation approval is recorded.",
       "discoverySources": [
         {
           "url": "https://developers.cloudflare.com/workers-ai/platform/pricing/",

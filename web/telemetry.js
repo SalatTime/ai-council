@@ -238,9 +238,15 @@
           }
 
           const results = body && body.results && typeof body.results === "object"
-            ? Object.values(body.results)
-            : [];
-          if (results.length !== 1 || results.some((result) => !result || result.result !== "ok" && result.result !== "warning")) {
+            ? body.results
+            : null;
+          const eventResult = results && results[eventUuid];
+          if (
+            !results ||
+            Object.keys(results).length !== 1 ||
+            !eventResult ||
+            (eventResult.result !== "ok" && eventResult.result !== "warning")
+          ) {
             // A dropped/unknown result never triggers a retry. A drop may be
             // quota-related, so keep telemetry off for the rest of this month.
             disableForCurrentMonth();

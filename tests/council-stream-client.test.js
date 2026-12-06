@@ -44,8 +44,11 @@ function createClient({ config = enabledConfig, auth = true } = {}) {
 }
 
 function makeResponse(events, options = {}) {
-  const text = events.map(([name, data]) =>
-    "event: " + name + "\r\ndata: " + JSON.stringify(data) + "\r\n\r\n"
+  const comments = (options.prefixComments || [])
+    .map((comment) => ":" + comment + "\\r\\n\\r\\n")
+    .join("");
+  const text = comments + events.map(([name, data]) =>
+    "event: " + name + "\\r\\ndata: " + JSON.stringify(data) + "\\r\\n\\r\\n"
   ).join("");
   const bytes = new TextEncoder().encode(text);
   const chunkSize = options.chunkSize || bytes.length;
@@ -151,6 +154,19 @@ test("streams four verified stages over POST and safely decodes split UTF-8 chun
   assert.equal(received.filter((event) => event.name === "stage" && event.data.status === "completed").length, 4);
   assert.equal(result.answer, "الخلاصة النهائية من المجلس");
   assert.equal(result.providerDiversity, "not_guaranteed");
+});
+
+test("accepts multiple bounded CRLF frames coalesced into one network chunk", async () => {
+  const stream = createClient();
+  const result = await stream.run({
+    prompt: "Public question",
+    confirmedPublic: true,
+    fetchImpl: async () => makeResponse(completedEvents(), {
+      chunkSize: 64 * 1024,
+      prefixComments: ["a".repeat(18_000), "b".repeat(18_000)]
+    })
+  });
+  assert.equal(result.answer, "الخلاصة النهائية من المجلس");
 });
 
 test("rejects stage events that are out of order and never treats them as progress", async () => {

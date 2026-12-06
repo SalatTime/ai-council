@@ -161,12 +161,12 @@ Checked against the current Cloudflare Durable Objects documentation:
 ## Local verification
 
 - `npm run check`: exit 0.
-- `npm test`: 305 tests, 305 pass, 0 fail.
+- `npm test`: 312 tests, 312 pass, 0 fail, 0 skipped (Node 22 and Node 24).
 - `node --test tests/council-session-do.test.js`: 42 tests, 42 pass, 0 fail.
 - `python3 tests/test_quota_migration.py`: 47 tests, OK.
 - `python3 tests/test_quota_concurrency.py`: 1 test, OK.
 - `npm run registry:check`: `Registry valid. Active providers: 0 | Discovery queue: 4 | Default: BILLING_RISK`.
-- GitHub CI: none. The `pull_request` workflows target `main`, and this stacked PR targets a review branch. These are local results only.
+- CI: `tests.yml` runs on every `pull_request`, so the P2 Draft PR exercises this suite. The results above are still local/offline and do not prove remote D1/DO behavior.
 
 ## Integration blockers intentionally not addressed here
 
@@ -187,4 +187,4 @@ These are outside this isolated prototype and must be resolved before any activa
 4. No remote SQLite/D1/DO writes, deployments, secrets, provider activations, or paid services are part of this change.
 5. **Alarm scheduling failure after commit is not automatically compensated.** The intent is durable and the caller must not dispatch. Replaying the same dispatch key retries the alarm, but a caller that never retries leaves the session `dispatching` until an operator or monitor intervenes.
 6. **Alarm error handling is bounded, not infinite.** After six reschedules (about 63 minutes with the current 1-2-4-8-16-32 minute backoff), the marker is set to `exhausted: true`, the alarm is not rescheduled, and recovery requires operator action. If the key-value store itself fails, the handler still does not throw out of `alarm()`, but the durable marker may be unavailable; that case needs monitoring. Two last-resort gaps remain: if the key-value `get` fails while `put` and `setAlarm` succeed, the counter falls back to `1` on each delivery, and if `setAlarm` fails inside the error handler, no retry is scheduled. Both need operator monitoring.
-7. **No GitHub CI runs for this branch.** The repository's `pull_request` workflows target `main`; this stacked PR targets a review branch. Verification is local only until the base chain reaches a branch that triggers CI.
+7. **CI proves the offline suite, not remote behavior.** `tests.yml` runs on every `pull_request`, but no remote D1, Durable Object, KV, or deployed Worker is exercised.

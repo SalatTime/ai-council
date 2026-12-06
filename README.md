@@ -14,7 +14,7 @@ A provider may be called only while its free allowance is positively verified as
 
 ## Project status
 
-This repository is being initialized. Live provider calls are disabled until the server-side security and free-only enforcement layers are implemented and tested.
+The repository now contains a tested Free-Only gateway, D1 quota controls, an OIDC verifier, quarantined provider adapters, and a staging Worker scaffold. PR #17 adds a four-stage server-side SSE Council orchestrator behind the same quota and approval gates; it is not yet merged or deployed. Live provider calls remain disabled until account-specific free quota, billing, privacy, authentication, and staging requirements are verified.
 
 API keys and other secrets must never be committed to this repository, exposed in client applications, or included in logs.
 
@@ -28,6 +28,7 @@ API keys and other secrets must never be committed to this repository, exposed i
 The registry starts fail-closed: newly discovered providers are quarantined as `BILLING_RISK` until official evidence and human approval are recorded.
 
 - [Project roadmap and current implementation status](docs/ROADMAP_AR.md)
+- [Council SSE orchestration endpoint and safety model](docs/COUNCIL_STREAMING_AR.md)
 
 - [Phase 1 free-only provider onboarding audit, evidence notes, and owner-side checklist](docs/PROVIDER_ONBOARDING_PHASE1.md)
 

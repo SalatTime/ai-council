@@ -1,22 +1,19 @@
-name: AI Council OpenHands supervisor
+name: AI Council OpenHands on-demand runner
 
-# Every 10 minutes: launch at most one OpenHands task for this repository, and only
-# when no earlier task is still active. The workflow is inert until the owner sets
-# the two repository variables and the API key secret (see the Arabic setup guide).
-#
-# Permissions are deliberately minimal:
-#   contents: read  - checkout the supervisor script and task prompt
-#   actions: read   - read the daily launch ledger from Actions artifacts
-# Artifact upload uses the job runtime token, not a broader GITHUB_TOKEN scope.
+# Owner-triggered only. There is deliberately no cron or periodic polling.
+# Trigger manually from Actions, or comment exactly "/openhands-next" as the repo owner.
+# The task prompt is generic: it inspects repository state and selects one safe next task.
 
 on:
-  schedule:
-    - cron: "*/10 * * * *"
   workflow_dispatch:
+  issue_comment:
+    types: [created]
 
 permissions:
   contents: read
   actions: read
+  issues: read
+  pull-requests: read
 
 concurrency:
   group: openhands-supervisor-ai-council
@@ -24,39 +21,47 @@ concurrency:
 
 jobs:
   supervise:
-    name: Check for active work and launch at most one task
+    name: Check free quota and active work, then launch at most one task
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'issue_comment' &&
+          github.event.comment.user.login == 'SalatTime' &&
+          github.event.comment.body == '/openhands-next'
+        )
+      )
     steps:
       - name: Evaluate activation gates
         id: gates
         env:
-          OPENHANDS_SUPERVISOR_ENABLED: ${{ vars.OPENHANDS_SUPERVISOR_ENABLED }}
-          OPENHANDS_FREE_BYOK_ACK: ${{ vars.OPENHANDS_FREE_BYOK_ACK }}
-          OPENHANDS_API_KEY: ${{ secrets.OPENHANDS_API_KEY }}
+          OPENHANDS_SUPERVISOR_ENABLED: \${{ vars.OPENHANDS_SUPERVISOR_ENABLED }}
+          OPENHANDS_FREE_BYOK_ACK: \${{ vars.OPENHANDS_FREE_BYOK_ACK }}
+          OPENHANDS_API_KEY: \${{ secrets.OPENHANDS_API_KEY }}
         run: |
           reasons=()
-          if [ "${OPENHANDS_SUPERVISOR_ENABLED:-}" != "true" ]; then
-            reasons+=("- Repository variable OPENHANDS_SUPERVISOR_ENABLED is not \"true\".")
+          if [ "\${OPENHANDS_SUPERVISOR_ENABLED:-}" != "true" ]; then
+            reasons+=("- Repository variable OPENHANDS_SUPERVISOR_ENABLED is not enabled.")
           fi
-          if [ "${OPENHANDS_FREE_BYOK_ACK:-}" != "verified-free-byok-no-at-cost-v1" ]; then
+          if [ "\${OPENHANDS_FREE_BYOK_ACK:-}" != "verified-free-byok-no-at-cost-v1" ]; then
             reasons+=("- Repository variable OPENHANDS_FREE_BYOK_ACK does not match the required acknowledgement literal.")
           fi
-          if [ -z "${OPENHANDS_API_KEY:-}" ]; then
+          if [ -z "\${OPENHANDS_API_KEY:-}" ]; then
             reasons+=("- Secret OPENHANDS_API_KEY is missing or empty.")
           fi
-          if [ "${#reasons[@]}" -gt 0 ]; then
+          if [ "\${#reasons[@]}" -gt 0 ]; then
             {
-              echo "## AI Council OpenHands supervisor"
+              echo "## AI Council OpenHands on-demand runner"
               echo
-              echo "**Disabled by gates. No OpenHands API call was made and no task was launched.**"
+              echo "Disabled by gates. No OpenHands API call was made and no task was launched."
               echo
-              for reason in "${reasons[@]}"; do
+              for reason in "\${reasons[@]}"; do
                 echo "$reason"
               done
-              echo
-              echo "See \`docs/OPENHANDS_SUPERVISOR_SETUP_AR.md\` for the owner setup steps."
+              echo "See docs/OPENHANDS_SUPERVISOR_SETUP_AR.md for setup."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "proceed=false" >> "$GITHUB_OUTPUT"
             exit 0
@@ -73,21 +78,21 @@ jobs:
         id: supervisor
         if: steps.gates.outputs.proceed == 'true'
         env:
-          OPENHANDS_API_KEY: ${{ secrets.OPENHANDS_API_KEY }}
+          OPENHANDS_API_KEY: \${{ secrets.OPENHANDS_API_KEY }}
           OPENHANDS_API_BASE_URL: https://app.all-hands.dev
           OPENHANDS_SUPERVISOR_REPOSITORY: SalatTime/ai-council
           OPENHANDS_SUPERVISOR_TIMEOUT_MS: "15000"
-          GITHUB_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_TOKEN: \${{ github.token }}
+          GITHUB_REPOSITORY: \${{ github.repository }}
+          GITHUB_RUN_ID: \${{ github.run_id }}
+          GITHUB_API_URL: \${{ github.api_url }}
         run: node scripts/openhands-supervisor.mjs
 
       - name: Record launch marker in the daily ledger
         if: always() && steps.supervisor.outputs.launched == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.supervisor.outputs.marker_name }}
+          name: \${{ steps.supervisor.outputs.marker_name }}
           path: .openhands-supervisor/marker.txt
           retention-days: 2
           if-no-files-found: error

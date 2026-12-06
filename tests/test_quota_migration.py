@@ -1,3 +1,4 @@
+import re
 import sqlite3
 import unittest
 from pathlib import Path
@@ -960,6 +961,152 @@ class QuotaMigrationTests(unittest.TestCase):
             FROM provider_models WHERE provider_id='p1' AND model_id='model-neuron'
         """).fetchone()
         self.assertEqual(row, ("micro_neurons", 5500, 36400))
+
+
+class CloudflareCandidateMigrationTests(unittest.TestCase):
+    CANDIDATE = "cloudflare-workers-ai"
+    MIGRATION = "0012_cloudflare_workers_ai_candidate.sql"
+
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        for migration in sorted(MIGRATION_DIR.glob("*.sql")):
+            self.db.executescript(migration.read_text(encoding="utf-8"))
+        self.db.commit()
+
+    def tearDown(self):
+        self.db.close()
+
+    @staticmethod
+    def select_candidates_sql():
+        source = (
+            Path(__file__).parents[1] / "src" / "d1-provider-repository.js"
+        ).read_text(encoding="utf-8")
+        match = re.search(
+            r"prepare\(\s*`([^`]*FROM provider_models m[^`]*)`",
+            source,
+            re.S,
+        )
+        if match is None:
+            raise AssertionError("selectCandidates SQL not found")
+        return match.group(1)
+
+    @staticmethod
+    def select_candidates_params():
+        return (
+            "PUBLIC", "PUBLIC", "analysis", "analysis",
+            NOW, NOW, NOW, NOW, NOW, NOW, 6,
+        )
+
+    def test_candidate_is_quarantined_with_exact_safety_values(self):
+        row = self.db.execute("""
+            SELECT free_status, enabled, billing_verified,
+                   official_evidence_verified, registry_evidence_valid_until_ms,
+                   human_approved, paid_path_enabled, auto_recharge_enabled,
+                   card_required, card_present, dispatch_hold, hold_reason,
+                   secret_binding_name, privacy_exception_acknowledged
+            FROM provider_controls WHERE provider_id = ?
+        """, (self.CANDIDATE,)).fetchone()
+        self.assertIsNotNone(row)
+        self.assertEqual(row[:11], (
+            "BILLING_RISK", 0, 0, 0, None, 0, 0, 0, 0, 0, 1,
+        ))
+        self.assertIn("owner_billing_account_verification", row[11])
+        self.assertIn("free_quota_setup", row[11])
+        self.assertIsNone(row[12])
+        self.assertEqual(row[13], 0)
+
+    def test_candidate_model_is_disabled_standard_public_and_neuron_rated(self):
+        row = self.db.execute("""
+            SELECT model_id, family_id, adapter_id, roles_csv, supports_public,
+                   enabled, quota_unit, input_units_per_token,
+                   output_units_per_token, auth_mode, privacy_mode
+            FROM provider_models WHERE provider_id = ?
+        """, (self.CANDIDATE,)).fetchone()
+        self.assertEqual(row, (
+            "@cf/zai-org/glm-4.7-flash", "zai", "cloudflare-workers-ai",
+            "analysis,critique,alternative,answer", 1, 0, "micro_neurons",
+            5500, 36400, "cloudflare_ai_binding", "standard",
+        ))
+        self.assertNotIn("search", row[3].split(","))
+
+    def test_candidate_has_no_quota_window(self):
+        count = self.db.execute("""
+            SELECT COUNT(*) FROM provider_quota_windows WHERE provider_id = ?
+        """, (self.CANDIDATE,)).fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_migration_is_idempotent_and_keeps_no_quota_window(self):
+        control_sql = """
+            SELECT free_status, enabled, billing_verified,
+                   official_evidence_verified, registry_evidence_valid_until_ms,
+                   human_approved, paid_path_enabled, auto_recharge_enabled,
+                   card_required, card_present, dispatch_hold, hold_reason
+            FROM provider_controls WHERE provider_id = ?
+        """
+        model_sql = """
+            SELECT model_id, family_id, adapter_id, roles_csv, supports_public,
+                   enabled, quota_unit, input_units_per_token,
+                   output_units_per_token, auth_mode, privacy_mode
+            FROM provider_models WHERE provider_id = ?
+        """
+        before_control = self.db.execute(control_sql, (self.CANDIDATE,)).fetchone()
+        before_model = self.db.execute(model_sql, (self.CANDIDATE,)).fetchone()
+
+        self.db.executescript(
+            (MIGRATION_DIR / self.MIGRATION).read_text(encoding="utf-8")
+        )
+
+        self.assertEqual(
+            self.db.execute(control_sql, (self.CANDIDATE,)).fetchone(),
+            before_control,
+        )
+        self.assertEqual(
+            self.db.execute(model_sql, (self.CANDIDATE,)).fetchone(),
+            before_model,
+        )
+        self.assertEqual(self.db.execute("""
+            SELECT COUNT(*) FROM provider_controls WHERE provider_id = ?
+        """, (self.CANDIDATE,)).fetchone()[0], 1)
+        self.assertEqual(self.db.execute("""
+            SELECT COUNT(*) FROM provider_models WHERE provider_id = ?
+        """, (self.CANDIDATE,)).fetchone()[0], 1)
+        self.assertEqual(self.db.execute("""
+            SELECT COUNT(*) FROM provider_quota_windows WHERE provider_id = ?
+        """, (self.CANDIDATE,)).fetchone()[0], 0)
+
+    def test_candidate_query_returns_zero_for_quarantined_candidate(self):
+        rows = self.db.execute(
+            self.select_candidates_sql(),
+            self.select_candidates_params(),
+        ).fetchall()
+        self.assertEqual(rows, [])
+
+    def test_candidate_query_stays_zero_even_with_a_quota_window_fixture(self):
+        # Deliberately add a window and enable the model in the test fixture.
+        # The provider-level disabled, unverified, and held gates must still
+        # keep selectCandidates at zero.
+        self.db.execute("""
+            INSERT INTO provider_quota_windows (
+              provider_id, window_id, quota_state, evidence_source,
+              evidence_checked_at_ms, evidence_valid_until_ms,
+              request_limit, token_limit, window_starts_at_ms, window_ends_at_ms,
+              quota_unit, unit_limit
+            ) VALUES (?, 'fixture-day', 'available', 'provider_dashboard',
+                      ?, ?, 10, 0, ?, ?, 'micro_neurons', 10000000000)
+        """, (
+            self.CANDIDATE, NOW - 1000, NOW + 60_000,
+            NOW - 86_400_000, NOW + 60_000,
+        ))
+        self.db.execute(
+            "UPDATE provider_models SET enabled = 1 WHERE provider_id = ?",
+            (self.CANDIDATE,),
+        )
+        rows = self.db.execute(
+            self.select_candidates_sql(),
+            self.select_candidates_params(),
+        ).fetchall()
+        self.assertEqual(rows, [])
+
 
 if __name__ == "__main__":
     unittest.main()

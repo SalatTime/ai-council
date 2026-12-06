@@ -49,6 +49,11 @@ test("current project registry is structurally valid and fail-closed", async () 
   const cloudflare = registry.discoveryQueue.find((provider) => provider.providerId === "cloudflare-workers-ai");
   assert.match(cloudflare.reason, /account plan, payment method, paid-path\/auto-recharge flags, and remaining Neurons are NOT verified/i);
   assert.doesNotMatch(cloudflare.reason, /confirmed active with no payment method/i);
+  assert.equal(cloudflare.officialEvidence.length, 0);
+  assert.ok(cloudflare.discoverySources.every((source) =>
+    source.url.startsWith("https://developers.cloudflare.com/") &&
+    source.proofOfFreeAccess === false
+  ));
   const groq = registry.discoveryQueue.find((provider) => provider.providerId === "groq");
   const exception = registry.policy.emergencyPrivacyFallback;
   assert.equal(exception.enabled, true);

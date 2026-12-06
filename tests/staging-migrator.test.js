@@ -527,6 +527,22 @@ test("final staging schema fails closed when provider privacy mode is missing", 
   );
 });
 
+test("Groq seed is quarantined and only records the authorized search exception", async () => {
+  const migration = await readFile(
+    new URL("../migrations/0011_groq_public_search_exception.sql", import.meta.url),
+    "utf8",
+  );
+  assert.match(migration, /'BILLING_RISK'/);
+  assert.match(migration, /'groq_free_quota_and_account_billing_unverified'/);
+  assert.match(migration, /'GROQ_API_KEY'/);
+  assert.match(migration, /'analysis,critique,alternative,answer,search'/);
+  assert.match(migration, /'emergency_public_query_only'/);
+  assert.match(migration, /privacy_exception_acknowledged/);
+  assert.match(migration, /\n  0,\n  0,\n  0,\n  0,\n  1,/);
+  assert.doesNotMatch(migration, /INSERT\s+INTO\s+provider_quota_windows/i);
+  assert.doesNotMatch(migration, /UPDATE\s+provider_controls\s+SET\s+enabled\s*=\s*1/i);
+});
+
 test("refuses migrations that alter migrator control tables or use transaction control", () => {
   assert.throws(
     () => validateMigrationSql("DROP TABLE d1_migrations;"),

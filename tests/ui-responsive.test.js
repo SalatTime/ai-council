@@ -64,6 +64,7 @@ test("all screen navigation controls are backed by an implemented screen name", 
 
 test("cinematic command deck defaults to dark mode and communicates real connection state", () => {
   assert.match(html, /data-theme="dark"/);
+  assert.match(css, /html\[data-theme="dark"\]\s*\{[\s\S]*?--bg: #080b16/);
   assert.match(html, /class="cinematic-stage"/);
   assert.match(html, /لا محركات متصلة حاليًا/);
   assert.match(html, /لن نعرض نشاطًا وهميًا/);

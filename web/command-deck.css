@@ -216,7 +216,8 @@ html.command-mode .command-screen::before {
   transition: background .18s ease, color .18s ease;
 }
 .command-attach:hover { color: #fff; background: rgba(255,255,255,.07); }
-.command-mode-picker { position: relative; }
+.command-mode-picker { position: relative; display: flex; align-items: center; gap: 6px; }
+.command-pill[aria-pressed="true"] { border-color: rgba(226, 232, 243, .24); background: rgba(255,255,255,.065); color: #f0f3f8; }
 .command-pill {
   min-height: 35px;
   display: inline-flex;

@@ -301,9 +301,17 @@ export function createStagingMigrator({
     async fetch(request, env) {
       const url = new URL(request.url);
       if (url.pathname === "/health" && request.method === "GET") {
-        return response(200, {
+        const databaseBound = Boolean(env?.STAGING_DB &&
+          typeof env.STAGING_DB.prepare === "function" &&
+          typeof env.STAGING_DB.batch === "function");
+        const stagingGuardVerified = databaseBound
+          ? await verifyStagingBinding(env.STAGING_DB)
+          : false;
+        return response(databaseBound && stagingGuardVerified ? 200 : 503, {
           service: "ai-council-staging-migrator",
           mode: "staging-only",
+          databaseBound,
+          stagingGuardVerified,
           cloudflareApiTokenStored: false,
         });
       }

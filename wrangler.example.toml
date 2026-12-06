@@ -1,7 +1,7 @@
 # STAGING-ONLY Worker configuration.
 # Never point this example at the production database ai-council-db.
 # Replace the UUID only with the verified ai-council-staging database id.
-# Never add billing, Paid plan settings, or API key values here.
+# Never add billing, Paid plan settings, or API key values here. Workers AI uses a native binding.
 #
 # Required non-secret Worker variables must be configured in the dashboard:
 # OIDC_ISSUER              Exact HTTPS issuer URL from the identity provider.
@@ -19,6 +19,9 @@ binding = "DB"
 database_name = "ai-council-staging"
 database_id = "REPLACE_WITH_STAGING_DATABASE_UUID"
 migrations_dir = "migrations"
+
+[ai]
+binding = "AI"
 
 [observability]
 enabled = false

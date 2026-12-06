@@ -324,13 +324,18 @@ export function createCouncilGateway(deps) {
       const eligibility = checkDispatchEligibility(snapshot, clock());
       if (!eligibility.allowed) continue;
 
-      let apiKey;
-      try {
-        apiKey = await deps.secretStore.getApiKey(candidate.providerId);
-      } catch {
-        continue;
+      const authMode = candidate.authMode ?? "api_key";
+      if (!["api_key", "cloudflare_ai_binding"].includes(authMode)) continue;
+
+      let apiKey = null;
+      if (authMode === "api_key") {
+        try {
+          apiKey = await deps.secretStore.getApiKey(candidate.providerId);
+        } catch {
+          continue;
+        }
+        if (typeof apiKey !== "string" || apiKey.length < 8) continue;
       }
-      if (typeof apiKey !== "string" || apiKey.length < 8) continue;
 
       const reservationId = deps.newId();
       if (typeof reservationId !== "string" || reservationId.length < 8) {
@@ -388,6 +393,7 @@ export function createCouncilGateway(deps) {
       try {
         result = await invokeAdapterWithTimeout(adapter, {
           apiKey,
+          authMode,
           modelId: candidate.modelId,
           prompt: validation.value.prompt,
           role: validation.value.role,

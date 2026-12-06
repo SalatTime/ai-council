@@ -71,7 +71,7 @@ test("web entry point remains the Arabic right-to-left prototype", async () => {
   assert.match(webHtml, /name="viewport"[^>]*viewport-fit=cover/);
 });
 
-test("web code has no network or model call path", () => {
+test("network access is isolated in the explicit authenticated Council SSE adapter", () => {
   assert.doesNotMatch(webJs, /\bfetch\s*\(/);
   assert.doesNotMatch(webJs, /\bXMLHttpRequest\b/);
   assert.doesNotMatch(webJs, /\bWebSocket\b/);
@@ -79,9 +79,12 @@ test("web code has no network or model call path", () => {
   assert.doesNotMatch(webJs, /\bsendBeacon\b/);
   assert.doesNotMatch(webJs, /https?:\/\//);
   assert.doesNotMatch(webHtml, /(?:src|href)=["']https?:\/\//i);
+  assert.match(councilStreamJs, /fetchImpl\(baseUrl \+ "\/v1\/council\/stream"/);
+  assert.match(councilStreamJs, /Authorization/);
+  assert.match(councilStreamJs, /confirmedPublic !== true/);
+  assert.match(councilConfigJs, /["']?enabled["']?\s*:\s*false/);
   assert.match(webJs, /localStorage\.setItem\(draftStorageKey/);
 });
-
 test("PostHog telemetry is a separate, EU-only, privacy-minimal opt-in module", () => {
   assert.match(webHtml, /posthog-config\.js[\s\S]*?telemetry\.js[\s\S]*?app\.js/);
   assert.match(posthogConfigJs, /["']?enabled["']?\s*:\s*(?:true|false)/);
@@ -105,7 +108,7 @@ test("PostHog telemetry is a separate, EU-only, privacy-minimal opt-in module", 
 });
 
 test("Council API client is default-disabled and fails closed without Auth0", () => {
-  assert.match(councilConfigJs, /enabled: false/);
+  assert.match(councilConfigJs, /["']?enabled["']?\s*:\s*false/);
   assert.match(councilConfigJs, /baseUrl: ""/);
   assert.match(councilConfigGenerator, /AICOUNCIL_STREAM_ENABLED === "true"/);
   assert.match(councilConfigGenerator, /parsed\.protocol !== "https:"/);

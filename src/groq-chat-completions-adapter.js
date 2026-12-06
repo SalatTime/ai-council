@@ -20,6 +20,48 @@ function unknownError(message) {
   return error;
 }
 
+function notSentError(message) {
+  const error = new Error(message);
+  error.dispatchState = "not_sent";
+  return error;
+}
+
+function validateGroqInput({
+  apiKey,
+  authMode,
+  modelId,
+  prompt,
+  role,
+  dataClassification,
+  maxOutputTokens,
+}) {
+  const isSearch = role === "search";
+  const query = isSearch ? sanitizePublicSearchQuery(prompt) : null;
+  const validReasoning =
+    REASONING_ROLES.has(role) &&
+    dataClassification === "PUBLIC" &&
+    typeof prompt === "string" &&
+    prompt.length > 0 &&
+    prompt.length <= MAX_REASONING_PROMPT_CHARS;
+  const validSearch =
+    isSearch &&
+    dataClassification === "PUBLIC_SEARCH_QUERY" &&
+    query !== null;
+
+  if (
+    authMode !== "api_key" ||
+    typeof apiKey !== "string" || apiKey.length < 8 ||
+    modelId !== MODEL_ID ||
+    (!validReasoning && !validSearch) ||
+    !Number.isSafeInteger(maxOutputTokens) ||
+    maxOutputTokens < 1 || maxOutputTokens > 512
+  ) {
+    throw notSentError("GROQ_CHAT_INPUT_OR_POLICY_MISMATCH");
+  }
+
+  return { isSearch, query };
+}
+
 function extractSources(message) {
   if (!Array.isArray(message?.annotations)) return [];
   const sources = [];
@@ -57,39 +99,18 @@ export function createGroqChatCompletionsAdapter(fetchImpl = fetch) {
   }
 
   return Object.freeze({
-    async complete({
-      apiKey,
-      authMode,
-      modelId,
-      prompt,
-      role,
-      dataClassification,
-      maxOutputTokens,
-      signal,
-    }) {
-      const isSearch = role === "search";
-      const query = isSearch ? sanitizePublicSearchQuery(prompt) : null;
-      const validReasoning =
-        REASONING_ROLES.has(role) &&
-        dataClassification === "PUBLIC" &&
-        typeof prompt === "string" &&
-        prompt.length > 0 &&
-        prompt.length <= MAX_REASONING_PROMPT_CHARS;
-      const validSearch =
-        isSearch &&
-        dataClassification === "PUBLIC_SEARCH_QUERY" &&
-        query !== null;
-
-      if (
-        authMode !== "api_key" ||
-        typeof apiKey !== "string" || apiKey.length < 8 ||
-        modelId !== MODEL_ID ||
-        (!validReasoning && !validSearch) ||
-        !Number.isSafeInteger(maxOutputTokens) ||
-        maxOutputTokens < 1 || maxOutputTokens > 512
-      ) {
-        throw unknownError("GROQ_CHAT_INPUT_OR_POLICY_MISMATCH");
-      }
+    async validatePreDispatch(input) {
+      validateGroqInput(input);
+    },
+    async complete(input) {
+      const {
+        apiKey,
+        prompt,
+        role,
+        maxOutputTokens,
+        signal,
+      } = input;
+      const { isSearch, query } = validateGroqInput(input);
 
       const userContent = isSearch ? query : prompt;
       const messages = [

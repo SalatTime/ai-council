@@ -77,6 +77,33 @@ function estimatePromptTokensConservatively(prompt) {
   return Math.max(1, utf8Bytes + 256);
 }
 
+function readOidcConfiguration(env) {
+  if (
+    typeof env?.OIDC_ISSUER !== "string" || env.OIDC_ISSUER.length === 0 ||
+    typeof env?.OIDC_AUDIENCE !== "string" || env.OIDC_AUDIENCE.length === 0 ||
+    typeof env?.OIDC_JWKS_URL !== "string" || env.OIDC_JWKS_URL.length === 0 ||
+    typeof env?.OIDC_ALLOWED_SUBJECTS !== "string" ||
+    env.OIDC_ALLOWED_SUBJECTS.trim().length === 0 ||
+    typeof env?.OIDC_ALLOWED_CLIENT_IDS !== "string" ||
+    env.OIDC_ALLOWED_CLIENT_IDS.trim().length === 0
+  ) return null;
+
+  const options = {
+    issuer: env.OIDC_ISSUER,
+    audience: env.OIDC_AUDIENCE,
+    jwksUrl: env.OIDC_JWKS_URL,
+    allowedSubjects: env.OIDC_ALLOWED_SUBJECTS.split(",").map((value) => value.trim()).filter(Boolean),
+    allowedClientIds: env.OIDC_ALLOWED_CLIENT_IDS.split(",").map((value) => value.trim()).filter(Boolean),
+  };
+  try {
+    // Validates trusted URL and allow-list shape without fetching JWKS.
+    createOidcAuthenticator(options);
+    return options;
+  } catch {
+    return null;
+  }
+}
+
 export async function handleWorkerRequest(request, env) {
   const url = new URL(request.url);
   const origin = request.headers.get("origin");
@@ -91,13 +118,7 @@ export async function handleWorkerRequest(request, env) {
   if (url.pathname === "/health") {
     const hasDatabase = Boolean(env?.DB && typeof env.DB.prepare === "function");
     const hasAiBinding = Boolean(env?.AI && typeof env.AI.run === "function");
-    const hasOidc = Boolean(
-      typeof env?.OIDC_ISSUER === "string" && env.OIDC_ISSUER.length > 0 &&
-      typeof env?.OIDC_AUDIENCE === "string" && env.OIDC_AUDIENCE.length > 0 &&
-      typeof env?.OIDC_JWKS_URL === "string" && env.OIDC_JWKS_URL.length > 0 &&
-      typeof env?.OIDC_ALLOWED_SUBJECTS === "string" && env.OIDC_ALLOWED_SUBJECTS.trim().length > 0 &&
-      typeof env?.OIDC_ALLOWED_CLIENT_IDS === "string" && env.OIDC_ALLOWED_CLIENT_IDS.trim().length > 0
-    );
+    const hasOidc = readOidcConfiguration(env) !== null;
     let schemaReady = false;
     if (hasDatabase) {
       try {
@@ -131,30 +152,19 @@ export async function handleWorkerRequest(request, env) {
 
   // D1 and trusted OIDC configuration are mandatory. No shared client
   // bearer secret and no in-memory quota fallback are accepted.
+  const oidcConfiguration = readOidcConfiguration(env);
   if (
     !env ||
     !env.DB ||
     typeof env.DB.prepare !== "function" ||
-    typeof env.OIDC_ISSUER !== "string" ||
-    typeof env.OIDC_AUDIENCE !== "string" ||
-    typeof env.OIDC_JWKS_URL !== "string" ||
-    typeof env.OIDC_ALLOWED_SUBJECTS !== "string" ||
-    env.OIDC_ALLOWED_SUBJECTS.trim().length === 0 ||
-    typeof env.OIDC_ALLOWED_CLIENT_IDS !== "string" ||
-    env.OIDC_ALLOWED_CLIENT_IDS.trim().length === 0
+    oidcConfiguration === null
   ) {
     return withCors(json(503, { error: "SERVER_NOT_CONFIGURED_FAIL_CLOSED" }), origin);
   }
 
   let authenticate;
   try {
-    authenticate = createOidcAuthenticator({
-      issuer: env.OIDC_ISSUER,
-      audience: env.OIDC_AUDIENCE,
-      jwksUrl: env.OIDC_JWKS_URL,
-      allowedSubjects: env.OIDC_ALLOWED_SUBJECTS.split(",").map((value) => value.trim()).filter(Boolean),
-      allowedClientIds: env.OIDC_ALLOWED_CLIENT_IDS.split(",").map((value) => value.trim()).filter(Boolean),
-    });
+    authenticate = createOidcAuthenticator(oidcConfiguration);
   } catch {
     return withCors(json(503, { error: "OIDC_CONFIGURATION_INVALID_FAIL_CLOSED" }), origin);
   }

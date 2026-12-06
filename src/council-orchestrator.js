@@ -2,6 +2,8 @@ const MAX_BODY_BYTES = 16 * 1024;
 const MAX_PROMPT_CHARS = 4_000;
 const MAX_STAGE_PROMPT_BYTES = 10_000;
 const MAX_STAGE_OUTPUT_CHARS = 5_000;
+const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
+const MAX_HEARTBEAT_INTERVAL_MS = 120_000;
 
 const STAGES = Object.freeze([
   { role: "analysis", id: "analysis", label: "التحليل المستقل" },
@@ -116,9 +118,24 @@ function stagePrompt(stage, question, previous) {
  * Each stage is a separate quota-reserved request. A failed/unknown stage stops
  * the sequence immediately; this orchestrator never retries or changes provider.
  */
-export function createCouncilOrchestrator({ authenticate, gateway }) {
+export function createCouncilOrchestrator({
+  authenticate,
+  gateway,
+  heartbeatIntervalMs = DEFAULT_HEARTBEAT_INTERVAL_MS,
+  setIntervalFn = setInterval,
+  clearIntervalFn = clearInterval,
+}) {
   if (typeof authenticate !== "function" || typeof gateway !== "function") {
     throw new TypeError("Council orchestrator requires authenticate and gateway functions.");
+  }
+  if (
+    !Number.isSafeInteger(heartbeatIntervalMs) ||
+    heartbeatIntervalMs < 1 ||
+    heartbeatIntervalMs > MAX_HEARTBEAT_INTERVAL_MS ||
+    typeof setIntervalFn !== "function" ||
+    typeof clearIntervalFn !== "function"
+  ) {
+    throw new TypeError("Invalid Council heartbeat configuration.");
   }
 
   return async function handleCouncilStream(request) {
@@ -175,18 +192,46 @@ export function createCouncilOrchestrator({ authenticate, gateway }) {
     const authorization = request.headers.get("authorization");
     const origin = url.origin;
     let cancelled = false;
+    let streamClosed = false;
+    let heartbeatHandle = null;
+    const stopHeartbeat = () => {
+      if (heartbeatHandle !== null) {
+        clearIntervalFn(heartbeatHandle);
+        heartbeatHandle = null;
+      }
+    };
+    // A client disconnect stops scheduling new stages. It cannot recall a
+    // provider request that the current stage already dispatched.
+    const abortStream = () => {
+      cancelled = true;
+      stopHeartbeat();
+    };
+    if (request.signal) {
+      if (request.signal.aborted) abortStream();
+      else request.signal.addEventListener("abort", abortStream, { once: true });
+    }
     const stream = new ReadableStream({
       async start(controller) {
-        const emit = (event, payload) => {
-          if (cancelled) return false;
+        const emitRaw = (text) => {
+          if (cancelled || streamClosed) return false;
           try {
-            controller.enqueue(new TextEncoder().encode(sseFrame(event, payload)));
+            controller.enqueue(new TextEncoder().encode(text));
             return true;
           } catch {
             cancelled = true;
             return false;
           }
         };
+        const emit = (event, payload) => emitRaw(sseFrame(event, payload));
+
+        heartbeatHandle = setIntervalFn(() => {
+          // Keeps an active connection from idling out. It does not keep work
+          // running after the client disconnects.
+          emitRaw(": keep-alive\n\n");
+        }, heartbeatIntervalMs);
+        if (heartbeatHandle && typeof heartbeatHandle.unref === "function") {
+          heartbeatHandle.unref();
+        }
 
         const completed = [];
         try {
@@ -278,11 +323,17 @@ export function createCouncilOrchestrator({ authenticate, gateway }) {
             retry: false,
           });
         } finally {
+          if (request.signal) request.signal.removeEventListener("abort", abortStream);
+          streamClosed = true;
+          stopHeartbeat();
           try { controller.close(); } catch { /* Stream may already be cancelled. */ }
         }
       },
       cancel() {
+        // Stops further frames only. A gateway stage already dispatched to a
+        // provider may still complete and consume quota; this cannot recall it.
         cancelled = true;
+        stopHeartbeat();
       },
     });
 

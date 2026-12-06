@@ -17,10 +17,17 @@ test("staging Worker config is pinned to the isolated staging database", async (
   assert.doesNotMatch(config, /database_name\s*=\s*"ai-council-db"/);
 });
 
-test("staging Worker config has no scheduled trigger before migrations are verified", async () => {
+test("staging Worker config runs the five-minute stale-reservation cron", async () => {
   const config = await readFile(stagingConfigUrl, "utf8");
+  assert.match(config, /^\[triggers\]$/m);
+  assert.match(config, /^crons\s*=\s*\["\*\/5 \* \* \* \*"\]$/m);
   assert.doesNotMatch(config, /^\s*\[\[triggers\.crons\]\]/m);
-  assert.doesNotMatch(config, /^\s*crons\s*=/m);
+});
+
+test("staging Worker entrypoint implements scheduled reconciliation for the cron", async () => {
+  const worker = await readFile(workerUrl, "utf8");
+  assert.match(worker, /scheduled\(controller, env, ctx\)/);
+  assert.match(worker, /handleScheduledReconciliation/);
 });
 
 test("staging config references the actual Worker entrypoint", async () => {

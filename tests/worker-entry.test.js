@@ -155,6 +155,61 @@ test("health route confirms complete staging runtime bindings and auth-mode sche
   assert.equal(providerCalls, 0);
 });
 
+test("health route validates OIDC URL configuration without fetching JWKS", async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    throw new Error("health must not fetch JWKS");
+  };
+  try {
+    const response = await worker.fetch(new Request("https://council.example/health"), {
+      DB: makeD1(),
+      AI: { async run() { return {}; } },
+      OIDC_ISSUER: "http://insecure.example.test/",
+      OIDC_AUDIENCE: "ai-council-api",
+      OIDC_JWKS_URL: "http://insecure.example.test/.well-known/jwks.json",
+      OIDC_ALLOWED_SUBJECTS: "user-123",
+      OIDC_ALLOWED_CLIENT_IDS: "native-mobile-client-id",
+    });
+    const body = await response.json();
+    assert.equal(response.status, 503);
+    assert.equal(body.apiReady, false);
+    assert.equal(body.bindings.oidc, false);
+    assert.equal(body.bindings.schema, true);
+    assert.equal(fetchCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("respond route fails closed on invalid OIDC configuration before touching D1", async () => {
+  let databaseTouched = false;
+  const response = await handleWorkerRequest(
+    new Request("https://council.example/v1/respond", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer not-a-jwt",
+      },
+      body: JSON.stringify({
+        prompt: "Hello", role: "analysis", dataClassification: "PUBLIC",
+      }),
+    }),
+    {
+      DB: { prepare() { databaseTouched = true; throw new Error("must not query"); } },
+      OIDC_ISSUER: "http://insecure.example.test/",
+      OIDC_AUDIENCE: "ai-council-api",
+      OIDC_JWKS_URL: "http://insecure.example.test/.well-known/jwks.json",
+      OIDC_ALLOWED_SUBJECTS: "user-123",
+      OIDC_ALLOWED_CLIENT_IDS: "native-mobile-client-id",
+    },
+  );
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "SERVER_NOT_CONFIGURED_FAIL_CLOSED");
+  assert.equal(databaseTouched, false);
+});
+
 test("respond route fails closed without D1 and trusted OIDC configuration", async () => {
   const response = await handleWorkerRequest(
     new Request("https://council.example/v1/respond", { method: "POST" }),

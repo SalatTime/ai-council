@@ -45,6 +45,7 @@ const webHtml = await read("web/index.html");
 const webJs = await read("web/app.js");
 const telemetryJs = await read("web/telemetry.js");
 const posthogConfigJs = await read("web/posthog-config.js");
+const posthogConfigGenerator = await read("scripts/write-posthog-config.js");
 const workflow = await read(".github/workflows/android-debug-apk.yml");
 
 test("Capacitor config wraps the existing static web directory without remote content", () => {
@@ -80,7 +81,10 @@ test("web code has no network or model call path", () => {
 
 test("PostHog telemetry is a separate, EU-only, privacy-minimal opt-in module", () => {
   assert.match(webHtml, /posthog-config\.js[\s\S]*?telemetry\.js[\s\S]*?app\.js/);
-  assert.match(posthogConfigJs, /enabled: false/);
+  assert.match(posthogConfigJs, /enabled: (?:true|false)/);
+  assert.match(posthogConfigGenerator, /POSTHOG_TELEMETRY_ENABLED === "true"/);
+  assert.match(posthogConfigGenerator, /if \(enabledRequested\)/);
+  assert.match(posthogConfigGenerator, /POSTHOG_PROJECT_TOKEN/);
   assert.match(telemetryJs, /https:\/\/eu\.i\.posthog\.com/);
   assert.match(telemetryJs, /"\/i\/v0\/e\/"/);
   assert.match(telemetryJs, /\$process_person_profile": false/);

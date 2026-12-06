@@ -175,6 +175,7 @@ test("accepts a valid public request and returns actual model identity", async (
 
 test("accepts only a minimized public search query and passes its privacy class to candidate selection", async () => {
   const { handler, calls } = makeHarness({
+    candidate: { privacyMode: "emergency_public_query_only" },
     adapterResult: {
       text: "Search summary with citations.",
       modelId: "openai/gpt-oss-120b",

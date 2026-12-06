@@ -8,6 +8,7 @@
   const modeMenu = document.getElementById("mode-menu");
   const modeLabel = document.getElementById("mode-label");
   const fileInput = document.getElementById("command-files");
+  const attachButton = document.getElementById("command-attach-button");
   const attachmentTray = document.getElementById("command-attachments");
   const reportStatus = document.getElementById("report-status");
   const reportQuery = document.getElementById("report-query");
@@ -41,6 +42,10 @@
       modeMenu.hidden = true;
       modeToggle.setAttribute("aria-expanded", "false");
     });
+  }
+
+  if (attachButton && fileInput) {
+    attachButton.addEventListener("click", () => fileInput.click());
   }
 
   if (fileInput && attachmentTray) {

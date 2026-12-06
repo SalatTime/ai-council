@@ -55,6 +55,7 @@ test("current project registry is structurally valid and fail-closed", async () 
   assert.equal(exception.allowedDataClassification, "PUBLIC_SEARCH_QUERY");
   assert.equal(exception.searchSubprocessor, "Exa");
   assert.equal(exception.allowQueryDataUseForProductImprovementAndTraining, true);
+  assert.equal(exception.allowExaQueryRetentionForPublicQueries, true);
   assert.equal(exception.sendFullPrompt, false);
   assert.equal(exception.sendPersonalData, false);
   assert.equal(exception.sendSensitiveData, false);

@@ -271,6 +271,12 @@ export function createCouncilOrchestrator({ authenticate, gateway }) {
               providerDiversity: "not_guaranteed",
             });
           }
+        } catch {
+          emit("error", {
+            code: "COUNCIL_ORCHESTRATION_FAILED",
+            failedStage: STAGES[completed.length]?.id ?? null,
+            retry: false,
+          });
         } finally {
           try { controller.close(); } catch { /* Stream may already be cancelled. */ }
         }

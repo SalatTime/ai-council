@@ -1,4 +1,5 @@
 const FREE_MONTHLY_CREDIT_CEILING = 1_000;
+const MAX_VERIFICATION_AGE_MS = 60 * 60 * 1_000;
 
 function monthWindow(now) {
   const date = new Date(now);
@@ -29,16 +30,29 @@ export class D1WebSearchLedger {
   async reserveBasicSearch({ now = Date.now() } = {}) {
     if (!Number.isSafeInteger(now) || now < 0) throw new TypeError("Invalid search reservation time.");
     const { start, windowId } = monthWindow(now);
-    const row = await this.database.prepare(
-      "UPDATE web_search_quota " +
-      "SET used_credits = used_credits + 1 " +
-      "WHERE provider_id = 'tavily' AND window_id = ? " +
-      "AND enabled = 1 AND free_only_ack = 1 " +
-      "AND verified_at_ms >= ? AND verified_at_ms <= ? " +
-      "AND verified_remaining_credits BETWEEN 1 AND ? " +
-      "AND used_credits < verified_remaining_credits " +
-      "RETURNING used_credits, verified_remaining_credits",
-    ).bind(windowId, start, now, FREE_MONTHLY_CREDIT_CEILING).first();
+    let row;
+    try {
+      row = await this.database.prepare(
+        "UPDATE web_search_quota " +
+        "SET used_credits = used_credits + 1 " +
+        "WHERE provider_id = 'tavily' AND window_id = ? " +
+        "AND enabled = 1 AND free_only_ack = 1 " +
+        "AND verified_at_ms >= ? AND verified_at_ms >= ? AND verified_at_ms <= ? " +
+        "AND verified_remaining_credits BETWEEN 1 AND ? " +
+        "AND used_credits < verified_remaining_credits " +
+        "RETURNING used_credits, verified_remaining_credits",
+      ).bind(
+        windowId,
+        start,
+        Math.max(start, now - MAX_VERIFICATION_AGE_MS),
+        now,
+        FREE_MONTHLY_CREDIT_CEILING,
+      ).first();
+    } catch {
+      const error = new Error("WEB_SEARCH_QUOTA_UNVERIFIED");
+      error.code = "WEB_SEARCH_QUOTA_UNVERIFIED";
+      throw error;
+    }
 
     if (!row) {
       const error = new Error("WEB_SEARCH_QUOTA_UNVERIFIED");
@@ -99,4 +113,4 @@ export class D1WebSearchLedger {
   }
 }
 
-export { FREE_MONTHLY_CREDIT_CEILING };
+export { FREE_MONTHLY_CREDIT_CEILING, MAX_VERIFICATION_AGE_MS };

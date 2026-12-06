@@ -76,6 +76,22 @@ test("Auth0 config generator injects only public Native identifiers and the real
   }
 });
 
+test("Auth0 config generator rejects a missing public Native client ID", async () => {
+  const directory = await fixture();
+  try {
+    const result = runGenerator(directory, {
+      AUTH0_ENABLED: "true",
+      AUTH0_DOMAIN: "tenant.eu.auth0.com",
+      AUTH0_CLIENT_ID: "",
+      AUTH0_AUDIENCE: audience
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /AUTH0_CLIENT_ID/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("Auth0 config generator rejects non-Auth0 domains and changed API audiences", async () => {
   const directory = await fixture();
   try {

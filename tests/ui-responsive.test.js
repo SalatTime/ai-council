@@ -60,3 +60,20 @@ test("all screen navigation controls are backed by an implemented screen name", 
   assert.match(js, /const pageTitles = \{/);
   for (const screen of requiredScreens) assert.match(js, new RegExp(screen + ":"));
 });
+
+
+test("cinematic command deck defaults to dark mode and communicates real connection state", () => {
+  assert.match(html, /data-theme="dark"/);
+  assert.match(html, /class="cinematic-stage"/);
+  assert.match(html, /لا محركات متصلة حاليًا/);
+  assert.match(html, /لن نعرض نشاطًا وهميًا/);
+});
+test("cinematic deliberation stages never claim live search or model execution", () => {
+  assert.match(html, /class="cinematic-runway"/);
+  assert.match(html, /مصادر البحث غير مفعلة/);
+  assert.match(html, /المحركات غير متصلة/);
+});
+test("ambient motion respects reduced-motion preferences", () => {
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)[\s\S]*?\.orbit-core/);
+  assert.match(css, /@keyframes core-breathe/);
+});

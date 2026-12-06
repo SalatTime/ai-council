@@ -143,7 +143,7 @@ public final class CouncilAuthPlugin extends Plugin {
             boolean authenticated = manager.hasValidCredentials((long) MIN_TOKEN_TTL_SECONDS);
             notifyAuthenticationState(authenticated);
             return authenticated;
-        } catch (CredentialsManagerException error) {
+        } catch (CredentialsManagerException | RuntimeException error) {
             loginInProgress = false;
             notifyAuthenticationState(false);
             return false;
@@ -252,12 +252,13 @@ public final class CouncilAuthPlugin extends Plugin {
             return;
         }
 
-        manager.getCredentials(
-            null,
-            MIN_TOKEN_TTL_SECONDS,
-            new Callback<Credentials, CredentialsManagerException>() {
-                @Override
-                public void onSuccess(Credentials credentials) {
+        try {
+            manager.getCredentials(
+                null,
+                MIN_TOKEN_TTL_SECONDS,
+                new Callback<Credentials, CredentialsManagerException>() {
+                    @Override
+                    public void onSuccess(Credentials credentials) {
                     String token = credentials == null ? null : credentials.getAccessToken();
                     if (token == null || token.trim().length() < 16) {
                         call.reject("AUTH0_TOKEN_UNAVAILABLE");
@@ -275,7 +276,10 @@ public final class CouncilAuthPlugin extends Plugin {
                     call.reject("AUTH0_LOGIN_REQUIRED");
                 }
             }
-        );
+            );
+        } catch (RuntimeException error) {
+            call.reject("AUTH0_CREDENTIALS_UNAVAILABLE");
+        }
     }
 
     @PluginMethod

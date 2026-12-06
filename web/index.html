@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="./styles.css">
   <script src="./posthog-config.js" defer></script>
   <script src="./telemetry.js" defer></script>
+  <script src="./auth-config.js" defer></script>
+  <script src="./auth-bridge.js" defer></script>
   <script src="./council-config.js" defer></script>
   <script src="./council-stream.js" defer></script>
   <script src="./app.js" defer></script>
@@ -244,6 +246,19 @@
           <div class="settings-row"><div><strong>اللغة واتجاه العرض</strong><p>العربية · من اليمين إلى اليسار (RTL).</p></div><span class="setting-value">العربية</span></div>
           <div class="settings-row"><div><strong>تكيّف الشاشات</strong><p>هاتف صغير، هاتف كبير، جهاز لوحي، كمبيوتر وشاشات عريضة.</p></div><span class="setting-value setting-ok">متجاوب</span></div>
           <div class="settings-row"><div><strong>حفظ مسودات المجلس</strong><p>تُحفظ محليًا في المتصفح فقط، ولا تُرسل للخادم.</p></div><span class="setting-value">محلي</span></div>
+        </section>
+        <section class="panel auth-settings">
+          <div class="panel-heading"><div><p class="eyebrow">هوية المجلس</p><h2>تسجيل الدخول الآمن</h2></div><span class="local-only-tag">Auth0 Native / PKCE</span></div>
+          <div class="settings-row">
+            <div><strong>حالة المصادقة</strong><p id="auth-status-description">مصادقة Auth0 غير مهيأة لهذا البناء.</p></div>
+            <span class="setting-value" id="auth-status-value">غير مهيأة</span>
+          </div>
+          <div class="form-actions auth-actions">
+            <button class="primary-button" type="button" id="auth-login" disabled>تسجيل الدخول</button>
+            <button class="secondary-button" type="button" id="auth-logout" disabled>تسجيل الخروج</button>
+          </div>
+          <p class="inline-feedback" id="auth-feedback" role="status" aria-live="polite">لن يُطلب منك رمز أو كلمة مرور داخل واجهة المجلس. يتم تسجيل الدخول عبر متصفح Auth0 الآمن.</p>
+          <p class="auth-session-note">لا نطلب offline_access أو refresh token. عند انتهاء رمز الدخول أو اقتراب انتهائه، أعد تسجيل الدخول صراحةً. يسجّل الخروج بيانات الاعتماد المحلية؛ وقد تبقى جلسة المتصفح لدى موفر الهوية.</p>
         </section>
         <section class="panel security-settings"><div class="panel-heading"><div><p class="eyebrow">ضوابط الأمان</p><h2>حالة التكامل</h2></div><span class="shield-mark">✓</span></div>
           <div class="security-row"><span>مصادقة OIDC</span><strong class="value-pending">غير مضبوطة</strong></div>

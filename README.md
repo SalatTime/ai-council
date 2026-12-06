@@ -30,6 +30,7 @@ The registry starts fail-closed: newly discovered providers are quarantined as `
 - [Project roadmap and current implementation status](docs/ROADMAP_AR.md)
 - [Council SSE orchestration endpoint and safety model](docs/COUNCIL_STREAMING_AR.md)
 - [شريحة P6 المحلية بمحرك Mock عبر بوابة الحصة والتسوية](docs/P6_LOCAL_MOCK_VERTICAL_SLICE_AR.md)
+- [تكامل البحث عبر الويب، دفتر Tavily، وبوابات Free-Only](docs/WEB_SEARCH_INTEGRATION_AR.md)
 
 - [Phase 1 free-only provider onboarding audit, evidence notes, and owner-side checklist](docs/PROVIDER_ONBOARDING_PHASE1.md)
 
@@ -42,7 +43,7 @@ The registry starts fail-closed: newly discovered providers are quarantined as `
 
 - [Auth0 Free OIDC setup guide (manual, not configured)](docs/AUTH0_FREE_SETUP_AR.md)
 
-- [واجهة AI Council العربية المتجاوبة](web/index.html) — واجهة أولية محلية تشمل لوحة القيادة وغرفة المجلس والمحركات والحصص وسجل النشاط والإعدادات. لا تتصل بالخادم ولا تستدعي أي نموذج.
+- [واجهة AI Council العربية](web/index.html) — واجهة التطوير تضم غرفة الأوامر مع عميل بحث SSE، لكن البحث والمصادقة يظلان مغلقين افتراضيًا حتى إعداد Worker وOIDC وإثبات حصة البحث المجانية. راجع `docs/WEB_SEARCH_INTEGRATION_AR.md`.
 - [تصميم وتنفيذ دفتر حصص Neurons](docs/NEURON_QUOTA_DESIGN_AR.md) — وحدة micro_neurons، تثبيت أسعار النموذج داخل الحجز، والتحقق الذري من التسوية.
 - [قواعد تصميم الشاشات واختبارها](tests/ui-responsive.test.js) — RTL، هواتف بعرض 320px فأكثر، الأجهزة اللوحية، والحواسيب والشاشات العريضة.
 - [دليل المصفوفة المتجاوبة والفحص البصري](docs/UI_RESPONSIVE_GUIDE_AR.md) — أحجام العرض المستهدفة ومعايير قبول الواجهة قبل النشر.

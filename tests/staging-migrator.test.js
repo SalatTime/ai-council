@@ -376,6 +376,7 @@ test("validates every committed project migration into D1 batch statements", asy
     "0008_dispatch_phase_reconciliation.sql",
     "0009_resource_quota_units.sql",
     "0010_provider_auth_mode.sql",
+    "0011_groq_public_search_exception.sql",
   ];
   for (const name of names) {
     const sql = await readFile(new URL("../migrations/" + name, import.meta.url), "utf8");
@@ -407,7 +408,10 @@ test("final staging schema requires auth_mode and both adapter-mismatch triggers
                 name.startsWith("quota_reservations_") ? "trigger" : "table",
             })) };
           }
-          if (sql === "SELECT auth_mode FROM provider_models LIMIT 0") {
+          if (
+            sql === "SELECT auth_mode FROM provider_models LIMIT 0" ||
+            sql === "SELECT privacy_exception_acknowledged FROM provider_controls LIMIT 0"
+          ) {
             return { success: true, results: [] };
           }
           throw new Error("Unexpected schema verification query");
@@ -441,7 +445,7 @@ test("final staging schema fails closed when provider auth_mode is missing", asy
                 name.startsWith("quota_reservations_") ? "trigger" : "table",
             })) };
           }
-          throw new Error("no such column: auth_mode");
+          throw new Error("no such column: privacy_exception_acknowledged");
         },
       };
     },

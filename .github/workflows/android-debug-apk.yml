@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - feat/frontend-council-sse
     paths:
       - "web/**"
       - "android/**"
@@ -16,6 +17,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/posthog-privacy-telemetry
     paths:
       - "web/**"
       - "android/**"

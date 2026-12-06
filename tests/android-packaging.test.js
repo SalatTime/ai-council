@@ -227,8 +227,8 @@ test("CI workflow builds a debug APK on a free GitHub-hosted runner with only op
   assert.ok(workflow.includes("POSTHOG_TELEMETRY_ENABLED: ${{ vars.POSTHOG_TELEMETRY_ENABLED }}"));
   assert.ok(workflow.includes("AICOUNCIL_STREAM_ENABLED: ${{ vars.AICOUNCIL_STREAM_ENABLED }}"));
   assert.ok(workflow.includes("AICOUNCIL_API_BASE_URL: ${{ vars.AICOUNCIL_API_BASE_URL }}"));
-  assert.match(workflow, /"worker\\/\\*\\*"/);
-  assert.match(workflow, /"tests\\/worker-entry\\.test\\.js"/);
-  assert.match(workflow, /"migrations\\/\\*\\*"/);
+  assert.ok(workflow.includes('"worker/**"'));
+  assert.ok(workflow.includes('"tests/worker-entry.test.js"'));
+  assert.ok(workflow.includes('"migrations/**"'));
   assert.doesNotMatch(workflow, /cloudflare|wrangler|\bnpx\s+.*deploy\b|wrangler\s+deploy/i);
 });

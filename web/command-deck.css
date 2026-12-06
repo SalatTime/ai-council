@@ -184,7 +184,10 @@ html.command-mode .command-screen::before {
   resize: vertical;
   background: transparent;
   color: #edf0f6;
-  font: 400 15px/1.8 inherit;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.8;
   text-align: start;
 }
 .command-composer textarea::placeholder { color: #6f7786; opacity: 1; }

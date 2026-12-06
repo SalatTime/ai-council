@@ -59,7 +59,29 @@ https://support.auth0.com/center/s/article/How-to-use-Token-Expiration-For-Brows
 - https://auth0.com/docs/get-started/authentication-and-authorization-flow/authorization-code-flow-with-pkce
 - https://auth0.com/docs/get-started/authentication-and-authorization-flow/authorization-code-flow-with-pkce/call-your-api-using-the-authorization-code-flow-with-pkce
 
-لم نحدد بعد Android package name أو callback scheme، لذا لا تضع callback تخمينيًا. أضف عنوان callback الفعلي عند وجود حزمة Android.
+التطبيق يستخدم بالفعل package name التالي:
+- Android Package: `com.salattime.aicouncil`
+- Callback scheme: `https` (Android App Links، وليس custom URL scheme).
+- Allowed Callback URL (استبدل اسم النطاق بنطاق Tenant الفعلي): `https://TENANT_DOMAIN/android/com.salattime.aicouncil/callback`
+
+أضف هذا العنوان حرفيًا بعد إنشاء Tenant، مع استبدال `TENANT_DOMAIN` فقط، في **Applications → AI Council Native → Settings → Allowed Callback URLs**. لا تضف Client Secret. ويجب أن يبقى Signing Algorithm للـ API هو RS256 حتى يطابق تحقق Worker.
+
+SDK المضمّن في Android هو `com.auth0.android:auth0:3.21.3`، لأنه يحافظ على `minSdkVersion 24` الحالي. لم نرفع الحد الأدنى إلى API 26 من أجل SDK v4. يستخدم التطبيق HTTPS App Link الذي يضيفه Auth0 Android SDK إلى Manifest؛ لا نستخدم custom scheme قابلًا لاعتراض تطبيق آخر.
+
+**المهم بخصوص التجديد:** لم نطلب `offline_access` عمدًا، لذلك لا نطلب إلا نطاق `openid` لتقليل بيانات الملف الشخصي. ولا يتم إصدار أو تخزين refresh token؛ وإذا أعاد Auth0 أي refresh token رغم عدم طلبه، يرفض التطبيق حفظ بيانات الاعتماد. يستخدم التطبيق `SecureCredentialsManager` مع Android Keystore لتخزين بيانات الاعتماد المشفرة محليًا، ويطلب access token لا تقل صلاحيته المتبقية عن 120 ثانية. عند انتهاء الرمز أو اقتراب انتهائه، يجب تسجيل الدخول مجددًا يدويًا. لا يوجد تجديد صامت أو حفظ لرمز الدخول داخل localStorage/sessionStorage. زر تسجيل الخروج يمسح بيانات الاعتماد المحلية المشفرة، لكنه لا يدّعي إنهاء جلسة المتصفح لدى Auth0.
+
+**إعداد البناء (Repository Variables، وليست Secrets):** بعد إنشاء Native Application وAPI والتأكد من إعداد callback أعلاه، يمكن وضع القيم العامة التالية في GitHub Settings → Secrets and variables → Actions → Variables:
+- `AUTH0_ENABLED=true`
+- `AUTH0_DOMAIN=TENANT_DOMAIN` (hostname فقط، مثل `tenant.eu.auth0.com`، من دون `https://` أو مسارات).
+- `AUTH0_CLIENT_ID=...` (Client ID عام من لوحة Auth0، ليس Client Secret).
+- `AUTH0_AUDIENCE=https://ai-council-api.example`
+
+لا تفعّل هذه المتغيرات قبل إعداد Auth0 Native Application وAllowed Callback URL. إذا بقيت غير موجودة، ينتج البناء نسخة Auth0 مغلقة افتراضيًا، وتظل أزرار الدخول وبدء المجلس معطلة. لا تضف `AUTH0_CLIENT_SECRET` إطلاقًا.
+
+مراجع SDK وتسجيل الدخول:
+- https://github.com/auth0/Auth0.Android/tree/3.21.3
+- https://github.com/auth0/Auth0.Android/blob/3.21.3/README.md
+- https://auth0.com/docs/get-started/authentication-and-authorization-flow/authorization-code-flow-with-pkce
 
 ### 4. قيم الخادم — لا تنشرها في المستودع
 
@@ -80,7 +102,7 @@ https://support.auth0.com/center/s/article/How-to-use-Token-Expiration-For-Brows
 يستخدم عميل الهاتف Auth0 Native SDK أو مكتبة OAuth/OIDC موثوقة لتنفيذ Authorization Code + PKCE (S256). يطلب:
 
 - `audience=https://ai-council-api.example`
-- `scope=openid profile` (يمكن تقليصها لاحقًا)
+- `scope=openid` (يمكن تقليصها لاحقًا)
 - Authorization Code مع PKCE، دون Client Secret.
 
 ثم يرسل Access Token في ترويسة:
@@ -102,7 +124,7 @@ https://support.auth0.com/center/s/article/How-to-use-Token-Expiration-For-Brows
 ## قيود وقرارات معلقة
 
 - هذا دليل إعداد فقط؛ لم يُنشأ Auth0 Tenant ولا Application ولا API.
-- لا يوجد بعد Android APK أو callback scheme فعلي.
+- توجد في فرع P2 إضافة Capacitor محلية `CouncilAuth` ومولّد إعداد افتراضي معطّل، لكن لا يوجد Tenant أو Client ID حقيقي ولا APK مبني أو callback scheme منشور فعليًا.
 - لا يوجد Worker منشور أو مرتبط بـ D1.
 - لا يوجد refresh/session store في Worker؛ التحقق الحالي stateless من Access Token قصير العمر.
 - يجب تأكيد صلاحية الخطة والحدود من لوحة الحساب مباشرة قبل الاستخدام.

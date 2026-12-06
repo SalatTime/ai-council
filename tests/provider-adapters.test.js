@@ -134,7 +134,11 @@ test("Groq browser search refuses unclassified or personal queries before networ
     role: "search",
     dataClassification: "PUBLIC_SEARCH_QUERY",
     maxOutputTokens: 512,
-  }), /GROQ_CHAT_INPUT_OR_POLICY_MISMATCH/);
+  }), (error) => {
+    assert.equal(error.message, "GROQ_CHAT_INPUT_OR_POLICY_MISMATCH");
+    assert.equal(error.dispatchState, "not_sent");
+    return true;
+  });
   await assert.rejects(adapter.complete({
     apiKey: "server-side-groq-secret",
     authMode: "api_key",
@@ -145,6 +149,58 @@ test("Groq browser search refuses unclassified or personal queries before networ
     maxOutputTokens: 512,
   }), /GROQ_CHAT_INPUT_OR_POLICY_MISMATCH/);
   assert.equal(calls, 0);
+});
+
+test("Groq pre-dispatch validation rejects deterministic mismatches without network", async () => {
+  let calls = 0;
+  const adapter = createGroqChatCompletionsAdapter(async () => {
+    calls += 1;
+    throw new Error("must not call");
+  });
+  const valid = {
+    apiKey: "server-side-groq-secret",
+    authMode: "api_key",
+    modelId: "openai/gpt-oss-20b",
+    prompt: "Public AI research",
+    role: "analysis",
+    dataClassification: "PUBLIC",
+    maxOutputTokens: 512,
+  };
+
+  for (const input of [
+    { ...valid, apiKey: "short" },
+    { ...valid, modelId: "not-allowlisted" },
+    { ...valid, role: "root" },
+    { ...valid, prompt: "x".repeat(12_001) },
+    { ...valid, maxOutputTokens: 513 },
+  ]) {
+    await assert.rejects(adapter.validatePreDispatch(input), (error) => {
+      assert.equal(error.message, "GROQ_CHAT_INPUT_OR_POLICY_MISMATCH");
+      assert.equal(error.dispatchState, "not_sent");
+      return true;
+    });
+  }
+
+  await adapter.validatePreDispatch(valid);
+  assert.equal(calls, 0);
+});
+
+test("Groq post-network failures remain unknown after the dispatch marker", async () => {
+  const adapter = createGroqChatCompletionsAdapter(async () => {
+    throw new Error("transport failed after send");
+  });
+  await assert.rejects(adapter.complete({
+    apiKey: "server-side-groq-secret",
+    authMode: "api_key",
+    modelId: "openai/gpt-oss-20b",
+    prompt: "Public AI research",
+    role: "analysis",
+    dataClassification: "PUBLIC",
+    maxOutputTokens: 512,
+  }), (error) => {
+    assert.equal(error.dispatchState, "unknown");
+    return true;
+  });
 });
 
 test("Groq browser search fails closed when usage metadata is absent", async () => {

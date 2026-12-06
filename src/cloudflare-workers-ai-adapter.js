@@ -12,6 +12,36 @@ function usageError(message) {
   return error;
 }
 
+function notSentError(message) {
+  const error = new Error(message);
+  error.dispatchState = "not_sent";
+  return error;
+}
+
+function validateCloudflareInput({
+  authMode,
+  apiKey,
+  modelId,
+  prompt,
+  role,
+  maxOutputTokens,
+}) {
+  if (authMode !== "cloudflare_ai_binding" || apiKey !== null) {
+    throw notSentError("CLOUDFLARE_AI_BINDING_AUTH_MODE_MISMATCH");
+  }
+  if (modelId !== MODEL_ID) {
+    throw notSentError("CLOUDFLARE_AI_MODEL_NOT_ALLOWLISTED");
+  }
+  if (
+    typeof prompt !== "string" || prompt.trim() === "" ||
+    !Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1 ||
+    maxOutputTokens > 512 ||
+    !Object.hasOwn(ROLE_INSTRUCTIONS, role)
+  ) {
+    throw notSentError("CLOUDFLARE_AI_INVALID_INPUT");
+  }
+}
+
 /**
  * Cloudflare Workers AI binding adapter.
  * No provider API key is accepted or read. The exact model is pinned so a
@@ -23,21 +53,12 @@ export function createCloudflareWorkersAIAdapter(ai) {
   }
 
   return Object.freeze({
-    async complete({ authMode, apiKey, modelId, prompt, role, maxOutputTokens }) {
-      if (authMode !== "cloudflare_ai_binding" || apiKey !== null) {
-        throw usageError("CLOUDFLARE_AI_BINDING_AUTH_MODE_MISMATCH");
-      }
-      if (modelId !== MODEL_ID) {
-        throw usageError("CLOUDFLARE_AI_MODEL_NOT_ALLOWLISTED");
-      }
-      if (
-        typeof prompt !== "string" || prompt.trim() === "" ||
-        !Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1 ||
-        maxOutputTokens > 512 ||
-        !Object.hasOwn(ROLE_INSTRUCTIONS, role)
-      ) {
-        throw usageError("CLOUDFLARE_AI_INVALID_INPUT");
-      }
+    async validatePreDispatch(input) {
+      validateCloudflareInput(input);
+    },
+    async complete(input) {
+      validateCloudflareInput(input);
+      const { prompt, role, maxOutputTokens } = input;
 
       let result;
       try {

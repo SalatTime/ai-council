@@ -7,6 +7,10 @@
   <meta name="description" content="واجهة AI Council — مجلس نماذج متعدد مع سياسة مجانية صارمة وأمان أولاً.">
   <title>AI Council | مجلس النماذج الذكي</title>
   <link rel="stylesheet" href="./styles.css">
+  <script src="./auth-config.js" defer></script>
+  <script src="./auth-bridge.js" defer></script>
+  <script src="./council-config.js" defer></script>
+  <script src="./council-stream.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -57,27 +61,27 @@
 
       <section class="screen" data-screen-view="home">
         <div class="page-heading">
-          <div><p class="eyebrow">مساحة القرار</p><h1>مرحبًا بك في مجلسك</h1><p class="page-subtitle">مساحة واحدة لتحليل مستقل، نقد متبادل، والتحقق من الأدلة قبل القرار.</p></div>
+          <div><p class="eyebrow">مساحة القرار</p><h1>مرحبًا بك في مجلسك</h1><p class="page-subtitle">مساحة واحدة للتحليل المستقل، والنقد المتبادل، والبدائل، ثم الخلاصة قبل القرار.</p></div>
           <span class="status-chip status-muted"><span class="status-dot"></span> النظام في وضع التجهيز</span>
         </div>
 
         <section class="cinematic-stage" aria-label="المشهد الرئيسي للمجلس">
           <div class="stage-grain" aria-hidden="true"></div>
-          <div class="stage-topline"><span class="stage-kicker">AI COUNCIL / COMMAND DECK</span><span class="stage-live"><i></i> وضع الاستعداد الآمن</span></div>
+          <div class="stage-topline"><span class="stage-kicker">AI COUNCIL / COMMAND DECK</span><span class="stage-live" id="home-stage-live-label"><i></i> وضع الاستعداد الآمن</span></div>
           <div class="stage-main">
             <div class="stage-copy">
               <p class="stage-overline">عقل واحد · زوايا متعددة</p>
               <h2>الفكرة تبدأ منك.<br><em>والرؤية تتسع بالمجلس.</em></h2>
-              <p>تحليل مستقل، بحث موثق، نقد متبادل، ثم خلاصة لا تخفي الاختلاف.</p>
+              <p>تحليل مستقل، نقد متبادل، بدائل متعددة، ثم خلاصة لا تخفي الاختلاف.</p>
               <div class="stage-truth"><span class="truth-lock">⌑</span><span><strong>لا محركات متصلة حاليًا</strong><small>هذه معاينة بصرية؛ لن نعرض نشاطًا وهميًا أو نرسل بياناتك.</small></span></div>
             </div>
             <div class="council-orbit" aria-hidden="true">
               <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div>
               <div class="orbit-core"><span class="core-mark">C</span><span class="core-caption">THE COUNCIL</span><span class="core-state">STANDBY</span></div>
-              <span class="orbit-node node-a">ANALYZE</span><span class="orbit-node node-b">VERIFY</span><span class="orbit-node node-c">CRITIQUE</span><span class="orbit-node node-d">SYNTHESIZE</span>
+              <span class="orbit-node node-a">ANALYZE</span><span class="orbit-node node-b">ALTERNATIVE</span><span class="orbit-node node-c">CRITIQUE</span><span class="orbit-node node-d">SYNTHESIZE</span>
             </div>
           </div>
-          <div class="stage-footer"><span>01 / التحليل المستقل</span><span>02 / النقد</span><span>03 / التحقق</span><span>04 / الخلاصة</span><span class="stage-footer-note">المراحل لا تبدأ إلا عند تفعيل المحركات فعليًا</span></div>
+          <div class="stage-footer"><span>01 / التحليل المستقل</span><span>02 / النقد</span><span>03 / البدائل</span><span>04 / الخلاصة</span><span class="stage-footer-note">المراحل لا تبدأ إلا عند تفعيل المحركات فعليًا</span></div>
         </section>
         <div class="notice-banner">
           <span class="notice-icon" aria-hidden="true">!</span>
@@ -98,8 +102,8 @@
             <div class="workflow-list">
               <div class="workflow-step"><span class="step-number">01</span><div><strong>التحليل المستقل</strong><p>كل عائلة نموذج تقدم رأيها دون التأثر بالآراء الأخرى.</p></div><span class="step-state state-locked">بانتظار التوصيل</span></div>
               <div class="workflow-step"><span class="step-number">02</span><div><strong>النقد المتبادل</strong><p>مراجعة الاعتراضات وكشف نقاط الضعف والتناقض.</p></div><span class="step-state state-locked">مقفل</span></div>
-              <div class="workflow-step"><span class="step-number">03</span><div><strong>التحقق من الأدلة</strong><p>فصل الحقائق عن الاستنتاجات والآراء مع مصادرها.</p></div><span class="step-state state-locked">مقفل</span></div>
-              <div class="workflow-step"><span class="step-number">04</span><div><strong>التقرير والتصويت</strong><p>نتيجة نهائية تحتفظ بالاعتراضات ويظل القرار لك.</p></div><span class="step-state state-locked">مقفل</span></div>
+              <div class="workflow-step"><span class="step-number">03</span><div><strong>البدائل والاحتمالات</strong><p>فتح مسارات بديلة ومقارنة مزاياها وحدودها.</p></div><span class="step-state state-locked">مقفل</span></div>
+              <div class="workflow-step"><span class="step-number">04</span><div><strong>تركيب الإجابة النهائية</strong><p>دمج التحليل والنقد والبدائل مع إبقاء نقاط الخلاف.</p></div><span class="step-state state-locked">مقفل</span></div>
             </div>
             <button class="secondary-button wide-button" type="button" data-screen="council">استكشف غرفة المجلس <span aria-hidden="true">←</span></button>
           </section>
@@ -128,37 +132,59 @@
       </section>
 
       <section class="screen" data-screen-view="council" hidden>
-        <div class="page-heading"><div><p class="eyebrow">مساحة deliberation</p><h1>غرفة المجلس</h1><p class="page-subtitle">جهّز السؤال وشاهد كيف ستعمل مراحل المجلس عند اكتمال الربط.</p></div><span class="status-chip status-muted">غير متصل</span></div>
-        <section class="cinematic-runway" aria-label="مراحل تنفيذ المجلس">
-          <div class="runway-heading"><span>THE DELIBERATION SEQUENCE</span><span>لا توجد جلسة نشطة</span></div>
+        <div class="page-heading"><div><p class="eyebrow">مساحة deliberation</p><h1>غرفة المجلس</h1><p class="page-subtitle">أربع مراحل متتابعة، ولا تتحرك أي مرحلة إلا عند وصول حدثها الحقيقي من الخادم.</p></div><span class="status-chip status-muted" id="council-connection-chip">غير متصل</span></div>
+        <section class="cinematic-runway" aria-label="التقدم الفعلي لمراحل المجلس" aria-live="polite" aria-busy="false" id="council-runway">
+          <div class="runway-heading"><span>THE DELIBERATION SEQUENCE</span><span id="council-run-status">بانتظار الاتصال الآمن</span></div>
           <div class="runway-track">
-            <article><span class="runway-index">01</span><b>استقبال السؤال</b><small>بانتظار ربط الجلسة</small></article>
-            <article><span class="runway-index">02</span><b>تحليل متوازٍ</b><small>المحركات غير متصلة</small></article>
-            <article><span class="runway-index">03</span><b>بحث الأدلة</b><small>مصادر البحث غير مفعلة</small></article>
-            <article><span class="runway-index">04</span><b>تركيب القرار</b><small>بانتظار النتائج الحقيقية</small></article>
+            <article data-council-stage="analysis" data-status="pending"><span class="runway-index">01 / ANALYZE</span><b>التحليل المستقل</b><small id="council-stage-analysis-status">بانتظار حدث الخادم</small></article>
+            <article data-council-stage="critique" data-status="pending"><span class="runway-index">02 / CRITIQUE</span><b>النقد وكشف الثغرات</b><small id="council-stage-critique-status">بانتظار حدث الخادم</small></article>
+            <article data-council-stage="alternative" data-status="pending"><span class="runway-index">03 / ALTERNATIVE</span><b>البدائل والاحتمالات</b><small id="council-stage-alternative-status">بانتظار حدث الخادم</small></article>
+            <article data-council-stage="answer" data-status="pending"><span class="runway-index">04 / SYNTHESIZE</span><b>تركيب الإجابة</b><small id="council-stage-answer-status">بانتظار حدث الخادم</small></article>
           </div>
         </section>
-        <div class="notice-banner"><span class="notice-icon">!</span><div><strong>إنشاء جلسة غير متاح بعد</strong><p>هذه الشاشة لا تستدعي نماذج ولا تنشئ جلسة خادمية. يمكنك حفظ مسودة السؤال محليًا على جهازك فقط.</p></div></div>
+        <section class="council-telemetry-strip" aria-label="قياسات الجلسة الفعلية">
+          <div class="council-metric"><span>الزمن الفعلي</span><strong id="council-elapsed" dir="ltr">00:00</strong></div>
+          <div class="council-metric"><span>المراحل المؤكدة</span><strong id="council-completed-count" dir="ltr">0 / 4</strong></div>
+          <div class="council-metric council-metric-event"><span>آخر إشارة من الخادم</span><strong id="council-last-event" aria-live="polite">بانتظار الخادم</strong></div>
+        </section>
+        <div class="notice-banner" id="council-connection-notice">
+          <span class="notice-icon">!</span>
+          <div><strong id="council-connection-title">الاتصال مقفل افتراضيًا</strong><p id="council-connection-description">يلزم إعداد Worker التجريبي ومصادقة Auth0 أولًا. لا يوجد إرسال قبل اكتمالهما.</p></div>
+        </div>
         <div class="council-layout">
           <section class="panel prompt-panel">
-            <div class="panel-heading"><div><p class="eyebrow">مسودة خاصة</p><h2>ما السؤال الذي تريد طرحه؟</h2></div><span class="local-only-tag">محلي فقط</span></div>
+            <div class="panel-heading"><div><p class="eyebrow">طلب جلسة جديدة</p><h2>ما السؤال الذي تريد طرحه؟</h2></div><span class="local-only-tag">مصنّف عام فقط</span></div>
             <label class="field-label" for="draft-prompt">السؤال أو المهمة</label>
-            <textarea id="draft-prompt" class="prompt-input" rows="8" maxlength="12000" placeholder="اكتب سؤالك هنا... لن يُرسل إلى أي محرك في هذه النسخة."></textarea>
-            <div class="field-footer"><span id="draft-count">0 / 12,000</span><span>المسودة لا تغادر متصفحك</span></div>
-            <div class="form-actions"><button class="primary-button" type="button" id="save-draft">حفظ المسودة محليًا</button><button class="secondary-button" type="button" id="clear-draft">مسح</button></div>
+            <textarea id="draft-prompt" class="prompt-input" rows="8" maxlength="4000" placeholder="اكتب سؤالًا عامًا لا يتضمن معلومات شخصية أو خاصة أو أسرارًا..."></textarea>
+            <div class="field-footer"><span id="draft-count">0 / 4,000</span><span>لا تحفظ الجلسة على الخادم قبل الضغط على البدء</span></div>
+            <label class="public-confirm-row" for="public-data-confirm">
+              <input id="public-data-confirm" type="checkbox">
+              <span>أؤكد أن السؤال عام، ولا يحتوي بيانات شخصية أو سرية أو مفاتيح أو معلومات خاصة.</span>
+            </label>
+            <div class="form-actions">
+              <button class="primary-button" type="button" id="start-council" disabled>ابدأ مداولة المجلس</button>
+              <button class="secondary-button" type="button" id="cancel-council" hidden>إيقاف الجلسة</button>
+              <button class="secondary-button" type="button" id="save-draft">حفظ محليًا</button>
+              <button class="secondary-button" type="button" id="clear-draft">مسح</button>
+            </div>
             <p class="inline-feedback" id="draft-feedback" role="status" aria-live="polite"></p>
+            <p class="council-session-feedback" id="council-session-feedback" role="status" aria-live="polite">لا توجد جلسة نشطة.</p>
           </section>
           <section class="panel">
-            <div class="panel-heading"><div><p class="eyebrow">تدفق المداولة</p><h2>كيف ستُدار الجلسة؟</h2></div></div>
+            <div class="panel-heading"><div><p class="eyebrow">تدفق المداولة</p><h2>أحداث المجلس الحقيقية</h2></div></div>
             <div class="stage-rail">
-              <div class="stage-item"><span>1</span><div><strong>آراء مستقلة</strong><small>كل عائلة تجيب أولًا بمفردها</small></div></div>
-              <div class="stage-item"><span>2</span><div><strong>نقد ومراجعة</strong><small>تبادل الاعتراضات دون محو الاختلاف</small></div></div>
-              <div class="stage-item"><span>3</span><div><strong>تحقق الأدلة</strong><small>مصادر وتواريخ ومستوى ثقة</small></div></div>
-              <div class="stage-item"><span>4</span><div><strong>قرار المجلس</strong><small>تصويت وتقرير نهائي مع المخالفات</small></div></div>
+              <div class="stage-item"><span>1</span><div><strong>التحليل المستقل</strong><small>يبدأ أولًا عبر بوابة الحصة</small></div></div>
+              <div class="stage-item"><span>2</span><div><strong>النقد والمراجعة</strong><small>لا يبدأ قبل اكتمال التحليل</small></div></div>
+              <div class="stage-item"><span>3</span><div><strong>البدائل</strong><small>تُبنى على مخرجات المراحل السابقة</small></div></div>
+              <div class="stage-item"><span>4</span><div><strong>الخلاصة</strong><small>لا تظهر قبل اكتمال المراحل الأربع</small></div></div>
             </div>
-            <div class="callout-muted">لن تُعرض إجابة وهمية أو تصويت مصطنع. ستظهر نتائج كل محرك فقط بعد استدعائه واستلام رده فعليًا.</div>
+            <div class="callout-muted">هذا المسار لا ينفذ بحثًا على الويب، ولا يضمن اختلاف مزودي النماذج. ستُعرض هوية المحرك والاستهلاك فقط كما يرسلها الخادم بعد كل مرحلة.</div>
           </section>
         </div>
+        <section class="panel council-output" id="council-output" hidden aria-live="polite">
+          <div class="panel-heading"><div><p class="eyebrow">مخرجات الجلسة المكتملة</p><h2>إجابة المجلس</h2></div><span class="status-chip status-muted" id="council-output-status">مكتملة</span></div>
+          <div class="council-answer" id="council-answer"></div>
+        </section>
       </section>
 
       <section class="screen" data-screen-view="engines" hidden>
@@ -223,6 +249,19 @@
           <div class="settings-row"><div><strong>اللغة واتجاه العرض</strong><p>العربية · من اليمين إلى اليسار (RTL).</p></div><span class="setting-value">العربية</span></div>
           <div class="settings-row"><div><strong>تكيّف الشاشات</strong><p>هاتف صغير، هاتف كبير، جهاز لوحي، كمبيوتر وشاشات عريضة.</p></div><span class="setting-value setting-ok">متجاوب</span></div>
           <div class="settings-row"><div><strong>حفظ مسودات المجلس</strong><p>تُحفظ محليًا في المتصفح فقط، ولا تُرسل للخادم.</p></div><span class="setting-value">محلي</span></div>
+        </section>
+        <section class="panel auth-settings">
+          <div class="panel-heading"><div><p class="eyebrow">هوية المجلس</p><h2>تسجيل الدخول الآمن</h2></div><span class="local-only-tag">Auth0 Native / PKCE</span></div>
+          <div class="settings-row">
+            <div><strong>حالة المصادقة</strong><p id="auth-status-description">مصادقة Auth0 غير مهيأة لهذا البناء.</p></div>
+            <span class="setting-value" id="auth-status-value">غير مهيأة</span>
+          </div>
+          <div class="form-actions auth-actions">
+            <button class="primary-button" type="button" id="auth-login" disabled>تسجيل الدخول</button>
+            <button class="secondary-button" type="button" id="auth-logout" disabled>تسجيل الخروج</button>
+          </div>
+          <p class="inline-feedback" id="auth-feedback" role="status" aria-live="polite">لن يُطلب منك رمز أو كلمة مرور داخل واجهة المجلس. يتم تسجيل الدخول عبر متصفح Auth0 الآمن.</p>
+          <p class="auth-session-note">لا نطلب offline_access أو refresh token. عند انتهاء رمز الدخول أو اقتراب انتهائه، أعد تسجيل الدخول صراحةً. يسجّل الخروج بيانات الاعتماد المحلية؛ وقد تبقى جلسة المتصفح لدى موفر الهوية.</p>
         </section>
         <section class="panel security-settings"><div class="panel-heading"><div><p class="eyebrow">ضوابط الأمان</p><h2>حالة التكامل</h2></div><span class="shield-mark">✓</span></div>
           <div class="security-row"><span>مصادقة OIDC</span><strong class="value-pending">غير مضبوطة</strong></div>

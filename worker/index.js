@@ -12,6 +12,51 @@ import { createCouncilOrchestrator } from "../src/council-orchestrator.js";
 
 export { createDisabledAdapters };
 
+const ANDROID_WEBVIEW_ORIGIN = "https://localhost";
+const API_PATHS = new Set(["/v1/respond", "/v1/council/stream"]);
+const ALLOWED_PREFLIGHT_HEADERS = new Set(["authorization", "content-type", "accept"]);
+
+function withCors(response, origin) {
+  if (origin !== ANDROID_WEBVIEW_ORIGIN) return response;
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", ANDROID_WEBVIEW_ORIGIN);
+  headers.set("Vary", headers.has("Vary")
+    ? headers.get("Vary") + ", Origin"
+    : "Origin");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function preflight(request) {
+  const origin = request.headers.get("origin");
+  const requestedMethod = (request.headers.get("access-control-request-method") || "").toUpperCase();
+  const requestedHeaders = (request.headers.get("access-control-request-headers") || "")
+    .split(",")
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+
+  if (
+    origin !== ANDROID_WEBVIEW_ORIGIN ||
+    requestedMethod !== "POST" ||
+    requestedHeaders.some((header) => !ALLOWED_PREFLIGHT_HEADERS.has(header))
+  ) {
+    return json(403, { error: "CORS_ORIGIN_OR_METHOD_NOT_ALLOWED" });
+  }
+
+  return withCors(new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept",
+      "Access-Control-Max-Age": "600",
+      "Cache-Control": "no-store",
+    },
+  }), origin);
+}
+
 function json(status, payload) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -32,18 +77,48 @@ function estimatePromptTokensConservatively(prompt) {
   return Math.max(1, utf8Bytes + 256);
 }
 
+function readOidcConfiguration(env) {
+  if (
+    typeof env?.OIDC_ISSUER !== "string" || env.OIDC_ISSUER.length === 0 ||
+    typeof env?.OIDC_AUDIENCE !== "string" || env.OIDC_AUDIENCE.length === 0 ||
+    typeof env?.OIDC_JWKS_URL !== "string" || env.OIDC_JWKS_URL.length === 0 ||
+    typeof env?.OIDC_ALLOWED_SUBJECTS !== "string" ||
+    env.OIDC_ALLOWED_SUBJECTS.trim().length === 0 ||
+    typeof env?.OIDC_ALLOWED_CLIENT_IDS !== "string" ||
+    env.OIDC_ALLOWED_CLIENT_IDS.trim().length === 0
+  ) return null;
+
+  const options = {
+    issuer: env.OIDC_ISSUER,
+    audience: env.OIDC_AUDIENCE,
+    jwksUrl: env.OIDC_JWKS_URL,
+    allowedSubjects: env.OIDC_ALLOWED_SUBJECTS.split(",").map((value) => value.trim()).filter(Boolean),
+    allowedClientIds: env.OIDC_ALLOWED_CLIENT_IDS.split(",").map((value) => value.trim()).filter(Boolean),
+  };
+  try {
+    // Validates trusted URL and allow-list shape without fetching JWKS.
+    createOidcAuthenticator(options);
+    return options;
+  } catch {
+    return null;
+  }
+}
+
 export async function handleWorkerRequest(request, env) {
   const url = new URL(request.url);
+  const origin = request.headers.get("origin");
+
+  if (API_PATHS.has(url.pathname) && origin && origin !== ANDROID_WEBVIEW_ORIGIN) {
+    return json(403, { error: "ORIGIN_NOT_ALLOWED" });
+  }
+  if (API_PATHS.has(url.pathname) && request.method === "OPTIONS") {
+    return preflight(request);
+  }
+
   if (url.pathname === "/health") {
     const hasDatabase = Boolean(env?.DB && typeof env.DB.prepare === "function");
     const hasAiBinding = Boolean(env?.AI && typeof env.AI.run === "function");
-    const hasOidc = Boolean(
-      typeof env?.OIDC_ISSUER === "string" && env.OIDC_ISSUER.length > 0 &&
-      typeof env?.OIDC_AUDIENCE === "string" && env.OIDC_AUDIENCE.length > 0 &&
-      typeof env?.OIDC_JWKS_URL === "string" && env.OIDC_JWKS_URL.length > 0 &&
-      typeof env?.OIDC_ALLOWED_SUBJECTS === "string" && env.OIDC_ALLOWED_SUBJECTS.trim().length > 0 &&
-      typeof env?.OIDC_ALLOWED_CLIENT_IDS === "string" && env.OIDC_ALLOWED_CLIENT_IDS.trim().length > 0
-    );
+    const hasOidc = readOidcConfiguration(env) !== null;
     let schemaReady = false;
     if (hasDatabase) {
       try {
@@ -56,53 +131,65 @@ export async function handleWorkerRequest(request, env) {
         schemaReady = false;
       }
     }
-    const apiReady = hasDatabase && hasAiBinding && hasOidc && schemaReady;
-    return json(apiReady ? 200 : 503, {
+    let providerEligible = null;
+    if (hasDatabase && schemaReady) {
+      try {
+        const candidates = await new D1ProviderRepository(env.DB).selectCandidates({
+          role: "analysis",
+          dataClassification: "PUBLIC",
+          limit: 1,
+          now: Date.now(),
+        });
+        providerEligible = Array.isArray(candidates) && candidates.length > 0;
+      } catch {
+        // The schema exists but eligibility cannot be proven. Never turn that
+        // into a positive readiness claim, and never call a provider here.
+        providerEligible = null;
+      }
+    }
+    const runtimeReady = hasDatabase && hasAiBinding && hasOidc && schemaReady;
+    const inferenceReady = runtimeReady && providerEligible === true;
+    return withCors(json(runtimeReady ? 200 : 503, {
       service: "ai-council",
       mode: "staging-runtime",
-      apiReady,
+      status: "ok",
+      runtimeReady,
+      inferenceReady,
+      // Retained for existing deployment checks; this is runtime configuration,
+      // not proof that an eligible provider can serve inference.
+      apiReady: runtimeReady,
+      providerEligible,
       bindings: {
         database: hasDatabase,
         workersAi: hasAiBinding,
         oidc: hasOidc,
         schema: schemaReady,
       },
-      liveProviderCalls: apiReady ? "quota-and-approval-gated" : "disabled-until-configured",
-    });
+      liveProviderCalls: inferenceReady ? "quota-and-approval-gated" : "disabled-until-configured",
+    }), origin);
   }
 
   if (url.pathname !== "/v1/respond" && url.pathname !== "/v1/council/stream") {
-    return json(404, { error: "NOT_FOUND" });
+    return withCors(json(404, { error: "NOT_FOUND" }), origin);
   }
 
   // D1 and trusted OIDC configuration are mandatory. No shared client
   // bearer secret and no in-memory quota fallback are accepted.
+  const oidcConfiguration = readOidcConfiguration(env);
   if (
     !env ||
     !env.DB ||
     typeof env.DB.prepare !== "function" ||
-    typeof env.OIDC_ISSUER !== "string" ||
-    typeof env.OIDC_AUDIENCE !== "string" ||
-    typeof env.OIDC_JWKS_URL !== "string" ||
-    typeof env.OIDC_ALLOWED_SUBJECTS !== "string" ||
-    env.OIDC_ALLOWED_SUBJECTS.trim().length === 0 ||
-    typeof env.OIDC_ALLOWED_CLIENT_IDS !== "string" ||
-    env.OIDC_ALLOWED_CLIENT_IDS.trim().length === 0
+    oidcConfiguration === null
   ) {
-    return json(503, { error: "SERVER_NOT_CONFIGURED_FAIL_CLOSED" });
+    return withCors(json(503, { error: "SERVER_NOT_CONFIGURED_FAIL_CLOSED" }), origin);
   }
 
   let authenticate;
   try {
-    authenticate = createOidcAuthenticator({
-      issuer: env.OIDC_ISSUER,
-      audience: env.OIDC_AUDIENCE,
-      jwksUrl: env.OIDC_JWKS_URL,
-      allowedSubjects: env.OIDC_ALLOWED_SUBJECTS.split(",").map((value) => value.trim()).filter(Boolean),
-      allowedClientIds: env.OIDC_ALLOWED_CLIENT_IDS.split(",").map((value) => value.trim()).filter(Boolean),
-    });
+    authenticate = createOidcAuthenticator(oidcConfiguration);
   } catch {
-    return json(503, { error: "OIDC_CONFIGURATION_INVALID_FAIL_CLOSED" });
+    return withCors(json(503, { error: "OIDC_CONFIGURATION_INVALID_FAIL_CLOSED" }), origin);
   }
 
   const repository = new D1ProviderRepository(env.DB);
@@ -135,12 +222,13 @@ export async function handleWorkerRequest(request, env) {
   const orchestrator = createCouncilOrchestrator({ authenticate, gateway });
 
   try {
-    return url.pathname === "/v1/council/stream"
+    const response = url.pathname === "/v1/council/stream"
       ? await orchestrator(request)
       : await gateway(request);
+    return withCors(response, origin);
   } catch {
     // Never expose database details, binding names, or secret material.
-    return json(503, { error: "GATEWAY_INTERNAL_ERROR_FAIL_CLOSED" });
+    return withCors(json(503, { error: "GATEWAY_INTERNAL_ERROR_FAIL_CLOSED" }), origin);
   }
 }
 

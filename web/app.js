@@ -172,6 +172,11 @@ const councilRunway = document.getElementById("council-runway");
 const councilOutput = document.getElementById("council-output");
 const councilAnswer = document.getElementById("council-answer");
 const councilOutputStatus = document.getElementById("council-output-status");
+const authStatusValue = document.getElementById("auth-status-value");
+const authStatusDescription = document.getElementById("auth-status-description");
+const authFeedback = document.getElementById("auth-feedback");
+const authLoginButton = document.getElementById("auth-login");
+const authLogoutButton = document.getElementById("auth-logout");
 const councilStageNodes = new Map(
   Array.from(document.querySelectorAll("[data-council-stage]"))
     .map((node) => [node.dataset.councilStage, node])
@@ -391,8 +396,102 @@ if (councilPrompt) {
 if (publicConfirmation) {
   publicConfirmation.addEventListener("change", updateCouncilAvailability);
 }
-window.addEventListener("aicouncil-auth-ready", updateCouncilAvailability);
-window.addEventListener("aicouncil-config-ready", updateCouncilAvailability);
+function setAuthFeedback(message, kind = "muted") {
+  if (!authFeedback) return;
+  authFeedback.textContent = message;
+  authFeedback.dataset.kind = kind;
+}
+
+async function refreshAuthStatus() {
+  const auth = window.AICouncilAuth;
+  const configured = Boolean(auth && typeof auth.isConfigured === "function" && auth.isConfigured());
+
+  if (!configured) {
+    if (authStatusValue) authStatusValue.textContent = "غير مهيأة";
+    if (authStatusDescription) authStatusDescription.textContent = "يلزم إعداد Auth0 Native وبيانات التطبيق العامة في البناء.";
+    if (authLoginButton) authLoginButton.disabled = true;
+    if (authLogoutButton) authLogoutButton.disabled = true;
+    updateCouncilAvailability();
+    return;
+  }
+
+  if (authLoginButton) authLoginButton.disabled = true;
+  if (authLogoutButton) authLogoutButton.disabled = true;
+
+  try {
+    const status = await auth.getStatus();
+    const authenticated = status && status.configured === true && status.authenticated === true;
+    if (authStatusValue) authStatusValue.textContent = authenticated ? "مسجل الدخول" : "يلزم تسجيل الدخول";
+    if (authStatusDescription) {
+      authStatusDescription.textContent = authenticated
+        ? "رمز الدخول محفوظ مشفرًا على الجهاز وصالح لمدة كافية لبدء الجلسة."
+        : "لا توجد جلسة محلية صالحة. سجّل الدخول عبر صفحة Auth0 الآمنة.";
+    }
+    if (authLoginButton) authLoginButton.disabled = authenticated;
+    if (authLogoutButton) authLogoutButton.disabled = !authenticated;
+    setAuthFeedback(
+      authenticated
+        ? "المصادقة جاهزة. لا ينتقل رمز الدخول إلى التخزين المحلي للواجهة."
+        : "سجّل الدخول قبل بدء أي مداولة.",
+      authenticated ? "complete" : "muted"
+    );
+  } catch {
+    if (authStatusValue) authStatusValue.textContent = "تعذر التحقق";
+    if (authStatusDescription) authStatusDescription.textContent = "لم نتمكن من قراءة حالة المصادقة الآمنة.";
+    if (authLoginButton) authLoginButton.disabled = false;
+    if (authLogoutButton) authLogoutButton.disabled = true;
+    setAuthFeedback("تعذر التحقق من الجلسة. أعد المحاولة دون مشاركة أي رمز.", "error");
+  }
+  updateCouncilAvailability();
+}
+
+if (authLoginButton) {
+  authLoginButton.addEventListener("click", async () => {
+    const auth = window.AICouncilAuth;
+    if (!auth || !auth.isConfigured()) {
+      await refreshAuthStatus();
+      return;
+    }
+    authLoginButton.disabled = true;
+    setAuthFeedback("فتح صفحة الدخول الآمنة لدى Auth0…", "active");
+    try {
+      await auth.login();
+      await refreshAuthStatus();
+      window.dispatchEvent(new Event("aicouncil-auth-ready"));
+    } catch (error) {
+      const code = error && typeof error.code === "string" ? error.code : "AUTH0_LOGIN_FAILED";
+      setAuthFeedback(
+        code === "AUTH0_LOGIN_FAILED"
+          ? "لم تكتمل عملية الدخول. يمكنك المحاولة مجددًا."
+          : "مصادقة Auth0 غير متاحة حاليًا.",
+        "error"
+      );
+      await refreshAuthStatus();
+    }
+  });
+}
+
+if (authLogoutButton) {
+  authLogoutButton.addEventListener("click", async () => {
+    const auth = window.AICouncilAuth;
+    if (!auth || !auth.isConfigured()) return;
+    authLogoutButton.disabled = true;
+    try {
+      await auth.logout();
+      setAuthFeedback("تم مسح بيانات الاعتماد المحلية المشفرة. قد تبقى جلسة المتصفح لدى Auth0 قائمة.", "muted");
+    } catch {
+      setAuthFeedback("تعذر مسح بيانات الاعتماد المحلية.", "error");
+    }
+    await refreshAuthStatus();
+    window.dispatchEvent(new Event("aicouncil-auth-ready"));
+  });
+}
+
+window.addEventListener("aicouncil-auth-ready", () => {
+  refreshAuthStatus();
+  updateCouncilAvailability();
+});
+window.addEventListener("aicouncil-auth-state-changed", refreshAuthStatus);
 
 if (startCouncilButton) {
   startCouncilButton.addEventListener("click", async () => {
@@ -452,6 +551,7 @@ if (cancelCouncilButton) {
 }
 
 updateCouncilAvailability();
+refreshAuthStatus();
 
 const providerSearch = document.getElementById("provider-search");
 const providerCards = Array.from(document.querySelectorAll("[data-provider-card]"));

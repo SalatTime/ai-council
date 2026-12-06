@@ -1,7 +1,9 @@
 -- The user explicitly authorized a narrowly scoped emergency exception:
 -- only a minimized public web-search query may be sent through Groq's browser
--- search tool, which is powered by Exa. Exa's default policy allows query data
--- to be used to improve/train its products. Never send full prompts, secrets,
+-- search tool, which is powered by Exa. Exa's direct API policy allows query
+-- data to be used for improvement/training, but excludes processor data for
+-- business customers; Groq's applicable processor terms are not public/verified.
+-- Never send full prompts, secrets,
 -- personal data, sensitive data, or confidential project material.
 --
 -- This migration records the exception but leaves Groq fully quarantined:

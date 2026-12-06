@@ -11,7 +11,7 @@ const env = {
 
 test("accepts only HTTPS Appwrite Cloud endpoint and keeps live dispatch disabled", () => {
   const config = readAppwritePilotConfig(env);
-  assert.equal(config.endpoint, "https://fra.cloud.appwrite.io");
+  assert.equal(config.endpoint, "https://fra.cloud.appwrite.io/v1");
   assert.equal(config.liveDispatchEnabled, false);
   assert.equal(config.freePlanVerified, false);
   assert.equal(config.apiKey, env.APPWRITE_API_KEY);

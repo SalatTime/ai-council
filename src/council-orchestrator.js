@@ -110,14 +110,14 @@ function stagePrompt(stage, question, previous, research) {
   if (stage.role === "alternative") {
     return clipUtf8(
       "أنت عضو يبحث عن بدائل. اقترح تفسيرات أو حلولًا مختلفة، واشرح متى تكون أفضل أو أسوأ، مع مراعاة النقد السابق. لا تختلق حقائق أو مصادر.\n\nالسؤال الأصلي:\n" +
-      questionText + "\n\nمخرجات المجلس حتى الآن:\n" + context,
+      questionText + researchSection + "\n\nمخرجات المجلس حتى الآن:\n" + context,
       MAX_STAGE_PROMPT_BYTES,
     );
   }
 
   return clipUtf8(
     "أنت مقرر المجلس. اكتب إجابة متوازنة ومباشرة للسؤال، وادمج التحليل والنقد والبدائل. ميّز بوضوح بين ما هو مؤكد وما هو استنتاج، واحتفظ بالاعتراضات المهمة. لا تزعم تعدد مزودين أو بحثًا خارجيًا ما لم تظهره بيانات المحركات.\n\nالسؤال الأصلي:\n" +
-    questionText + "\n\nمخرجات المراحل السابقة:\n" + context,
+    questionText + researchSection + "\n\nمخرجات المراحل السابقة:\n" + context,
     MAX_STAGE_PROMPT_BYTES,
   );
 }

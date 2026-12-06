@@ -43,6 +43,14 @@ PR #2 يستهدف `main` مباشرة، وتم تحديث فرعه إلى أح�
 
 نجاح Node وSQLite وGitHub Actions لا يثبت سلوك D1 البعيدة. لن نعلن نجاح الاختبار الحقيقي حتى ينشر المالك Worker ويشغّل Workflow بعد إعداد الحماية والموافقات. لا يُسمح بتجاوز هذه البوابة أو لمس `ai-council-db`.
 
+## Workers AI — تجهيز دون تفعيل
+
+- أُضيفت طبقة adapter لـ `@cf/zai-org/glm-4.7-flash` عبر native `AI` binding في Worker staging فقط؛ لا API key ولا Cloudflare API token.
+- الموديل مثبت في allowlist، ويرفض adapter أي model id آخر، ويستخدم `rejectIfBusy` حتى لا ينتظر طابور السعة.
+- أُضيفت migration `0010_provider_auth_mode.sql` مع `api_key` كقيمة افتراضية لكل المزودين الحاليين، و`cloudflare_ai_binding` حصريًا مع adapter الخاص بـ Cloudflare.
+- ما زال `providers` فارغًا، وCloudflare Workers AI في `discoveryQueue` بحالة `BILLING_RISK`. لا يوجد provider row نشط، ولا استدعاء نموذج. لا تفعّل قبل التحقق من رصيد Neurons المتبقي في Dashboard، وتأكيد إعدادات عدم الدفع/إعادة الشحن، والموافقة البشرية.
+- حد الخطة المجانية المنشور 10,000 Neurons يوميًا، وطلبات Workers Free تتوقف عند بلوغ الحد بدل تجاوزها إلى الدفع. نستخدم محليًا `micro_neurons` بمعدلات 5,500 لكل input token و36,400 لكل output token للموديل المثبت، مع hold عند غياب usage موثوق.
+
 ## حدود ثابتة
 
 - Workers Free فقط؛ لا بطاقة أو ترقية أو شراء أو Auto-Recharge أو paid fallback.

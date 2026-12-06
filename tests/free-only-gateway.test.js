@@ -14,6 +14,7 @@ function makeHarness(options = {}) {
     unknown: 0,
     held: 0,
     audit: [],
+    secretLookups: 0,
     reservationInput: null,
     settlementInput: null,
     adapterSignal: null,
@@ -23,6 +24,7 @@ function makeHarness(options = {}) {
   const candidate = {
     providerId: "groq-account",
     adapterId: "openai-compatible",
+    authMode: "api_key",
     modelId: "openai/gpt-oss-120b",
     familyId: "openai",
     windowId: "provider-window-2026-12-04",
@@ -64,7 +66,8 @@ function makeHarness(options = {}) {
       calls.adapterTimeoutMs = input.timeoutMs;
       if (options.adapterNeverResolves) return new Promise(() => {});
       assert.equal(calls.dispatchStarted, 1);
-      assert.equal(input.apiKey, "server-only-secret-value");
+      if (input.authMode === "cloudflare_ai_binding") assert.equal(input.apiKey, null);
+      else assert.equal(input.apiKey, "server-only-secret-value");
       assert.equal(input.maxOutputTokens, 512);
       if (options.adapterError) throw options.adapterError;
       return options.adapterResult || {
@@ -80,7 +83,11 @@ function makeHarness(options = {}) {
     selectCandidates: async () => options.candidates || [candidate],
     getProviderSnapshot: async () => snapshot,
     secretStore: {
-      getApiKey: async () => "server-only-secret-value",
+      getApiKey: async () => {
+        calls.secretLookups += 1;
+        if (options.forbidSecretLookup) throw new Error("binding auth must not look up a key");
+        return "server-only-secret-value";
+      },
     },
     adapters: { get: () => adapter },
     quotaLedger: {
@@ -625,4 +632,22 @@ test("gateway refuses Neuron candidates without explicit server-side model rates
   assert.equal(response.status, 503);
   assert.equal(calls.reserved, 0);
   assert.equal(calls.dispatched, 0);
+});
+
+
+test("native Cloudflare AI binding auth bypasses API-key lookup without weakening quota gates", async () => {
+  const { handler, calls } = makeHarness({
+    candidate: { authMode: "cloudflare_ai_binding", adapterId: "cloudflare-workers-ai" },
+    forbidSecretLookup: true,
+  });
+  const response = await handler(request({
+    prompt: "Public-only test prompt",
+    role: "analysis",
+    dataClassification: "PUBLIC",
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(calls.secretLookups, 0);
+  assert.equal(calls.dispatched, 1);
+  assert.equal(calls.reserved, 1);
+  assert.equal(calls.settled, 1);
 });

@@ -26,6 +26,7 @@ export class D1ProviderRepository {
       `SELECT
          m.provider_id AS providerId,
          m.adapter_id AS adapterId,
+         m.auth_mode AS authMode,
          m.model_id AS modelId,
          m.family_id AS familyId,
          q.window_id AS windowId,
@@ -81,6 +82,7 @@ export class D1ProviderRepository {
     return result.results.map((row) => ({
       providerId: row.providerId,
       adapterId: row.adapterId,
+      authMode: row.authMode || "api_key",
       modelId: row.modelId,
       familyId: row.familyId,
       windowId: row.windowId,

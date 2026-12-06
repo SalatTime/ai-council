@@ -1,6 +1,6 @@
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_PROMPT_CHARS = 4_000;
-const TERMINAL_STATES = new Set(["completed", "failed", "cancelled"]);
+const TERMINAL_STATES = new Set(["completed", "failed", "cancelled", "blocked"]);
 
 function json(status, payload) {
   return new Response(JSON.stringify(payload), {
@@ -153,7 +153,7 @@ export function createAppwriteJobsApi({ authenticate, store, newId }) {
         status: job.status,
         progress: job.progress ?? null,
         result: job.status === "completed" ? job.result ?? null : null,
-        error: job.status === "failed" ? job.publicError ?? null : null,
+        error: job.status === "failed" || job.status === "blocked" ? job.publicError ?? null : null,
         updatedAt: job.updatedAt,
       });
     }
@@ -236,28 +236,37 @@ export async function runAppwriteCouncilJob({ jobId, store, executeCouncil, disp
       },
     });
 
-    if (await cancellation.isCancelled()) {
+    const latest = await store.getJob(jobId);
+    if (!latest) return { started: true, status: "cancelled" };
+    if (latest.cancelRequested || latest.status === "cancellation_requested") {
       await store.updateJob(jobId, {
         status: "cancelled",
         result: null,
         updatedAt: new Date().toISOString(),
-      });
+      }, { expectedVersion: latest.version });
       return { started: true, status: "cancelled" };
     }
     await store.updateJob(jobId, {
       status: "completed",
       result,
       updatedAt: new Date().toISOString(),
-    });
+    }, { expectedVersion: latest.version });
     return { started: true, status: "completed" };
   } catch (error) {
-    const cancelled = error?.message === "JOB_CANCELLED" || await cancellation.isCancelled();
+    const latest = await store.getJob(jobId);
+    if (!latest) return { started: true, status: "cancelled" };
+    if (TERMINAL_STATES.has(latest.status)) {
+      return { started: true, status: latest.status };
+    }
+    const cancelled = error?.message === "JOB_CANCELLED" ||
+      latest.cancelRequested === true ||
+      latest.status === "cancellation_requested";
     await store.updateJob(jobId, {
       status: cancelled ? "cancelled" : "failed",
       result: null,
       publicError: cancelled ? null : "COUNCIL_EXECUTION_FAILED",
       updatedAt: new Date().toISOString(),
-    });
+    }, { expectedVersion: latest.version });
     return { started: true, status: cancelled ? "cancelled" : "failed" };
   }
 }

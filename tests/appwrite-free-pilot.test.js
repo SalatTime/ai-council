@@ -198,3 +198,39 @@ test("fails closed when the worker has no dispatch guard", async () => {
     executeCouncil: async () => "never",
   }), { message: "APPWRITE_JOB_WORKER_DEPENDENCIES_INVALID" });
 });
+
+
+test("worker does not overwrite a cancellation that arrives while council execution is running", async () => {
+  const store = setupStore([{
+    $id: "job-race",
+    ownerId: "user-1",
+    prompt: "public prompt",
+    status: "queued",
+    cancelRequested: false,
+    confirmedPublic: true,
+    version: 1,
+  }]);
+  let dispatchChecks = 0;
+  const result = await runAppwriteCouncilJob({
+    jobId: "job-race",
+    store,
+    dispatchGuard: async () => {
+      dispatchChecks += 1;
+      return { allowed: true };
+    },
+    executeCouncil: async ({ assertDispatchAllowed }) => {
+      await assertDispatchAllowed();
+      await store.updateJob("job-race", {
+        status: "cancellation_requested",
+        cancelRequested: true,
+        updatedAt: new Date().toISOString(),
+      }, { expectedVersion: 2 });
+      return { answer: "late completion must not win" };
+    },
+  });
+  assert.deepEqual(result, { started: true, status: "cancelled" });
+  assert.equal(dispatchChecks, 2);
+  assert.equal(store.rows.get("job-race").status, "cancelled");
+  assert.equal(store.rows.get("job-race").cancelRequested, true);
+  assert.equal(store.rows.get("job-race").version, 4);
+});

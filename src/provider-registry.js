@@ -113,8 +113,9 @@ export function validateProviderRegistry(registry, now = Date.now()) {
     emergencyPrivacyFallback.purpose !== "public_web_search_only" ||
     emergencyPrivacyFallback.allowedDataClassification !== "PUBLIC_SEARCH_QUERY" ||
     emergencyPrivacyFallback.maxQueryCharacters !== 512 ||
-    emergencyPrivacyFallback.allowQueryDataUseForProductImprovementAndTraining !== true ||
-    emergencyPrivacyFallback.allowExaQueryRetentionForPublicQueries !== true ||
+    emergencyPrivacyFallback.allowPublicQueryDisclosureToSearchSubprocessor !== true ||
+    emergencyPrivacyFallback.allowPotentialRetentionOrProductImprovementUseIfApplicable !== true ||
+    emergencyPrivacyFallback.subprocessorDataUseTermsForGroqIntegration !== "not_independently_verified" ||
     emergencyPrivacyFallback.sendFullPrompt !== false ||
     emergencyPrivacyFallback.sendPersonalData !== false ||
     emergencyPrivacyFallback.sendSensitiveData !== false ||

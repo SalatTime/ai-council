@@ -54,7 +54,7 @@
 - يستخدم التدفق Authorization Code + PKCE عبر المتصفح وHTTPS Android App Link الذي يدمجه SDK.
 - يطلب فقط `openid` وAudience واجهة المجلس. لا Client Secret في التطبيق، ولا Implicit Flow، ولا Resource Owner Password، ولا Client Credentials. يرفض الكود أي Credentials تتضمن Refresh Token بدل تخزينه.
 - تُخزن بيانات الاعتماد في `SecureCredentialsManager` مع Android Keystore؛ لا تُحفظ رموز الدخول في `localStorage` أو `sessionStorage`.
-- لا يُطلب `offline_access`، وبالتالي لا يوجد refresh token أو تجديد صامت. يُرفض بدء المداولة إذا كانت صلاحية access token المتبقية أقل من 120 ثانية، ويُطلب تسجيل الدخول مجددًا.
+- لا يُطلب `offline_access`، وبالتالي لا يوجد refresh token أو تجديد صامت. يُرفض بدء المداولة إذا كانت صلاحية access token المتبقية أقل من 120 ثانية، ويُطلب تسجيل الدخول مجددًا. عند عودة التطبيق إلى الواجهة، يعيد Native plugin فحص صلاحية الرمز محليًا من Android Keystore ويحدّث واجهة الحالة؛ لا يجري هذا الفحص أي طلب شبكي ولا يمدد الجلسة.
 - تسجيل الخروج يمسح بيانات الاعتماد المحلية المشفرة. لا يدّعي إنهاء جلسة المتصفح أو تسجيل الخروج الاتحادي من Auth0.
 - الإعداد في المصدر والبناء الافتراضي معطل؛ لا يتفعّل إلا عند تزويد Build Variables العامة `AUTH0_ENABLED`, `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_AUDIENCE`، ولا يوجد أي Client Secret.
 - Callback URL للتطبيق الحالي: `https://TENANT_DOMAIN/android/com.salattime.aicouncil/callback`. يجب إدراجه في لوحة Auth0 واستعمال نطاق Tenant الافتراضي فقط.

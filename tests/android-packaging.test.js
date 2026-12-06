@@ -130,7 +130,7 @@ test("Council API client is default-disabled and fails closed without Auth0", ()
 });
 
 test("Auth0 Native uses secure storage, PKCE, HTTPS callback, and remains disabled by default", () => {
-  assert.match(authConfigJs, /enabled: false/);
+  assert.match(authConfigJs, /["']?enabled["']?\s*:\s*false/);
   assert.match(authConfigGenerator, /AUTH0_ENABLED === "true"/);
   assert.match(authConfigGenerator, /default Auth0 tenant host/);
   assert.match(authConfigGenerator, /REQUIRED_AUDIENCE/);

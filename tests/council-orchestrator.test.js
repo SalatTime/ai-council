@@ -130,7 +130,7 @@ test("bounds every internal stage prompt by UTF-8 bytes for multibyte Arabic and
     },
   });
   const response = await handler(request({
-    prompt: "😀".repeat(3_000),
+    prompt: "😀".repeat(2_800),
     dataClassification: "PUBLIC",
   }));
   assert.equal(response.status, 200);

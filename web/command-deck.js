@@ -4,9 +4,7 @@
 
   const form = document.getElementById("command-form");
   const promptInput = document.getElementById("command-input");
-  const modeToggle = document.getElementById("mode-toggle");
-  const modeMenu = document.getElementById("mode-menu");
-  const modeLabel = document.getElementById("mode-label");
+  const modeButtons = Array.from(document.querySelectorAll("[data-mode]"));
   const fileInput = document.getElementById("command-files");
   const attachButton = document.getElementById("command-attach-button");
   const attachmentTray = document.getElementById("command-attachments");
@@ -17,32 +15,12 @@
   const commandStorageKey = "ai-council-command-draft-v1";
   let selectedMode = "normal";
 
-  if (modeToggle && modeMenu) {
-    modeToggle.addEventListener("click", () => {
-      const opening = modeMenu.hidden;
-      modeMenu.hidden = !opening;
-      modeToggle.setAttribute("aria-expanded", String(opening));
+  modeButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      selectedMode = button.dataset.mode === "deepthink" ? "deepthink" : "normal";
+      modeButtons.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
     });
-
-    modeMenu.querySelectorAll("[data-mode]").forEach((button) => {
-      button.addEventListener("click", () => {
-        selectedMode = button.dataset.mode === "deepthink" ? "deepthink" : "normal";
-        if (modeLabel) modeLabel.textContent = selectedMode === "deepthink" ? "DeepThink" : "Normal";
-        modeMenu.querySelectorAll("[data-mode]").forEach((item) => {
-          item.setAttribute("aria-pressed", String(item === button));
-        });
-        modeMenu.hidden = true;
-        modeToggle.setAttribute("aria-expanded", "false");
-      });
-    });
-
-    document.addEventListener("click", (event) => {
-      if (modeMenu.hidden) return;
-      if (modeMenu.contains(event.target) || modeToggle.contains(event.target)) return;
-      modeMenu.hidden = true;
-      modeToggle.setAttribute("aria-expanded", "false");
-    });
-  }
+  });
 
   if (attachButton && fileInput) {
     attachButton.addEventListener("click", () => fileInput.click());

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const script = resolve(new URL("../scripts/write-posthog-config.js", import.meta.url));
+const script = new URL("../scripts/write-posthog-config.js", import.meta.url).pathname;
 const token = "phc_testpublicprojecttoken123456";
 
 async function fixture() {

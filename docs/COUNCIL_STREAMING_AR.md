@@ -52,7 +52,7 @@
 أُضيفت إضافة Capacitor محلية باسم `CouncilAuth` باستخدام Auth0 Android SDK v3.21.3، الملائم لحد التطبيق الأدنى الحالي Android API 24.
 
 - يستخدم التدفق Authorization Code + PKCE عبر المتصفح وHTTPS Android App Link الذي يدمجه SDK.
-- يطلب فقط `openid profile` وAudience واجهة المجلس. لا Client Secret في التطبيق، ولا Implicit Flow، ولا Resource Owner Password، ولا Client Credentials.
+- يطلب فقط `openid` وAudience واجهة المجلس. لا Client Secret في التطبيق، ولا Implicit Flow، ولا Resource Owner Password، ولا Client Credentials. يرفض الكود أي Credentials تتضمن Refresh Token بدل تخزينه.
 - تُخزن بيانات الاعتماد في `SecureCredentialsManager` مع Android Keystore؛ لا تُحفظ رموز الدخول في `localStorage` أو `sessionStorage`.
 - لا يُطلب `offline_access`، وبالتالي لا يوجد refresh token أو تجديد صامت. يُرفض بدء المداولة إذا كانت صلاحية access token المتبقية أقل من 120 ثانية، ويُطلب تسجيل الدخول مجددًا.
 - تسجيل الخروج يمسح بيانات الاعتماد المحلية المشفرة. لا يدّعي إنهاء جلسة المتصفح أو تسجيل الخروج الاتحادي من Auth0.

@@ -1,6 +1,6 @@
 # Explicit staging-only deployment configuration.
 # This file targets ONLY the existing ai-council-staging D1 database.
-# No production database, provider API keys, billing settings, or AI binding.
+# No production database, provider API keys, or billing settings. Workers AI uses a native binding.
 name = "ai-council-staging"
 main = "worker/index.js"
 compatibility_date = "2026-12-04"
@@ -11,6 +11,9 @@ binding = "DB"
 database_name = "ai-council-staging"
 database_id = "d707fc82-baf8-4be4-85ae-69d403043ef8"
 migrations_dir = "migrations"
+
+[ai]
+binding = "AI"
 
 [observability]
 enabled = false

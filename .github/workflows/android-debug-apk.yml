@@ -13,6 +13,11 @@ on:
       - "package.json"
       - "package-lock.json"
       - "tests/android-packaging.test.js"
+      - "tests/worker-entry.test.js"
+      - "worker/**"
+      - "src/**"
+      - "migrations/**"
+      - "docs/COUNCIL_STREAMING_AR.md"
       - ".github/workflows/android-debug-apk.yml"
   pull_request:
     branches:
@@ -25,6 +30,11 @@ on:
       - "package.json"
       - "package-lock.json"
       - "tests/android-packaging.test.js"
+      - "tests/worker-entry.test.js"
+      - "worker/**"
+      - "src/**"
+      - "migrations/**"
+      - "docs/COUNCIL_STREAMING_AR.md"
       - ".github/workflows/android-debug-apk.yml"
 
 permissions:

@@ -100,6 +100,18 @@ test("the home cinematic orb reflects only real SSE lifecycle events", () => {
   assert.match(css, /\.orbit-node\.is-complete/);
   assert.match(css, /\.orbit-node\.is-failed/);
 });
+test("Auth0 Native login controls are present and disabled until configured", () => {
+  assert.match(html, /id="auth-status-value"/);
+  assert.match(html, /id="auth-login" disabled/);
+  assert.match(html, /id="auth-logout" disabled/);
+  assert.match(html, /Auth0 Native \/ PKCE/);
+  assert.match(js, /refreshAuthStatus\(\)/);
+  assert.match(js, /auth\.login\(\)/);
+  assert.match(js, /auth\.logout\(\)/);
+  assert.match(js, /رمز الدخول محفوظ مشفرًا على الجهاز/);
+  assert.match(js, /AICouncilStream\.isAvailable\(\)/);
+});
+
 test("ambient motion respects reduced-motion preferences", () => {
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)[\s\S]*?\.orbit-core/);
   assert.match(css, /@keyframes core-breathe/);

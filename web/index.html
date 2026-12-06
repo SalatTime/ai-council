@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ar" dir="rtl" data-theme="light">
+<html lang="ar" dir="rtl" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f4f6fb">
+  <meta name="theme-color" content="#080b16">
   <meta name="description" content="واجهة AI Council — مجلس نماذج متعدد مع سياسة مجانية صارمة وأمان أولاً.">
   <title>AI Council | مجلس النماذج الذكي</title>
   <link rel="stylesheet" href="./styles.css">
@@ -20,7 +20,7 @@
       <div class="sidebar-label">مساحة العمل</div>
       <nav class="side-nav">
         <button class="nav-item is-active" type="button" data-screen="home" aria-current="page"><span class="nav-icon">⌂</span><span>الرئيسية</span></button>
-        <button class="nav-item" type="button" data-screen="council"><span class="nav-icon">◎</span><span>غرفة المجلس</span><span class="nav-soon">قريبًا</span></button>
+        <button class="nav-item" type="button" data-screen="council"><span class="nav-icon">◎</span><span>غرفة المجلس</span></button>
         <button class="nav-item" type="button" data-screen="engines"><span class="nav-icon">◈</span><span>المحركات</span></button>
         <button class="nav-item" type="button" data-screen="quota"><span class="nav-icon">◷</span><span>الحصص المجانية</span></button>
       </nav>
@@ -61,6 +61,24 @@
           <span class="status-chip status-muted"><span class="status-dot"></span> النظام في وضع التجهيز</span>
         </div>
 
+        <section class="cinematic-stage" aria-label="المشهد الرئيسي للمجلس">
+          <div class="stage-grain" aria-hidden="true"></div>
+          <div class="stage-topline"><span class="stage-kicker">AI COUNCIL / COMMAND DECK</span><span class="stage-live"><i></i> وضع الاستعداد الآمن</span></div>
+          <div class="stage-main">
+            <div class="stage-copy">
+              <p class="stage-overline">عقل واحد · زوايا متعددة</p>
+              <h2>الفكرة تبدأ منك.<br><em>والرؤية تتسع بالمجلس.</em></h2>
+              <p>تحليل مستقل، بحث موثق، نقد متبادل، ثم خلاصة لا تخفي الاختلاف.</p>
+              <div class="stage-truth"><span class="truth-lock">⌑</span><span><strong>لا محركات متصلة حاليًا</strong><small>هذه معاينة بصرية؛ لن نعرض نشاطًا وهميًا أو نرسل بياناتك.</small></span></div>
+            </div>
+            <div class="council-orbit" aria-hidden="true">
+              <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div>
+              <div class="orbit-core"><span class="core-mark">C</span><span class="core-caption">THE COUNCIL</span><span class="core-state">STANDBY</span></div>
+              <span class="orbit-node node-a">ANALYZE</span><span class="orbit-node node-b">VERIFY</span><span class="orbit-node node-c">CRITIQUE</span><span class="orbit-node node-d">SYNTHESIZE</span>
+            </div>
+          </div>
+          <div class="stage-footer"><span>01 / التحليل المستقل</span><span>02 / النقد</span><span>03 / التحقق</span><span>04 / الخلاصة</span><span class="stage-footer-note">المراحل لا تبدأ إلا عند تفعيل المحركات فعليًا</span></div>
+        </section>
         <div class="notice-banner">
           <span class="notice-icon" aria-hidden="true">!</span>
           <div><strong>الحماية قبل التشغيل</strong><p>لا توجد محركات نشطة أو استدعاءات API حاليًا. لن تُرسل رسائلك إلى أي مزود من هذه الواجهة.</p></div>
@@ -111,6 +129,15 @@
 
       <section class="screen" data-screen-view="council" hidden>
         <div class="page-heading"><div><p class="eyebrow">مساحة deliberation</p><h1>غرفة المجلس</h1><p class="page-subtitle">جهّز السؤال وشاهد كيف ستعمل مراحل المجلس عند اكتمال الربط.</p></div><span class="status-chip status-muted">غير متصل</span></div>
+        <section class="cinematic-runway" aria-label="مراحل تنفيذ المجلس">
+          <div class="runway-heading"><span>THE DELIBERATION SEQUENCE</span><span>لا توجد جلسة نشطة</span></div>
+          <div class="runway-track">
+            <article><span class="runway-index">01</span><b>استقبال السؤال</b><small>بانتظار ربط الجلسة</small></article>
+            <article><span class="runway-index">02</span><b>تحليل متوازٍ</b><small>المحركات غير متصلة</small></article>
+            <article><span class="runway-index">03</span><b>بحث الأدلة</b><small>مصادر البحث غير مفعلة</small></article>
+            <article><span class="runway-index">04</span><b>تركيب القرار</b><small>بانتظار النتائج الحقيقية</small></article>
+          </div>
+        </section>
         <div class="notice-banner"><span class="notice-icon">!</span><div><strong>إنشاء جلسة غير متاح بعد</strong><p>هذه الشاشة لا تستدعي نماذج ولا تنشئ جلسة خادمية. يمكنك حفظ مسودة السؤال محليًا على جهازك فقط.</p></div></div>
         <div class="council-layout">
           <section class="panel prompt-panel">

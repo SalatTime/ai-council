@@ -7,7 +7,7 @@ import {
 } from "../src/d1-provider-repository.js";
 import { createAdapterRegistry, createDisabledAdapters } from "../src/provider-adapters.js";
 import { createCloudflareWorkersAIAdapter } from "../src/cloudflare-workers-ai-adapter.js";
-import { createGroqBrowserSearchAdapter } from "../src/groq-browser-search-adapter.js";
+import { createGroqChatCompletionsAdapter } from "../src/groq-chat-completions-adapter.js";
 
 export { createDisabledAdapters };
 
@@ -106,8 +106,8 @@ export async function handleWorkerRequest(request, env) {
   const ledger = new D1QuotaLedger(env.DB);
 
   const adapterEntries = [{
-    adapterId: "groq-browser-search",
-    adapter: createGroqBrowserSearchAdapter(),
+    adapterId: "groq-chat-completions",
+    adapter: createGroqChatCompletionsAdapter(),
   }];
   if (env.AI && typeof env.AI.run === "function") {
     adapterEntries.push({

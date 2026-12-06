@@ -55,7 +55,7 @@ test("adapter registry rejects invalid ids and missing complete()", () => {
 });
 
 
-import { createGroqBrowserSearchAdapter } from "../src/groq-browser-search-adapter.js";
+import { createGroqChatCompletionsAdapter } from "../src/groq-chat-completions-adapter.js";
 import { sanitizePublicSearchQuery } from "../src/public-search-query.js";
 
 test("public search query sanitizer accepts short public queries only", () => {
@@ -72,7 +72,7 @@ test("public search query sanitizer accepts short public queries only", () => {
 
 test("Groq browser search sends only the minimized public query and returns verified usage and sources", async () => {
   let sent;
-  const adapter = createGroqBrowserSearchAdapter(async (url, options) => {
+  const adapter = createGroqChatCompletionsAdapter(async (url, options) => {
     sent = { url, options, body: JSON.parse(options.body) };
     return {
       ok: true,
@@ -122,7 +122,7 @@ test("Groq browser search sends only the minimized public query and returns veri
 
 test("Groq browser search refuses unclassified or personal queries before network dispatch", async () => {
   let calls = 0;
-  const adapter = createGroqBrowserSearchAdapter(async () => {
+  const adapter = createGroqChatCompletionsAdapter(async () => {
     calls += 1;
     throw new Error("must not call");
   });
@@ -134,7 +134,7 @@ test("Groq browser search refuses unclassified or personal queries before networ
     role: "search",
     dataClassification: "PUBLIC_SEARCH_QUERY",
     maxOutputTokens: 512,
-  }), /GROQ_BROWSER_SEARCH_INPUT_OR_POLICY_MISMATCH/);
+  }), /GROQ_CHAT_INPUT_OR_POLICY_MISMATCH/);
   await assert.rejects(adapter.complete({
     apiKey: "server-side-groq-secret",
     authMode: "api_key",
@@ -143,12 +143,12 @@ test("Groq browser search refuses unclassified or personal queries before networ
     role: "search",
     dataClassification: "PUBLIC",
     maxOutputTokens: 512,
-  }), /GROQ_BROWSER_SEARCH_INPUT_OR_POLICY_MISMATCH/);
+  }), /GROQ_CHAT_INPUT_OR_POLICY_MISMATCH/);
   assert.equal(calls, 0);
 });
 
 test("Groq browser search fails closed when usage metadata is absent", async () => {
-  const adapter = createGroqBrowserSearchAdapter(async () => ({
+  const adapter = createGroqChatCompletionsAdapter(async () => ({
     ok: true,
     async json() {
       return { choices: [{ message: { content: "No verified usage." } }] };
@@ -162,5 +162,37 @@ test("Groq browser search fails closed when usage metadata is absent", async () 
     role: "search",
     dataClassification: "PUBLIC_SEARCH_QUERY",
     maxOutputTokens: 512,
-  }), /GROQ_BROWSER_SEARCH_USAGE_OR_CONTENT_UNVERIFIED/);
+  }), /GROQ_CHAT_USAGE_OR_CONTENT_UNVERIFIED/);
+});
+
+
+test("Groq council reasoning roles send prompts only to Groq without browser search", async () => {
+  let sent;
+  const adapter = createGroqChatCompletionsAdapter(async (url, options) => {
+    sent = { url, options, body: JSON.parse(options.body) };
+    return {
+      ok: true,
+      async json() {
+        return {
+          choices: [{ message: { content: "تحليل مستقل", annotations: [] } }],
+          usage: { prompt_tokens: 120, completion_tokens: 64 },
+        };
+      },
+    };
+  });
+  const result = await adapter.complete({
+    apiKey: "server-side-groq-secret",
+    authMode: "api_key",
+    modelId: "openai/gpt-oss-20b",
+    prompt: "Analyze this public product strategy.",
+    role: "analysis",
+    dataClassification: "PUBLIC",
+    maxOutputTokens: 512,
+  });
+  assert.equal(sent.url, "https://api.groq.com/openai/v1/chat/completions");
+  assert.equal(sent.body.messages[1].content, "Analyze this public product strategy.");
+  assert.equal(sent.body.tools, undefined);
+  assert.equal(sent.body.tool_choice, undefined);
+  assert.match(sent.body.messages[0].content, /independent council analyst/i);
+  assert.deepEqual(result.usage, { inputTokens: 120, outputTokens: 64 });
 });

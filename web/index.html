@@ -7,7 +7,9 @@
   <meta name="description" content="واجهة AI Council — مجلس نماذج متعدد مع سياسة مجانية صارمة وأمان أولاً.">
   <title>AI Council | مجلس النماذج الذكي</title>
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./command-deck.css">
   <script src="./app.js" defer></script>
+  <script src="./command-deck.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">تجاوز إلى المحتوى</a>
@@ -23,6 +25,7 @@
         <button class="nav-item" type="button" data-screen="council"><span class="nav-icon">◎</span><span>غرفة المجلس</span></button>
         <button class="nav-item" type="button" data-screen="engines"><span class="nav-icon">◈</span><span>المحركات</span></button>
         <button class="nav-item" type="button" data-screen="quota"><span class="nav-icon">◷</span><span>الحصص المجانية</span></button>
+        <button class="nav-item" type="button" data-screen="command"><span class="nav-icon">⌘</span><span>غرفة الأوامر</span></button>
       </nav>
       <div class="sidebar-label sidebar-label-spaced">الإدارة</div>
       <nav class="side-nav">
@@ -54,6 +57,121 @@
           <span class="user-avatar" aria-label="رئيس المجلس">م</span>
         </div>
       </header>
+
+      
+      <section class="screen command-screen" data-screen-view="command">
+        <div class="command-code-texture" aria-hidden="true">
+          <span>01 / RESEARCH / TRACE / 0101 / EVIDENCE / 001</span>
+          <span>0x2f · 0x71 · SIGNAL / SOURCE / VERIFY</span>
+          <span>ANALYZE · QUESTION · CONTEXT · 010010</span>
+          <span>FIELD NOTES / METHOD / REVIEW / 11001</span>
+        </div>
+        <header class="command-header">
+          <a class="command-brand" href="#command" data-screen="command" aria-label="AI Council غرفة الأوامر">
+            <span class="command-brand-mark">C</span>
+            <span><strong>AI COUNCIL</strong><small>مساحة التفكير والبحث</small></span>
+          </a>
+          <nav class="command-nav" aria-label="مساحات العمل">
+            <button type="button" data-screen="engines">المحركات</button>
+            <button type="button" data-screen="quota">الحصص</button>
+            <button type="button" data-screen="activity">السجل</button>
+            <button type="button" data-screen="settings" aria-label="الإعدادات">الإعدادات</button>
+          </nav>
+        </header>
+
+        <main class="command-main">
+          <div class="command-intro">
+            <p class="command-kicker"><span></span> غرفة الأوامر <i>·</i> 01</p>
+            <h1>ما الذي تريد أن <em>تفهمه بعمق؟</em></h1>
+            <p class="command-subtitle">اكتب الفكرة كما هي. مساحة هادئة للسؤال، ثم تقرير واضح يحتفظ بالأدلة والاختلافات.</p>
+          </div>
+
+          <form class="command-composer" id="command-form" novalidate>
+            <label class="sr-only" for="command-input">اكتب الأمر أو السؤال</label>
+            <textarea id="command-input" name="prompt" rows="3" maxlength="12000" dir="auto" placeholder="Ask anything..." aria-describedby="command-help"></textarea>
+            <div class="command-attachments" id="command-attachments" hidden aria-live="polite"></div>
+            <div class="command-controls">
+              <div class="command-controls-left">
+                <label class="command-attach" for="command-files" title="إضافة ملفات من هذا الجهاز" aria-label="إضافة ملفات من هذا الجهاز">+</label>
+                <input id="command-files" type="file" multiple hidden>
+                <div class="command-mode-picker">
+                  <button class="command-pill" id="mode-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="mode-menu">
+                    <span class="mode-symbol" aria-hidden="true">◌</span><span id="mode-label">Normal</span><span class="pill-chevron" aria-hidden="true">⌄</span>
+                  </button>
+                  <div class="command-mode-menu" id="mode-menu" role="group" aria-label="اختيار نمط التفكير" hidden>
+                    <button type="button" data-mode="normal" aria-pressed="true"><strong>Normal</strong><small>استجابة مباشرة ومركّزة</small></button>
+                    <button type="button" data-mode="deepthink" aria-pressed="false"><strong>DeepThink</strong><small>تفكيك أعمق للمسألة</small></button>
+                  </div>
+                </div>
+              </div>
+              <div class="command-controls-right">
+                <button class="command-pill command-voice" type="button" disabled aria-disabled="true" title="الإدخال الصوتي غير متاح في هذه النسخة">
+                  <span aria-hidden="true">✧</span> Voice
+                </button>
+                <button class="command-send" type="submit" aria-label="حفظ الأمر ومعاينة التقرير"><span aria-hidden="true">↗</span></button>
+              </div>
+            </div>
+          </form>
+          <p class="command-help" id="command-help">Enter للحفظ · Shift + Enter لسطر جديد</p>
+          <p class="command-truth"><span></span> معاينة محلية فقط — لا يوجد اتصال بحث أو محركات نشطة بعد</p>
+
+          <section class="report-canvas" id="report-canvas" aria-labelledby="report-title">
+            <header class="report-header">
+              <div>
+                <p class="report-eyebrow">RESEARCH NOTE / STRUCTURE</p>
+                <h2 id="report-title">مساحة التقرير</h2>
+                <p class="report-caption">هيكل العرض الذي ستظهر فيه نتائج الجلسة عند تفعيل الاتصال الفعلي.</p>
+              </div>
+              <span class="report-state"><i></i> قالب بانتظار البيانات</span>
+            </header>
+            <div class="report-status" id="report-status" role="status" aria-live="polite">
+              هذه معاينة لتنسيق التقرير وليست نتيجة بحث. لا توجد مصادر أو إجابات مولّدة في الوقت الحالي.
+            </div>
+            <div class="report-query" id="report-query" hidden></div>
+            <div class="report-tabs" role="tablist" aria-label="أقسام التقرير">
+              <button type="button" role="tab" class="is-active" aria-selected="true" data-report-tab="summary">الملخص</button>
+              <button type="button" role="tab" aria-selected="false" data-report-tab="method">مسار البحث</button>
+              <button type="button" role="tab" aria-selected="false" data-report-tab="evidence">الأدلة</button>
+              <button type="button" role="tab" aria-selected="false" data-report-tab="differences">الاختلافات والمخاطر</button>
+              <button type="button" role="tab" aria-selected="false" data-report-tab="conclusion">الخلاصة</button>
+            </div>
+            <div class="report-body">
+              <section class="report-panel" role="tabpanel" data-report-panel="summary">
+                <span class="report-index">01 / OVERVIEW</span>
+                <h3>ملخص تنفيذي</h3>
+                <p>سيظهر هنا ملخص موجز للنتائج الفعلية، مع الفصل بين الحقائق والاستنتاجات وما لا يزال غير محسوم.</p>
+                <div class="report-placeholder"><span>—</span> بانتظار أول جلسة حقيقية</div>
+              </section>
+              <section class="report-panel" role="tabpanel" data-report-panel="method" hidden>
+                <span class="report-index">02 / METHOD</span>
+                <h3>مسار البحث</h3>
+                <p>تسلسل الأسئلة الفرعية، خطوات التحقق، ومعايير اختيار المصادر التي استُخدمت فعلًا.</p>
+                <div class="report-placeholder"><span>—</span> لا توجد خطوات منفّذة بعد</div>
+              </section>
+              <section class="report-panel" role="tabpanel" data-report-panel="evidence" hidden>
+                <span class="report-index">03 / EVIDENCE</span>
+                <h3>الأدلة والمراجع</h3>
+                <p>تُعرض المصادر الحقيقية مع تاريخها ومرجعها وما تدعمه تحديدًا.</p>
+                <div class="report-placeholder"><span>—</span> لا توجد مصادر مستلمة</div>
+              </section>
+              <section class="report-panel" role="tabpanel" data-report-panel="differences" hidden>
+                <span class="report-index">04 / COUNTERPOINTS</span>
+                <h3>نقاط الخلاف والمخاطر</h3>
+                <p>الاعتراضات، فجوات الأدلة، الافتراضات، وحدود الثقة في النتيجة.</p>
+                <div class="report-placeholder"><span>—</span> لا توجد مداولات بعد</div>
+              </section>
+              <section class="report-panel" role="tabpanel" data-report-panel="conclusion" hidden>
+                <span class="report-index">05 / CONCLUSION</span>
+                <h3>الخلاصة</h3>
+                <p>النتيجة النهائية وما يدعمها، وما يستحق تحققًا إضافيًا قبل اتخاذ القرار.</p>
+                <div class="report-placeholder"><span>—</span> بانتظار اكتمال المراحل</div>
+              </section>
+            </div>
+            <footer class="report-footer"><span>AI COUNCIL</span><span>الصدق في الحالة قبل سرعة العرض</span><span>LOCAL PREVIEW</span></footer>
+          </section>
+        </main>
+        <footer class="command-footer"><span>مساحة خاصة بالسؤال والبحث</span><span>لا إرسال خارجي في هذه النسخة</span></footer>
+      </section>
 
       <section class="screen" data-screen-view="home">
         <div class="page-heading">

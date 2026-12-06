@@ -43,11 +43,40 @@ test("Cloudflare Workers AI adapter never accepts API-key auth or a different mo
   await assert.rejects(adapter.complete({
     authMode: "api_key", apiKey: "not-used", modelId: MODEL,
     prompt: "test", role: "analysis", maxOutputTokens: 64,
-  }), /AUTH_MODE_MISMATCH/);
+  }), (error) => {
+    assert.match(error.message, /AUTH_MODE_MISMATCH/);
+    assert.equal(error.dispatchState, "not_sent");
+    return true;
+  });
   await assert.rejects(adapter.complete({
     authMode: "cloudflare_ai_binding", apiKey: null, modelId: "@cf/zai-org/glm-5.2",
     prompt: "test", role: "analysis", maxOutputTokens: 64,
   }), /NOT_ALLOWLISTED/);
+  assert.equal(calls, 0);
+});
+
+test("Cloudflare pre-dispatch validation rejects deterministic input without calling the binding", async () => {
+  let calls = 0;
+  const adapter = createCloudflareWorkersAIAdapter({
+    async run() { calls += 1; return {}; },
+  });
+  const valid = {
+    authMode: "cloudflare_ai_binding", apiKey: null, modelId: MODEL,
+    prompt: "test", role: "analysis", maxOutputTokens: 64,
+  };
+  for (const input of [
+    { ...valid, authMode: "api_key", apiKey: "not-used" },
+    { ...valid, modelId: "@cf/zai-org/glm-5.2" },
+    { ...valid, prompt: "   " },
+    { ...valid, role: "root" },
+    { ...valid, maxOutputTokens: 0 },
+  ]) {
+    await assert.rejects(adapter.validatePreDispatch(input), (error) => {
+      assert.equal(error.dispatchState, "not_sent");
+      return true;
+    });
+  }
+  await adapter.validatePreDispatch(valid);
   assert.equal(calls, 0);
 });
 
@@ -58,7 +87,11 @@ test("Cloudflare Workers AI adapter holds unknown responses without fabricating 
   await assert.rejects(adapter.complete({
     authMode: "cloudflare_ai_binding", apiKey: null, modelId: MODEL,
     prompt: "test", role: "analysis", maxOutputTokens: 64,
-  }), /USAGE_UNVERIFIED/);
+  }), (error) => {
+    assert.match(error.message, /USAGE_UNVERIFIED/);
+    assert.equal(error.dispatchState, "unknown");
+    return true;
+  });
 });
 
 test("staging Worker alone receives the native AI binding; migrator remains D1-only", async () => {

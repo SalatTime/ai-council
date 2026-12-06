@@ -6,6 +6,8 @@
   const MAX_PROMPT_CHARS = 4_000;
   const MAX_FRAME_BYTES = 32 * 1024;
   const MAX_STREAM_BYTES = 128 * 1024;
+  const DEFAULT_IDLE_TIMEOUT_MS = 45_000;
+  const MAX_IDLE_TIMEOUT_MS = 120_000;
 
   class CouncilStreamError extends Error {
     constructor(code, status = 0) {
@@ -45,6 +47,16 @@
       throw new CouncilStreamError("AUTH_NOT_CONFIGURED");
     }
     return auth;
+  }
+
+  function readWithIdleTimeout(reader, timeoutMs) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new CouncilStreamError("COUNCIL_STREAM_IDLE_TIMEOUT"));
+      }, timeoutMs);
+    });
+    return Promise.race([reader.read(), timeout]).finally(() => clearTimeout(timer));
   }
 
   function parseFrame(frame) {
@@ -143,6 +155,16 @@
     if (options.confirmedPublic !== true) {
       throw new CouncilStreamError("PUBLIC_CONFIRMATION_REQUIRED");
     }
+    const idleTimeoutMs = options.idleTimeoutMs === undefined
+      ? DEFAULT_IDLE_TIMEOUT_MS
+      : options.idleTimeoutMs;
+    if (
+      !Number.isSafeInteger(idleTimeoutMs) ||
+      idleTimeoutMs < 1 ||
+      idleTimeoutMs > MAX_IDLE_TIMEOUT_MS
+    ) {
+      throw new CouncilStreamError("INVALID_IDLE_TIMEOUT");
+    }
 
     const baseUrl = configuredBaseUrl();
     const auth = getAuthProvider();
@@ -155,6 +177,8 @@
     if (typeof fetchImpl !== "function") throw new CouncilStreamError("FETCH_UNAVAILABLE");
 
     const controller = typeof AbortController === "function" ? new AbortController() : null;
+    // Aborting only stops local reading. The server may already have dispatched
+    // a provider request that cannot be recalled or refunded.
     const abortFromCaller = () => {
       if (controller) controller.abort();
     };
@@ -267,9 +291,10 @@
         if (options.signal && options.signal.aborted) throw new CouncilStreamError("CANCELLED");
         let item;
         try {
-          item = await reader.read();
-        } catch {
+          item = await readWithIdleTimeout(reader, idleTimeoutMs);
+        } catch (error) {
           if (options.signal && options.signal.aborted) throw new CouncilStreamError("CANCELLED");
+          if (error instanceof CouncilStreamError) throw error;
           throw new CouncilStreamError("COUNCIL_STREAM_INTERRUPTED");
         }
         if (item.done) break;

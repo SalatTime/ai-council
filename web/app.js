@@ -233,7 +233,7 @@ const councilErrorMessages = {
   COUNCIL_STREAM_INCOMPLETE: "انتهى الاتصال قبل وصول نتيجة مكتملة.",
   PUBLIC_CONFIRMATION_REQUIRED: "يجب تأكيد أن السؤال عام قبل الإرسال.",
   INVALID_PROMPT: "اكتب سؤالًا من 1 إلى 4,000 حرف.",
-  CANCELLED: "أوقفت الجلسة بناءً على طلبك.",
+  CANCELLED: "أوقفنا عرض الجلسة محليًا. الطلب الذي أُرسل بالفعل إلى مزوّد قد يكتمل ويُحتسب من الحصة.",
   NO_ELIGIBLE_FREE_PROVIDER: "لا يوجد محرك مجاني مؤهل حاليًا.",
   BILLING_RISK: "أوقف المجلس الإرسال بسبب عدم اكتمال التحقق من الفوترة."
 };
@@ -642,7 +642,7 @@ if (startCouncilButton) {
 if (cancelCouncilButton) {
   cancelCouncilButton.addEventListener("click", () => {
     if (councilAbortController) councilAbortController.abort();
-    setCouncilFeedback("تم طلب إيقاف الجلسة. لن نعيد إرسال أي مرحلة.", "muted");
+    setCouncilFeedback("تم طلب إيقاف العرض. لن نعيد إرسال أي مرحلة. الطلب الجاري قد يكون وصل إلى المزوّد ولا يمكن سحبه.", "muted");
   });
 }
 

@@ -18,5 +18,10 @@ binding = "AI"
 [observability]
 enabled = false
 
-# Cron intentionally omitted until staging migrations are applied and verified.
+[triggers]
+# Free-plan stale-reservation reconciliation, every five minutes UTC.
+crons = ["*/5 * * * *"]
+
 # Provider adapters remain disabled; /v1/respond fails closed without OIDC config.
+# Even with the cron enabled, no candidate is eligible until a separate
+# human-approved, free-verified provider onboarding step seeds one.

@@ -38,7 +38,9 @@ function createClient({ config = enabledConfig, auth = true } = {}) {
     TextDecoder,
     AbortController,
     Math,
-    Date
+    Date,
+    setTimeout,
+    clearTimeout
   });
   return window.AICouncilStream;
 }
@@ -280,6 +282,71 @@ test("fails closed when the request is cancelled before dispatch", async () => {
       fetchImpl: async () => { calls += 1; }
     }),
     (error) => error.code === "CANCELLED"
+  );
+  assert.equal(calls, 0);
+});
+
+test("ignores SSE comment heartbeats without changing stage state", async () => {
+  const stream = createClient();
+  const frames = completedEvents().map(([name, data]) =>
+    "event: " + name + "\r\ndata: " + JSON.stringify(data) + "\r\n\r\n"
+  );
+  frames.splice(1, 0, ": keep-alive\r\n\r\n");
+  frames.splice(3, 0, ": keep-alive\r\n\r\n");
+  const bytes = new TextEncoder().encode(frames.join(""));
+  const response = new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    }
+  }), {
+    status: 200,
+    headers: { "content-type": "text/event-stream; charset=utf-8" }
+  });
+
+  const result = await stream.run({
+    prompt: "Public question",
+    confirmedPublic: true,
+    fetchImpl: async () => response
+  });
+  assert.equal(result.answer, "الخلاصة النهائية من المجلس");
+});
+
+test("fails with an idle timeout when the stream stalls without closing", async () => {
+  const stream = createClient();
+  const response = new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(
+        'event: session\r\ndata: {"status":"started","stageCount":4}\r\n\r\n'
+      ));
+    }
+  }), {
+    status: 200,
+    headers: { "content-type": "text/event-stream; charset=utf-8" }
+  });
+
+  await assert.rejects(
+    stream.run({
+      prompt: "Public question",
+      confirmedPublic: true,
+      idleTimeoutMs: 5,
+      fetchImpl: async () => response
+    }),
+    (error) => error.code === "COUNCIL_STREAM_IDLE_TIMEOUT"
+  );
+});
+
+test("rejects an invalid idle timeout before obtaining a token or sending", async () => {
+  const stream = createClient();
+  let calls = 0;
+  await assert.rejects(
+    stream.run({
+      prompt: "Public question",
+      confirmedPublic: true,
+      idleTimeoutMs: 0,
+      fetchImpl: async () => { calls += 1; }
+    }),
+    (error) => error.code === "INVALID_IDLE_TIMEOUT"
   );
   assert.equal(calls, 0);
 });

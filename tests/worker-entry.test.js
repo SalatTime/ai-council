@@ -76,7 +76,7 @@ test("health route confirms complete staging runtime bindings and auth-mode sche
     database: true, workersAi: true, oidc: true, schema: true,
   });
   assert.equal(body.liveProviderCalls, "quota-and-approval-gated");
-  assert.equal(DB.allCalls.length, 2);
+  assert.equal(DB.allCalls.length, 3);
   assert.equal(providerCalls, 0);
 });
 

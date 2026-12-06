@@ -295,7 +295,7 @@
         "running"
       );
       const stream = window.AICouncilStream;
-      if (!stream || typeof stream.run !== "function") {
+      if (!stream || typeof stream.runResearch !== "function") {
         setRunning(false);
         setStatus("عميل تدفق الخادم غير موجود في هذه النسخة. " + (stored ? "بقي السؤال مسودة محلية." : "لم يتم حفظ المسودة."), "error");
         return;
@@ -303,7 +303,7 @@
 
       activeController = new AbortController();
       try {
-        const result = await stream.run({
+        const result = await stream.runResearch({
           prompt,
           confirmedPublic: true,
           signal: activeController.signal,

@@ -31,6 +31,7 @@ export class D1ProviderRepository {
          m.provider_id AS providerId,
          m.adapter_id AS adapterId,
          m.auth_mode AS authMode,
+         m.privacy_mode AS privacyMode,
          m.model_id AS modelId,
          m.family_id AS familyId,
          q.window_id AS windowId,
@@ -47,7 +48,7 @@ export class D1ProviderRepository {
            OR (
              ? = 'PUBLIC_SEARCH_QUERY'
              AND ? = 'search'
-             AND p.privacy_exception_acknowledged = 1
+             AND (m.privacy_mode = 'standard' OR (m.privacy_mode = 'emergency_public_query_only' AND p.privacy_exception_acknowledged = 1))
            )
          )
          AND instr(',' || m.roles_csv || ',', ',' || ? || ',') > 0
@@ -82,7 +83,7 @@ export class D1ProviderRepository {
          AND q.quota_unit = m.quota_unit
          AND (m.quota_unit = 'tokens' OR (m.input_units_per_token > 0 AND m.output_units_per_token > 0))
          AND q.used_units + q.reserved_units < q.unit_limit
-       ORDER BY m.priority ASC, m.provider_id ASC, m.model_id ASC
+       ORDER BY CASE WHEN m.privacy_mode = 'emergency_public_query_only' THEN 1 ELSE 0 END ASC, m.priority ASC, m.provider_id ASC, m.model_id ASC
        LIMIT ?`,
     ).bind(dataClassification, dataClassification, role, role, now, now, now, now, now, now, limit).all();
 
@@ -94,6 +95,7 @@ export class D1ProviderRepository {
       providerId: row.providerId,
       adapterId: row.adapterId,
       authMode: row.authMode || "api_key",
+      privacyMode: row.privacyMode || "standard",
       modelId: row.modelId,
       familyId: row.familyId,
       windowId: row.windowId,

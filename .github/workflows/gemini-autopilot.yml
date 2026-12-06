@@ -241,7 +241,7 @@ jobs:
           const files = [...patch.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)];
           if (files.length !== 1) throw new Error('Only one changed file is allowed.');
           const [a,b] = files[0].slice(1);
-          const safe = p => /^(web|tests|docs)\/[A-Za-z0-9_./-]+$/.test(p) && !p.split('/').includes('..') && !p.includes('\\');
+          const safe = p => (/^docs\/[A-Za-z0-9_./-]+\.md$/.test(p) || /^web\/[A-Za-z0-9_./-]+\.(html|css)$/.test(p)) && !p.split('/').includes('..') && !p.includes('\\');
           if (Buffer.byteLength(patch) > 40000) throw new Error('Patch exceeds the 40 KB limit.');
           if (a !== b || !safe(a) || /GIT binary patch|new file mode 120000|deleted file mode 120000|rename from|rename to/.test(patch)) throw new Error('Rejected unsafe patch.');
           require('node:child_process').execFileSync('git',['ls-files','--error-unmatch',a],{stdio:'ignore'});

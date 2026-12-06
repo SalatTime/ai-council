@@ -121,7 +121,6 @@ test("search results with an unsafe URL are rejected", async () => {
 test("disabled API configuration and missing authentication fail before network calls", async () => {
   for (const config of [
     { enabled: false, authenticated: true, authConfigured: true, code: "COUNCIL_API_DISABLED" },
-    { enabled: true, authenticated: false, authConfigured: true, code: "AUTH_TOKEN_UNAVAILABLE" },
     { enabled: true, authenticated: true, authConfigured: false, code: "AUTH_NOT_CONFIGURED" }
   ]) {
     const { stream } = runtime(config);

@@ -11,30 +11,30 @@ test("command screen is wired to the real authenticated research stream", () => 
   assert.match(html, /data-screen-view="command"/);
   assert.match(html, /id="command-public-confirm"/);
   assert.match(html, /id="command-cancel"/);
-  assert.match(html, /src="\\.\\/council-stream\\.js"/);
-  assert.match(html, /src="\\.\\/command-deck\\.js"/);
+  assert.match(html, /src="\.\/council-stream\.js"/);
+  assert.match(html, /src="\.\/command-deck\.js"/);
   assert.ok(html.indexOf('src="./council-stream.js"') < html.indexOf('src="./command-deck.js"'));
-  assert.match(js, /window\\.AICouncilStream/);
-  assert.match(js, /stream\\.runResearch\\(/);
+  assert.match(js, /window\.AICouncilStream/);
+  assert.match(js, /stream\.runResearch\(/);
   assert.match(js, /confirmedPublic: true/);
-  assert.match(js, /signal: activeController\\.signal/);
+  assert.match(js, /signal: activeController\.signal/);
 });
 
 test("command does not claim a local draft is a completed search or send attachments", () => {
   assert.match(js, /حُفظ.*مسودة محلية/);
   assert.match(js, /لم تصل إشارة بدء من الخادم بعد/);
   assert.match(js, /لا يتم رفع الملفات أو إرسال محتواها/);
-  assert.doesNotMatch(js, /fetch\\s*\\(/);
+  assert.doesNotMatch(js, /fetch\s*\(/);
   assert.doesNotMatch(js, /XMLHttpRequest/);
 });
 
 test("report panels are populated only by received search and stage events", () => {
-  assert.match(js, /function handleEvent\\(name, data\\)/);
+  assert.match(js, /function handleEvent\(name, data\)/);
   assert.match(js, /name === "search"/);
   assert.match(js, /name === "stage"/);
   assert.match(js, /name === "done"/);
   assert.match(js, /createTextElement/);
-  assert.doesNotMatch(js, /innerHTML\\s*=/);
+  assert.doesNotMatch(js, /innerHTML\s*=/);
   assert.match(html, /id="report-evidence-list"/);
   assert.match(html, /id="report-method-list"/);
 });
@@ -45,11 +45,11 @@ test("DeepThink and voice are honestly disabled until their backend paths exist"
 });
 
 test("command presentation stays responsive and respects reduced motion", () => {
-  assert.match(css, /@media \\(max-width: 760px\\)/);
-  assert.match(css, /@media \\(max-width: 480px\\)/);
-  assert.match(css, /@media \\(max-width: 360px\\)/);
+  assert.match(css, /@media \(max-width: 760px\)/);
+  assert.match(css, /@media \(max-width: 480px\)/);
+  assert.match(css, /@media \(max-width: 360px\)/);
   assert.match(css, /prefers-reduced-motion: reduce/);
-  assert.match(app, /root\\.classList\\.toggle\\("command-mode"/);
+  assert.match(app, /root\.classList\.toggle\("command-mode"/);
   assert.match(app, /initialScreen : "command"/);
 });
 
@@ -67,14 +67,14 @@ test("PR #35 navigation and five-tab report structure are preserved in the #37 i
 test("local attachments preserve the filename-only privacy boundary", () => {
   assert.match(html, /id="command-files"/);
   assert.match(html, /id="command-attach-button"/);
-  assert.match(js, /fileInput\\.files/);
-  assert.match(js, /file\\.name/);
+  assert.match(js, /fileInput\.files/);
+  assert.match(js, /file\.name/);
   assert.match(js, /لا يتم رفع الملفات أو إرسال محتواها إلى الخادم/);
-  assert.doesNotMatch(js, /new FormData|FileReader|arrayBuffer\\(|file\\.text\\(/);
+  assert.doesNotMatch(js, /new FormData|FileReader|arrayBuffer\(|file\.text\(/);
 });
 
 test("the local draft fallback remains available under the versioned v2 storage key", () => {
   assert.match(js, /ai-council-command-draft-v2/);
-  assert.match(js, /window\\.localStorage\\.setItem\\(storageKey/);
+  assert.match(js, /window\.localStorage\.setItem\(storageKey/);
   assert.match(html, /maxlength="4000"/);
 });

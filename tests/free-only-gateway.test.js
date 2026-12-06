@@ -6,6 +6,7 @@ const NOW = Date.parse("2026-12-04T19:00:00.000Z");
 
 function makeHarness(options = {}) {
   const calls = {
+    selectionInput: null,
     dispatched: 0,
     dispatchStarted: 0,
     reserved: 0,
@@ -80,7 +81,7 @@ function makeHarness(options = {}) {
 
   const handler = createCouncilGateway({
     authenticate: async () => options.unauthenticated ? null : { subjectId: "user-1" },
-    selectCandidates: async () => options.candidates || [candidate],
+    selectCandidates: async (input) => { calls.selectionInput = input; return options.candidates || [candidate]; },
     getProviderSnapshot: async () => snapshot,
     secretStore: {
       getApiKey: async () => {
@@ -170,6 +171,59 @@ test("accepts a valid public request and returns actual model identity", async (
   assert.equal(calls.dispatched, 1);
   assert.equal(calls.reserved, 1);
   assert.equal(calls.settled, 1);
+});
+
+test("accepts only a minimized public search query and passes its privacy class to candidate selection", async () => {
+  const { handler, calls } = makeHarness({
+    adapterResult: {
+      text: "Search summary with citations.",
+      modelId: "openai/gpt-oss-120b",
+      usage: { inputTokens: 40, outputTokens: 60 },
+      sources: [{ url: "https://example.org/source", title: "Source" }],
+    },
+  });
+  const response = await handler(request({
+    prompt: "  Public   AI safety research  ",
+    role: "search",
+    dataClassification: "PUBLIC_SEARCH_QUERY",
+  }));
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(calls.selectionInput.dataClassification, "PUBLIC_SEARCH_QUERY");
+  assert.equal(calls.selectionInput.role, "search");
+  assert.deepEqual(body.sources, [{ url: "https://example.org/source", title: "Source" }]);
+  assert.deepEqual(body.searchPrivacy, {
+    dataClassification: "PUBLIC_SEARCH_QUERY",
+    queryMinimized: true,
+    searchSubprocessor: "Exa",
+    providerMayUseQueryForProductImprovementOrTraining: true,
+  });
+});
+
+test("rejects personal or confidential search queries before candidate selection", async () => {
+  const { handler, calls } = makeHarness();
+  const response = await handler(request({
+    prompt: "Find information about my email person@example.com",
+    role: "search",
+    dataClassification: "PUBLIC_SEARCH_QUERY",
+  }));
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "SEARCH_QUERY_NOT_PUBLIC_OR_SAFE");
+  assert.equal(calls.selectionInput, null);
+  assert.equal(calls.reserved, 0);
+  assert.equal(calls.dispatched, 0);
+});
+
+test("does not allow the emergency search classification for normal reasoning roles", async () => {
+  const { handler, calls } = makeHarness();
+  const response = await handler(request({
+    prompt: "Public AI research",
+    role: "analysis",
+    dataClassification: "PUBLIC_SEARCH_QUERY",
+  }));
+  assert.equal(response.status, 400);
+  assert.equal(calls.selectionInput, null);
+  assert.equal(calls.dispatched, 0);
 });
 
 test("does not dispatch when free quota is exhausted", async () => {

@@ -29,7 +29,7 @@ class LocalD1 {
   prepare(sql) { return new Statement(this.db, sql); }
 }
 
-function fixture({ remaining = 3, enabled = true, ack = true } = {}) {
+function fixture({ remaining = 3, enabled = true, ack = true, verifiedAt = Date.now() } = {}) {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(migration);
   const now = Date.now();
@@ -40,7 +40,7 @@ function fixture({ remaining = 3, enabled = true, ack = true } = {}) {
     "INSERT INTO web_search_quota " +
     "(provider_id,window_id,enabled,free_only_ack,verified_remaining_credits,used_credits,verified_at_ms) " +
     "VALUES ('tavily',?,?,?,?,0,?)"
-  ).run(windowId, enabled ? 1 : 0, ack ? 1 : 0, remaining, now);
+  ).run(windowId, enabled ? 1 : 0, ack ? 1 : 0, remaining, verifiedAt);
   const db = new LocalD1(sqlite);
   const ledger = new D1WebSearchLedger(db);
   return { sqlite, db, ledger, now, windowId };
@@ -93,7 +93,7 @@ test("Tavily basic search consumes one pre-reserved credit and returns bounded s
 });
 
 test("missing, disabled, or unacknowledged free quota fails closed before fetch", async (t) => {
-  for (const options of [{ remaining: 0 }, { enabled: false }, { ack: false }]) {
+  for (const options of [{ remaining: 0 }, { enabled: false }, { ack: false }, { verifiedAt: Date.now() - 3_600_001 }]) {
     const f = fixture(options);
     t.after(() => f.sqlite.close());
     let calls = 0;
@@ -106,6 +106,20 @@ test("missing, disabled, or unacknowledged free quota fails closed before fetch"
     assert.equal(calls, 0);
     assert.equal(quotaRow(f.sqlite, f.windowId).used_credits, 0);
   }
+});
+
+test("missing quota schema is treated as unverified before any external request", async (t) => {
+  const f = fixture();
+  t.after(() => f.sqlite.close());
+  f.sqlite.exec("DROP TABLE web_search_quota");
+  let calls = 0;
+  const adapter = createTavilySearchAdapter({
+    apiKey: API_KEY,
+    ledger: f.ledger,
+    fetchImpl: async () => { calls += 1; return Response.json({ results: [] }); }
+  });
+  await assert.rejects(adapter("public query"), (error) => error.code === "WEB_SEARCH_QUOTA_UNVERIFIED");
+  assert.equal(calls, 0);
 });
 
 test("ambiguous fetch failure marks the attempt unknown, consumes quota, and never retries", async (t) => {

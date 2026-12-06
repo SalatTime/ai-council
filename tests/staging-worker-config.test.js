@@ -51,6 +51,7 @@ test("runtime health is honest and diagnoses bindings and schema without provide
   assert.match(worker, /apiReady/);
   assert.match(worker, /disabled-until-configured/);
   assert.match(worker, /SELECT auth_mode FROM provider_models LIMIT 0/);
+  assert.match(worker, /SELECT privacy_exception_acknowledged FROM provider_controls LIMIT 0/);
   assert.match(worker, /quota-and-approval-gated/);
 });
 

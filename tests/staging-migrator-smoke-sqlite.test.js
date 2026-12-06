@@ -12,13 +12,17 @@ function applyAllMigrations(db) {
     .filter((name) => name.endsWith(".sql"))
     .sort();
   assert.ok(files.length >= 11, "expected migrations 0001 through 0011 or later");
-  for (let index = 0; index < files.length; index += 1) {
-    const prefix = String(index + 1).padStart(4, "0") + "_";
+  let expectedVersion = 1;
+  for (const file of files) {
+    // 0012 is explicitly reserved for the P3 engine/session identity migration.
+    if (expectedVersion === 12) expectedVersion = 13;
+    const prefix = String(expectedVersion).padStart(4, "0") + "_";
     assert.ok(
-      files[index].startsWith(prefix),
-      "migration sequence gap at " + files[index],
+      file.startsWith(prefix),
+      "migration sequence gap at " + file,
     );
-    db.exec(readFileSync(new URL(files[index], MIGRATION_DIR), "utf8"));
+    db.exec(readFileSync(new URL(file, MIGRATION_DIR), "utf8"));
+    expectedVersion += 1;
   }
   return files;
 }

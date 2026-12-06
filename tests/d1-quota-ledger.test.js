@@ -88,6 +88,7 @@ test("micro-neuron reservation stores a distinct unit and integer estimate", asy
     700, NOW, "@cf/zai-org/glm-4.7-flash", "zai", "micro_neurons", 30_000_000,
     5500, 36400,
   ]);
+});
 
 test("micro-neuron settlement requires the caller to provide resource units explicitly", async () => {
   const db = new FakeD1();
@@ -98,10 +99,13 @@ test("micro-neuron settlement requires the caller to provide resource units expl
       NOW,
       { quotaUnit: "micro_neurons" },
     ),
-    /Invalid quota settlement input/,
+    (error) => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /Invalid quota settlement input/);
+      return true;
+    },
   );
   assert.equal(db.runs.length, 0);
-});
 });
 
 test("micro-neuron settlement stores actual resource units separately from raw tokens", async () => {

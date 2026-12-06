@@ -6,8 +6,6 @@ on:
       - main
       - "setup/**"
   pull_request:
-    branches:
-      - main
 
 permissions:
   contents: read
@@ -15,17 +13,36 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version: ${{ matrix.node-version }}
       - name: Run syntax check
         run: npm run check
       - name: Run Node tests
-        run: npm test
+        shell: bash
+        run: |
+          set -o pipefail
+          set +e
+          node --test --test-reporter=tap 2>&1 | tee tap-output.txt
+          test_status=${PIPESTATUS[0]}
+          set -e
+          if node scripts/assert-tap-summary.js tap-output.txt; then
+            summary_status=0
+          else
+            summary_status=1
+          fi
+          if [ "$test_status" -ne 0 ]; then
+            exit "$test_status"
+          fi
+          exit "$summary_status"
       - name: Run all SQLite migrations and quota tests
         run: python3 tests/test_quota_migration.py
       - name: Run concurrent quota reservation stress test

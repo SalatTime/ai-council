@@ -46,6 +46,9 @@ const webJs = await read("web/app.js");
 const telemetryJs = await read("web/telemetry.js");
 const posthogConfigJs = await read("web/posthog-config.js");
 const posthogConfigGenerator = await read("scripts/write-posthog-config.js");
+const councilConfigJs = await read("web/council-config.js");
+const councilConfigGenerator = await read("scripts/write-council-config.js");
+const councilStreamJs = await read("web/council-stream.js");
 const workflow = await read(".github/workflows/android-debug-apk.yml");
 
 test("Capacitor config wraps the existing static web directory without remote content", () => {
@@ -64,7 +67,7 @@ test("web entry point remains the Arabic right-to-left prototype", async () => {
   assert.equal(await exists("web/index.html"), true);
   assert.match(webHtml, /<html lang="ar" dir="rtl"/);
   assert.match(webHtml, /<link rel="stylesheet" href="\.\/styles\.css">/);
-  assert.match(webHtml, /<script src="\.\/app\.js" defer><\/script>/);
+  assert.match(webHtml, /<script src="\.\/council-config\.js" defer><\/script>[\s\S]*?<script src="\.\/council-stream\.js" defer><\/script>[\s\S]*?<script src="\.\/app\.js" defer><\/script>/);
   assert.match(webHtml, /name="viewport"[^>]*viewport-fit=cover/);
 });
 
@@ -99,6 +102,22 @@ test("PostHog telemetry is a separate, EU-only, privacy-minimal opt-in module", 
   assert.doesNotMatch(telemetryJs, /https:\/\/(?!eu\.i\.posthog\.com)/);
   assert.match(webJs, /capture\("draft saved locally"\)/);
   assert.doesNotMatch(webJs, /capture\([^\n]*(?:draftInput\.value|prompt|completion)/i);
+});
+
+test("Council API client is default-disabled and fails closed without Auth0", () => {
+  assert.match(councilConfigJs, /enabled: false/);
+  assert.match(councilConfigJs, /baseUrl: ""/);
+  assert.match(councilConfigGenerator, /AICOUNCIL_STREAM_ENABLED === "true"/);
+  assert.match(councilConfigGenerator, /parsed\.protocol !== "https:"/);
+  assert.match(councilStreamJs, /\/v1\/council\/stream/);
+  assert.match(councilStreamJs, /window\.AICouncilAuth/);
+  assert.match(councilStreamJs, /confirmedPublic !== true/);
+  assert.match(councilStreamJs, /credentials: "omit"/);
+  assert.match(councilStreamJs, /redirect: "error"/);
+  assert.match(councilStreamJs, /dataClassification: "PUBLIC"/);
+  assert.match(councilStreamJs, /SSE_STAGE_OUT_OF_SEQUENCE/);
+  assert.match(councilStreamJs, /COUNCIL_STREAM_INCOMPLETE/);
+  assert.doesNotMatch(councilStreamJs, /localStorage|sessionStorage|providerId:|modelId:/);
 });
 
 test("Android manifest preserves RTL and blocks cleartext and backup", () => {
@@ -203,5 +222,7 @@ test("CI workflow builds a debug APK on a free GitHub-hosted runner with only op
   const workflowSecretRefs = [...workflow.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((match) => match[1]);
   assert.deepEqual(workflowSecretRefs, ["POSTHOG_PROJECT_TOKEN"]);
   assert.ok(workflow.includes("POSTHOG_TELEMETRY_ENABLED: ${{ vars.POSTHOG_TELEMETRY_ENABLED }}"));
+  assert.ok(workflow.includes("AICOUNCIL_STREAM_ENABLED: ${{ vars.AICOUNCIL_STREAM_ENABLED }}"));
+  assert.ok(workflow.includes("AICOUNCIL_API_BASE_URL: ${{ vars.AICOUNCIL_API_BASE_URL }}"));
   assert.doesNotMatch(workflow, /cloudflare|wrangler|d1\b|migration|deploy/i);
 });

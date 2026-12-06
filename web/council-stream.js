@@ -238,17 +238,19 @@
         } catch {
           throw new CouncilStreamError("SSE_INVALID_UTF8");
         }
-        if (new TextEncoder().encode(buffer).byteLength > MAX_FRAME_BYTES && !buffer.includes("\n\n")) {
-          throw new CouncilStreamError("SSE_FRAME_TOO_LARGE");
-        }
-
         // Preserve a CR at the end of a chunk until the next chunk can
         // complete a possible CRLF pair. Normalizing it too early creates a
         // false blank line and can split one SSE event into two frames.
-        const hasPendingCarriageReturn = buffer.endsWith("\r");
+        const hasPendingCarriageReturn = buffer.endsWith("\\r");
         const normalizable = hasPendingCarriageReturn ? buffer.slice(0, -1) : buffer;
-        buffer = normalizable.replace(/\r\n/g, "\n").replace(/\r/g, "\n") +
-          (hasPendingCarriageReturn ? "\r" : "");
+        buffer = normalizable.replace(/\\r\\n/g, "\\n").replace(/\\r/g, "\\n") +
+          (hasPendingCarriageReturn ? "\\r" : "");
+
+        // Bound an unfinished frame, not the sum of several complete frames
+        // that happen to arrive in one transport chunk.
+        if (new TextEncoder().encode(buffer).byteLength > MAX_FRAME_BYTES && !buffer.includes("\\n\\n")) {
+          throw new CouncilStreamError("SSE_FRAME_TOO_LARGE");
+        }
         let boundary;
         while ((boundary = buffer.indexOf("\n\n")) >= 0) {
           const frame = buffer.slice(0, boundary);

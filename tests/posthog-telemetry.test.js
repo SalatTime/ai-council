@@ -88,6 +88,10 @@ test("uses Capture v1, an anonymous session ID, UUIDv7, and EU ingestion", async
   assert.equal(calls[0].options.method, "POST");
   assert.equal(calls[0].options.credentials, "omit");
   assert.equal(calls[0].options.headers.Authorization, "Bearer phc_testpublictoken123456789");
+  assert.equal(calls[0].options.headers["PostHog-Sdk-Info"], "ai-council-capacitor/0.6.0");
+  assert.match(calls[0].options.headers["PostHog-Request-Id"], /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  assert.equal(calls[0].options.headers["PostHog-Attempt"], "1");
+  assert.match(calls[0].options.headers["PostHog-Request-Timestamp"], /^\\d{4}-\\d{2}-\\d{2}T/);
 
   const payload = JSON.parse(calls[0].options.body);
   assert.equal(typeof payload.created_at, "string");

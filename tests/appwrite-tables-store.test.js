@@ -309,16 +309,21 @@ test("job updates use a version predicate and reject stale writers", async () =>
   );
 });
 
-test("owner permissions must be user-scoped and cannot be broadened", async () => {
-  const db = new FakeTablesDB();
-  const store = new AppwriteTablesStore({
-    tablesDB: db, databaseId: "db", tables: TABLES,
-    permissionsForOwner: async () => ['read("any")'],
+test("job rows remain private because OIDC owner checks are mediated by the API", async () => {
+  const { db, store } = createStore();
+  await store.createJob({
+    $id: "job-private",
+    ownerId: "oidc-subject-1",
+    status: "queued",
+    prompt: "public prompt",
+    confirmedPublic: true,
+    cancelRequested: false,
+    version: 1,
+    createdAt: new Date(NOW).toISOString(),
+    updatedAt: new Date(NOW).toISOString(),
   });
-  await assert.rejects(store.createJob({
-    $id: "job-1", ownerId: "u1", status: "queued",
-    prompt: "x", confirmedPublic: true, version: 1,
-  }), /APPWRITE_OWNER_READ_PERMISSION_INVALID/);
+  assert.deepEqual(db.table("jobs").get("job-private").$permissions, []);
+  assert.equal((await store.getJob("job-private")).ownerId, "oidc-subject-1");
 });
 
 test("reserves quota, marks dispatch, settles actual usage, and releases provider lock", async () => {
@@ -650,13 +655,19 @@ test("expired event leases can be reclaimed without creating a second job", asyn
 });
 
 test("event claims refuse missing, cancelled, and non-queued jobs", async () => {
-  const { store } = createStore([{
-    $id: "job-cancelled",
-    ownerId: "owner-1",
-    status: "cancellation_requested",
-    cancelRequested: true,
-    version: 1,
-  }]);
+  const { store } = createStore({
+    jobs: {
+      "job-cancelled": {
+        ownerId: "owner-1",
+        status: "cancellation_requested",
+        cancelRequested: true,
+        version: 1,
+        workerLeaseUntilMs: 0,
+        prompt: "public prompt",
+        confirmedPublic: true,
+      },
+    },
+  });
   assert.deepEqual(
     await store.claimJobEvent({ jobId: "missing", now: NOW }),
     { claimed: false, reason: "JOB_NOT_FOUND" },

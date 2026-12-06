@@ -9,10 +9,13 @@ import {
 
 const NOW = Date.parse("2026-12-07T00:00:00.000Z");
 const TABLES = {
-  providerModels: "provider_models",
-  providerControls: "provider_controls",
+  jobs: "jobs",
+  idempotency: "idempotency",
   quotaWindows: "quota_windows",
+  reservations: "reservations",
+  providerControls: "provider_controls",
   providerLocks: "provider_locks",
+  providerModels: "provider_models",
 };
 
 function parseQuery(value) {
@@ -205,9 +208,12 @@ test("applies role and public-search privacy restrictions", async () => {
   assert.equal((await repo.selectCandidates({
     role: "search", dataClassification: "PUBLIC_SEARCH_QUERY", now: NOW,
   })).length, 0);
-  assert.equal((await repo.selectCandidates({
-    role: "analysis", dataClassification: "PRIVATE", now: NOW,
-  })).length, 0);
+  await assert.rejects(
+    repo.selectCandidates({
+      role: "analysis", dataClassification: "PRIVATE", now: NOW,
+    }),
+    /APPWRITE_CANDIDATE_SELECTION_INPUT_INVALID/,
+  );
   const emergency = repository({
     provider_models: [validModel({
       privacyMode: "emergency_public_query_only",

@@ -1,4 +1,5 @@
 import { checkDispatchEligibility } from "./free-only-guard.js";
+import { sanitizePublicSearchQuery } from "./public-search-query.js";
 
 const MAX_PROVIDER_REQUEST_TIMEOUT_MS = 60_000;
 
@@ -33,7 +34,7 @@ async function invokeAdapterWithTimeout(adapter, input, timeoutMs) {
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_PROMPT_CHARS = 12_000;
 const MAX_OUTPUT_TOKENS = 512;
-const ALLOWED_ROLES = new Set(["analysis", "critique", "alternative", "answer"]);
+const ALLOWED_ROLES = new Set(["analysis", "critique", "alternative", "answer", "search"]);
 
 function json(status, payload) {
   return new Response(JSON.stringify(payload), {
@@ -115,8 +116,17 @@ function validateBody(body) {
     return { ok: false, reason: "INVALID_ROLE" };
   }
 
-  // Until privacy controls are implemented, the live gateway accepts public
-  // content only. This is intentionally restrictive.
+  if (body.role === "search") {
+    if (body.dataClassification !== "PUBLIC_SEARCH_QUERY") {
+      return { ok: false, reason: "SEARCH_REQUIRES_PUBLIC_QUERY_CLASSIFICATION" };
+    }
+    const query = sanitizePublicSearchQuery(body.prompt);
+    if (query === null) {
+      return { ok: false, reason: "SEARCH_QUERY_NOT_PUBLIC_OR_SAFE" };
+    }
+    return { ok: true, value: { ...body, prompt: query } };
+  }
+
   if (body.dataClassification !== "PUBLIC") {
     return { ok: false, reason: "DATA_CLASSIFICATION_NOT_ALLOWED" };
   }
@@ -267,7 +277,7 @@ export function createCouncilGateway(deps) {
     try {
       candidates = await deps.selectCandidates({
         role: validation.value.role,
-        dataClassification: "PUBLIC",
+        dataClassification: validation.value.dataClassification,
         subjectId: principal.subjectId,
       });
     } catch {
@@ -397,6 +407,7 @@ export function createCouncilGateway(deps) {
           modelId: candidate.modelId,
           prompt: validation.value.prompt,
           role: validation.value.role,
+          dataClassification: validation.value.dataClassification,
           maxOutputTokens: MAX_OUTPUT_TOKENS,
         }, providerRequestTimeoutMs);
       } catch (error) {
@@ -482,6 +493,27 @@ export function createCouncilGateway(deps) {
           quotaUnit,
           chargedUnits: actualUnits,
         },
+        ...(Array.isArray(result.sources) ? {
+          sources: result.sources
+            .filter((source) =>
+              source && typeof source.url === "string" &&
+              source.url.startsWith("https://") &&
+              typeof source.title === "string"
+            )
+            .slice(0, 10)
+            .map((source) => ({
+              url: source.url.slice(0, 2048),
+              title: source.title.slice(0, 240),
+            })),
+        } : {}),
+        ...(validation.value.role === "search" ? {
+          searchPrivacy: {
+            dataClassification: "PUBLIC_SEARCH_QUERY",
+            queryMinimized: true,
+            searchSubprocessor: "Exa",
+            providerMayUseQueryForProductImprovementOrTraining: true,
+          },
+        } : {}),
         providerHoldWarning,
       });
     }

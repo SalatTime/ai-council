@@ -211,7 +211,9 @@ public final class CouncilAuthPlugin extends Plugin {
                     @Override
                     public void onSuccess(Credentials credentials) {
                         persistCredentials(credentials);
-                        call.resolve(new JSObject().put("authenticated", true));
+                        JSObject result = new JSObject();
+                        result.put("authenticated", true);
+                        call.resolve(result);
                         getBridge().releaseCall(call);
                     }
 

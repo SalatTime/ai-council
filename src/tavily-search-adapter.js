@@ -1,5 +1,5 @@
 const TAVILY_SEARCH_URL = "https://api.tavily.com/search";
-const MAX_QUERY_CHARS = 4_000;
+const MAX_QUERY_CHARS = 400;
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const MAX_RESULTS = 5;
 const MAX_TITLE_CHARS = 240;
@@ -113,9 +113,9 @@ export function createTavilySearchAdapter({
         headers: {
           "content-type": "application/json",
           "accept": "application/json",
+          "authorization": "Bearer " + apiKey,
         },
         body: JSON.stringify({
-          api_key: apiKey,
           query: normalized,
           topic: "general",
           search_depth: "basic",

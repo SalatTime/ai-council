@@ -96,8 +96,18 @@ export function createTavilySearchAdapter({
 
     // Reserve the free credit before any external request. Unknown account
     // usage or a missing monthly verification row prevents dispatch.
-    const attempt = await ledger.reserveBasicSearch({ now: now() });
-    await ledger.markDispatchStarted(attempt.attemptId, { now: now() });
+    let attempt;
+    try {
+      attempt = await ledger.reserveBasicSearch({ now: now() });
+      await ledger.markDispatchStarted(attempt.attemptId, { now: now() });
+    } catch (error) {
+      if (error && (error.code === "WEB_SEARCH_QUOTA_UNVERIFIED" ||
+          error.code === "WEB_SEARCH_LEDGER_FAILED" ||
+          error.code === "WEB_SEARCH_ATTEMPT_STATE_INVALID")) {
+        throw error;
+      }
+      throw fail("WEB_SEARCH_LEDGER_FAILED");
+    }
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);

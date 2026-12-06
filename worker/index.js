@@ -48,6 +48,7 @@ export async function handleWorkerRequest(request, env) {
       try {
         await env.DB.prepare("SELECT auth_mode FROM provider_models LIMIT 0").all();
         await env.DB.prepare("SELECT privacy_exception_acknowledged FROM provider_controls LIMIT 0").all();
+        await env.DB.prepare("SELECT privacy_mode FROM provider_models LIMIT 0").all();
         await env.DB.prepare("SELECT reservation_id, status, created_at_ms, dispatch_started_at_ms FROM quota_reservations LIMIT 0").all();
         schemaReady = true;
       } catch {

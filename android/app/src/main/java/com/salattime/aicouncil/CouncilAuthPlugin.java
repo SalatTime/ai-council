@@ -123,12 +123,12 @@ public final class CouncilAuthPlugin extends Plugin {
         }
     }
 
-    private void persistCredentials(Credentials credentials) {
+    private boolean persistCredentials(Credentials credentials) {
         if (credentials == null || credentials.getAccessToken() == null
             || credentials.getAccessToken().trim().length() < 16) {
             loginInProgress = false;
             notifyAuthenticationState(false);
-            return;
+            return false;
         }
 
         try {
@@ -136,14 +136,17 @@ public final class CouncilAuthPlugin extends Plugin {
             if (manager == null) {
                 loginInProgress = false;
                 notifyAuthenticationState(false);
-                return;
+                return false;
             }
             manager.saveCredentials(credentials);
             loginInProgress = false;
-            notifyAuthenticationState(manager.hasValidCredentials(MIN_TOKEN_TTL_SECONDS));
+            boolean authenticated = manager.hasValidCredentials((long) MIN_TOKEN_TTL_SECONDS);
+            notifyAuthenticationState(authenticated);
+            return authenticated;
         } catch (CredentialsManagerException error) {
             loginInProgress = false;
             notifyAuthenticationState(false);
+            return false;
         }
     }
 
@@ -151,7 +154,7 @@ public final class CouncilAuthPlugin extends Plugin {
         JSObject state = new JSObject();
         state.put("configured", hasValidConfiguration());
         state.put("authenticated", authenticated);
-        notifyListeners("authStateChanged", state);
+        notifyListeners("authStateChanged", state, true);
     }
 
     @PluginMethod
@@ -210,10 +213,14 @@ public final class CouncilAuthPlugin extends Plugin {
                 .start(getActivity(), new Callback<Credentials, AuthenticationException>() {
                     @Override
                     public void onSuccess(Credentials credentials) {
-                        persistCredentials(credentials);
-                        JSObject result = new JSObject();
-                        result.put("authenticated", true);
-                        call.resolve(result);
+                        boolean saved = persistCredentials(credentials);
+                        if (saved) {
+                            JSObject result = new JSObject();
+                            result.put("authenticated", true);
+                            call.resolve(result);
+                        } else {
+                            call.reject("AUTH0_SECURE_STORAGE_FAILED");
+                        }
                         getBridge().releaseCall(call);
                     }
 

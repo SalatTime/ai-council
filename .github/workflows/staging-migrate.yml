@@ -1,0 +1,106 @@
+name: Staging D1 migrations and remote safety checks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-council-staging-migrations
+  cancel-in-progress: false
+
+# Pin the complete Worker origin. Do not replace this with a wildcard, pattern,
+# repository variable, or user-controlled input. The account subdomain was
+# verified read-only as "scriblith" on 2026-12-05.
+env:
+  STAGING_MIGRATOR_URL: "https://ai-council-staging-migrator.scriblith.workers.dev"
+
+jobs:
+  validate:
+    name: Local validation (no Cloudflare access)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the selected main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Verify source and local migration tests
+        run: |
+          npm run check
+          npm test
+          python3 tests/test_quota_migration.py
+          python3 tests/test_quota_concurrency.py
+
+  plan:
+    name: Read-only D1 staging plan (approval required)
+    needs: [validate]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: staging-migrations
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the exact dispatched commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Request a fresh OIDC token and run read-only plan
+        env:
+          STAGING_ENVIRONMENT_GATE_ACK: ${{ vars.STAGING_ENVIRONMENT_GATE_ACK }}
+        run: bash .github/scripts/staging-migrator-call.sh plan
+
+  apply:
+    name: Apply D1 staging migrations (separate approval required)
+    needs: [plan]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: staging-migrations
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the exact dispatched commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Request a fresh OIDC token and apply migrations
+        env:
+          STAGING_ENVIRONMENT_GATE_ACK: ${{ vars.STAGING_ENVIRONMENT_GATE_ACK }}
+        run: bash .github/scripts/staging-migrator-call.sh apply
+
+  smoke:
+    name: Remote D1 smoke test (separate approval required)
+    needs: [apply]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: staging-migrations
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the exact dispatched commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Request a fresh OIDC token and run remote smoke tests
+        env:
+          STAGING_ENVIRONMENT_GATE_ACK: ${{ vars.STAGING_ENVIRONMENT_GATE_ACK }}
+        run: bash .github/scripts/staging-migrator-call.sh smoke

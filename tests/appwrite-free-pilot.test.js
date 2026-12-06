@@ -86,7 +86,7 @@ test("creates a confirmed public job and does not accept client-supplied owner/p
   const valid = await api(request("https://pilot.test/v1/jobs", "POST", {
     prompt: "Summarize public documentation",
     confirmedPublic: true,
-  }));
+  }, { "idempotency-key": "request-key-0001" }));
   assert.equal(valid.status, 202);
   assert.deepEqual(await valid.json(), { id: "job-1", status: "queued" });
   assert.equal(store.rows.get("job-1").ownerId, "user-1");
@@ -114,6 +114,12 @@ test("requires explicit public confirmation and valid idempotency key", async ()
     prompt: "public prompt",
   }));
   assert.equal(missingConfirmation.status, 400);
+  const missingKey = await api(request("https://pilot.test/v1/jobs", "POST", {
+    prompt: "public prompt",
+    confirmedPublic: true,
+  }));
+  assert.equal(missingKey.status, 400);
+  assert.deepEqual(await missingKey.json(), { error: "IDEMPOTENCY_KEY_REQUIRED" });
   const invalidKey = await api(request("https://pilot.test/v1/jobs", "POST", {
     prompt: "public prompt",
     confirmedPublic: true,

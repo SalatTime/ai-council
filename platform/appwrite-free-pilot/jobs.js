@@ -105,9 +105,11 @@ export function createAppwriteJobsApi({ authenticate, store, newId }) {
       }
 
       const idempotencyKey = request.headers.get("idempotency-key");
-      if (idempotencyKey !== null &&
-          (idempotencyKey.length < 8 || idempotencyKey.length > 128 ||
-           !/^[a-zA-Z0-9._:-]+$/.test(idempotencyKey))) {
+      if (idempotencyKey === null) {
+        return json(400, { error: "IDEMPOTENCY_KEY_REQUIRED" });
+      }
+      if (idempotencyKey.length < 8 || idempotencyKey.length > 128 ||
+          !/^[a-zA-Z0-9._:-]+$/.test(idempotencyKey)) {
         return json(400, { error: "INVALID_IDEMPOTENCY_KEY" });
       }
 

@@ -720,6 +720,11 @@ html[data-theme="light"] {
   color:#a9f1d6;
   background:rgba(24,64,58,.94);
 }
+.orbit-node.is-failed {
+  border-color:rgba(240,140,140,.8);
+  color:#ffd0d0;
+  background:rgba(92,35,46,.94);
+}
 @keyframes orbit-node-pulse {
   0%,100% { transform:scale(1); }
   50% { transform:scale(1.06); }

@@ -9,11 +9,13 @@ import { createAdapterRegistry, createDisabledAdapters } from "../src/provider-a
 import { createCloudflareWorkersAIAdapter } from "../src/cloudflare-workers-ai-adapter.js";
 import { createGroqChatCompletionsAdapter } from "../src/groq-chat-completions-adapter.js";
 import { createCouncilOrchestrator } from "../src/council-orchestrator.js";
+import { D1WebSearchLedger } from "../src/d1-web-search-ledger.js";
+import { createTavilySearchAdapter } from "../src/tavily-search-adapter.js";
 
 export { createDisabledAdapters };
 
 const ANDROID_WEBVIEW_ORIGIN = "https://localhost";
-const API_PATHS = new Set(["/v1/respond", "/v1/council/stream"]);
+const API_PATHS = new Set(["/v1/respond", "/v1/council/stream", "/v1/research/stream"]);
 const ALLOWED_PREFLIGHT_HEADERS = new Set(["authorization", "content-type", "accept"]);
 
 function withCors(response, origin) {
@@ -169,7 +171,7 @@ export async function handleWorkerRequest(request, env) {
     }), origin);
   }
 
-  if (url.pathname !== "/v1/respond" && url.pathname !== "/v1/council/stream") {
+  if (url.pathname !== "/v1/respond" && url.pathname !== "/v1/council/stream" && url.pathname !== "/v1/research/stream") {
     return withCors(json(404, { error: "NOT_FOUND" }), origin);
   }
 
@@ -220,11 +222,36 @@ export async function handleWorkerRequest(request, env) {
   });
 
   const orchestrator = createCouncilOrchestrator({ authenticate, gateway });
+  const searchEnabled =
+    env.TAVILY_SEARCH_ENABLED === "true" &&
+    env.TAVILY_FREE_ONLY_ACK === "researcher-free-no-card-v1" &&
+    typeof env.TAVILY_API_KEY === "string" &&
+    env.TAVILY_API_KEY.trim().length >= 16;
+  let webSearch = null;
+  if (searchEnabled) {
+    try {
+      webSearch = createTavilySearchAdapter({
+        apiKey: env.TAVILY_API_KEY,
+        ledger: new D1WebSearchLedger(env.DB),
+      });
+    } catch {
+      webSearch = null;
+    }
+  }
+  const researchOrchestrator = createCouncilOrchestrator({
+    authenticate,
+    gateway,
+    search: webSearch,
+    requireSearch: true,
+    routePath: "/v1/research/stream",
+  });
 
   try {
-    const response = url.pathname === "/v1/council/stream"
-      ? await orchestrator(request)
-      : await gateway(request);
+    const response = url.pathname === "/v1/research/stream"
+      ? await researchOrchestrator(request)
+      : url.pathname === "/v1/council/stream"
+        ? await orchestrator(request)
+        : await gateway(request);
     return withCors(response, origin);
   } catch {
     // Never expose database details, binding names, or secret material.

@@ -162,6 +162,53 @@ test("error telemetry sends only a fixed error category and source, never detail
   assert.equal(JSON.stringify(calls).includes("private rejection"), false);
 });
 
+test("bounded in-memory queue sends accepted events sequentially", async () => {
+  let releaseFirst;
+  let activeRequests = 0;
+  let maxActiveRequests = 0;
+
+  function successResponse(requestOptions) {
+    const eventUuid = JSON.parse(requestOptions.body).batch[0].uuid;
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return { results: { [eventUuid]: { result: "ok" } } };
+      }
+    };
+  }
+
+  const harness = createHarness(validConfig, {
+    fetchImpl: (_url, requestOptions) => {
+      activeRequests += 1;
+      maxActiveRequests = Math.max(maxActiveRequests, activeRequests);
+      const result = harness.calls.length === 1
+        ? new Promise((resolve) => {
+            releaseFirst = () => resolve(successResponse(requestOptions));
+          })
+        : Promise.resolve(successResponse(requestOptions));
+      return result.finally(() => {
+        activeRequests -= 1;
+      });
+    }
+  });
+
+  assert.equal(harness.window.AICouncilTelemetry.capture("app opened"), true);
+  assert.equal(harness.window.AICouncilTelemetry.capture("screen opened", { screen: "home" }), true);
+  assert.equal(harness.window.AICouncilTelemetry.capture("theme changed", { theme: "dark" }), true);
+  assert.equal(harness.calls.length, 1, "only the first request starts immediately");
+  assert.equal(typeof releaseFirst, "function");
+
+  releaseFirst();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(harness.calls.length, 3);
+  assert.equal(maxActiveRequests, 1, "requests must never overlap");
+  const events = harness.calls.map((call) => JSON.parse(call.options.body).batch[0].event);
+  assert.deepEqual(events, ["app opened", "screen opened", "theme changed"]);
+});
+
 test("a quota drop blocks all further events for the rest of the billing month", async () => {
   const localValues = new Map();
   const harness = createHarness(validConfig, {

@@ -14,7 +14,7 @@ A provider may be called only while its free allowance is positively verified as
 
 ## Project status
 
-The repository now contains a tested Free-Only gateway, D1 quota controls, an OIDC verifier, quarantined provider adapters, and a staging Worker scaffold. PR #17 adds a four-stage server-side SSE Council orchestrator behind the same quota and approval gates; it is not yet merged or deployed. Live provider calls remain disabled until account-specific free quota, billing, privacy, authentication, and staging requirements are verified.
+The repository now contains a tested Free-Only gateway, D1 quota controls, an OIDC verifier, quarantined provider adapters, a staging Worker scaffold, and a merged four-stage server-side SSE Council orchestrator behind the same quota and approval gates. The streaming route is code-complete but not deployed or connected to the frontend. Live provider calls remain disabled until account-specific free quota, billing, privacy, authentication, and staging requirements are verified.
 
 API keys and other secrets must never be committed to this repository, exposed in client applications, or included in logs.
 

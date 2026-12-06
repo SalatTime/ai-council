@@ -47,6 +47,18 @@
 - لا يعرض المشهد التقدم إلا لأحداث `session` و`stage` و`done` المستلمة من الخادم بالترتيب. لا توجد مراحل بحث أو تصويت وهمية ضمن هذا المسار.
 - الإيقاف يلغي طلب القراءة؛ لا توجد إعادة محاولة أو استئناف تلقائي أو انتقال إلى مزود آخر.
 
+## مصادقة Android Native
+
+أُضيفت إضافة Capacitor محلية باسم `CouncilAuth` باستخدام Auth0 Android SDK v3.21.3، الملائم لحد التطبيق الأدنى الحالي Android API 24.
+
+- يستخدم التدفق Authorization Code + PKCE عبر المتصفح وHTTPS Android App Link الذي يدمجه SDK.
+- يطلب فقط `openid profile` وAudience واجهة المجلس. لا Client Secret في التطبيق، ولا Implicit Flow، ولا Resource Owner Password، ولا Client Credentials.
+- تُخزن بيانات الاعتماد في `SecureCredentialsManager` مع Android Keystore؛ لا تُحفظ رموز الدخول في `localStorage` أو `sessionStorage`.
+- لا يُطلب `offline_access`، وبالتالي لا يوجد refresh token أو تجديد صامت. يُرفض بدء المداولة إذا كانت صلاحية access token المتبقية أقل من 120 ثانية، ويُطلب تسجيل الدخول مجددًا.
+- تسجيل الخروج يمسح بيانات الاعتماد المحلية المشفرة. لا يدّعي إنهاء جلسة المتصفح أو تسجيل الخروج الاتحادي من Auth0.
+- الإعداد في المصدر والبناء الافتراضي معطل؛ لا يتفعّل إلا عند تزويد Build Variables العامة `AUTH0_ENABLED`, `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_AUDIENCE`، ولا يوجد أي Client Secret.
+- Callback URL للتطبيق الحالي: `https://TENANT_DOMAIN/android/com.salattime.aicouncil/callback`. يجب إدراجه في لوحة Auth0 واستعمال نطاق Tenant الافتراضي فقط.
+ 
 ## ما لا يزال يمنع التشغيل الحي
 
 - لم تُضف بعد وحدة Auth0 Native/PKCE أو callback scheme إلى APK. يظل `window.AICouncilAuth` غير موجود، فيبقى زر البدء معطلًا.

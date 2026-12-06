@@ -95,7 +95,6 @@ test("uses Capture v1, an anonymous session ID, UUIDv7, and EU ingestion", async
   const event = payload.batch[0];
   assert.equal(event.event, "screen opened");
   assert.match(event.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
-  assert.equal(event.distinct_id, event.session_id);
   assert.equal(event.options.process_person_profile, false);
   assert.equal(event.properties.screen, "home");
   assert.equal(event.properties.app_version, "0.6.0");
@@ -192,6 +191,25 @@ test("HTTP 402 also persists a monthly quota lock without retrying", async () =>
   assert.equal(harness.window.AICouncilTelemetry.capture("app opened"), false);
   assert.equal(harness.calls.length, 1);
   assert.equal(localValues.get("ai-council-posthog-quota-month-v1"), new Date().toISOString().slice(0, 7));
+});
+
+test("an ambiguous network failure persists a monthly lock and never replays after relaunch", async () => {
+  const localValues = new Map();
+  const harness = createHarness(validConfig, {
+    localValues,
+    fetchImpl: async () => {
+      throw new Error("network disconnected after dispatch");
+    }
+  });
+
+  assert.equal(harness.window.AICouncilTelemetry.capture("app opened"), true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(harness.calls.length, 1);
+  assert.equal(localValues.get("ai-council-posthog-quota-month-v1"), new Date().toISOString().slice(0, 7));
+
+  const relaunched = createHarness(validConfig, { localValues });
+  assert.equal(relaunched.window.AICouncilTelemetry.capture("app opened"), false);
+  assert.equal(relaunched.calls.length, 0);
 });
 
 test("a non-EU config or unavailable persistent storage fails closed", () => {

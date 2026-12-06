@@ -40,7 +40,7 @@ test("telemetry stays disabled and makes no network request by default", () => {
 test("only named events reach the EU ingestion endpoint", () => {
   const { window, calls } = createHarness({
     enabled: true,
-    projectToken: "phc_test_public_token_123456789",
+    projectToken: "phc_testpublictoken123456789",
     apiHost: "https://eu.i.posthog.com",
     buildMode: "debug"
   });
@@ -52,7 +52,7 @@ test("only named events reach the EU ingestion endpoint", () => {
   assert.equal(calls[0].options.credentials, "omit");
 
   const payload = JSON.parse(calls[0].options.body);
-  assert.equal(payload.api_key, "phc_test_public_token_123456789");
+  assert.equal(payload.api_key, "phc_testpublictoken123456789");
   assert.equal(payload.event, "screen opened");
   assert.equal(payload.distinct_id, "anon-session-uuid-00000001");
   assert.equal(payload.properties.screen, "home");
@@ -63,7 +63,7 @@ test("only named events reach the EU ingestion endpoint", () => {
 test("unapproved events and arbitrary properties are discarded", () => {
   const { window, calls } = createHarness({
     enabled: true,
-    projectToken: "phc_test_public_token_123456789",
+    projectToken: "phc_testpublictoken123456789",
     apiHost: "https://eu.i.posthog.com",
     buildMode: "debug"
   });
@@ -93,7 +93,7 @@ test("unapproved events and arbitrary properties are discarded", () => {
 test("error telemetry sends only a fixed error category and source, never details", () => {
   const { listeners, calls } = createHarness({
     enabled: true,
-    projectToken: "phc_test_public_token_123456789",
+    projectToken: "phc_testpublictoken123456789",
     apiHost: "https://eu.i.posthog.com",
     buildMode: "debug"
   });
@@ -121,7 +121,7 @@ test("error telemetry sends only a fixed error category and source, never detail
 test("an invalid or non-EU configuration fails closed", () => {
   const { window, calls } = createHarness({
     enabled: true,
-    projectToken: "phc_test_public_token_123456789",
+    projectToken: "phc_testpublictoken123456789",
     apiHost: "https://us.i.posthog.com",
     buildMode: "production"
   });

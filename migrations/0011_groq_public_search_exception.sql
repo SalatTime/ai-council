@@ -12,6 +12,10 @@ ALTER TABLE provider_controls
   ADD COLUMN privacy_exception_acknowledged INTEGER NOT NULL DEFAULT 0
   CHECK (privacy_exception_acknowledged IN (0, 1));
 
+ALTER TABLE provider_models
+  ADD COLUMN privacy_mode TEXT NOT NULL DEFAULT 'standard'
+  CHECK (privacy_mode IN ('standard', 'emergency_public_query_only'));
+
 INSERT OR IGNORE INTO provider_controls (
   provider_id,
   free_status,
@@ -64,7 +68,8 @@ INSERT OR IGNORE INTO provider_models (
   enabled,
   priority,
   quota_unit,
-  auth_mode
+  auth_mode,
+  privacy_mode
 ) VALUES (
   'groq',
   'openai/gpt-oss-20b',
@@ -75,5 +80,6 @@ INSERT OR IGNORE INTO provider_models (
   0,
   100,
   'tokens',
-  'api_key'
+  'api_key',
+  'emergency_public_query_only'
 );

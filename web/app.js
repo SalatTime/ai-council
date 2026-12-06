@@ -212,6 +212,8 @@ const councilErrorMessages = {
   AUTH_NOT_CONFIGURED: "مصادقة Auth0 لم تُربط بعد.",
   AUTH0_NOT_CONFIGURED: "لم تُضبط بيانات Auth0 لهذا البناء بعد.",
   AUTH0_LOGIN_REQUIRED: "انتهت صلاحية رمز الدخول أو لا تتوفر جلسة صالحة. سجّل الدخول مجددًا.",
+  AUTH0_LOGIN_FAILED: "لم تكتمل عملية الدخول. تحقق من رابط الرجوع في Auth0 ثم أعد المحاولة.",
+  AUTH0_LOGOUT_FAILED: "تعذر تنفيذ تسجيل الخروج المحلي.",
   AUTH0_TOKEN_UNAVAILABLE: "لم يتوفر رمز دخول صالح لمدة كافية. سجّل الدخول مجددًا.",
   AUTH0_CREDENTIALS_UNAVAILABLE: "تعذر الوصول إلى مخزن بيانات اعتماد Android الآمن.",
   AUTH0_SECURE_STORAGE_FAILED: "تعذر حفظ بيانات الدخول المشفرة على الجهاز؛ لم نفعّل الجلسة.",
@@ -492,9 +494,7 @@ if (authLoginButton) {
     } catch (error) {
       const code = error && typeof error.code === "string" ? error.code : "AUTH0_LOGIN_FAILED";
       setAuthFeedback(
-        code === "AUTH0_LOGIN_FAILED"
-          ? "لم تكتمل عملية الدخول. يمكنك المحاولة مجددًا."
-          : "مصادقة Auth0 غير متاحة حاليًا.",
+        councilErrorMessages[code] || "مصادقة Auth0 غير متاحة حاليًا.",
         "error"
       );
       await refreshAuthStatus();

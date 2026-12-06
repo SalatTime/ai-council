@@ -199,11 +199,15 @@ export async function discoverMigrationFiles(fetchImpl, commitSha) {
     return { name: match[1], path: entry.path, size: entry.size };
   }).sort((a, b) => a.name.localeCompare(b.name));
 
-  for (let i = 0; i < files.length; i += 1) {
-    const prefix = String(i + 1).padStart(4, "0") + "_";
-    if (!files[i].name.startsWith(prefix)) {
+  let expectedVersion = 1;
+  for (const file of files) {
+    // 0012 is intentionally reserved for P3 engine/session identity.
+    if (expectedVersion === 12) expectedVersion = 13;
+    const prefix = String(expectedVersion).padStart(4, "0") + "_";
+    if (!file.name.startsWith(prefix)) {
       throw new Error("GITHUB_MIGRATION_SEQUENCE_GAP");
     }
+    expectedVersion += 1;
   }
   return files;
 }

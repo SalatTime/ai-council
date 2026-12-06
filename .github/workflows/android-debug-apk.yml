@@ -63,6 +63,11 @@ jobs:
           POSTHOG_TELEMETRY_ENABLED: ${{ vars.POSTHOG_TELEMETRY_ENABLED }}
           POSTHOG_BUILD_MODE: debug
         run: node scripts/write-posthog-config.js
+      - name: Prepare optional Council API runtime config
+        env:
+          AICOUNCIL_STREAM_ENABLED: ${{ vars.AICOUNCIL_STREAM_ENABLED }}
+          AICOUNCIL_API_BASE_URL: ${{ vars.AICOUNCIL_API_BASE_URL }}
+        run: node scripts/write-council-config.js
       - name: Run syntax, packaging, and existing tests
         run: |
           npm run check

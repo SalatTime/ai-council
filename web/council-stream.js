@@ -242,7 +242,13 @@
           throw new CouncilStreamError("SSE_FRAME_TOO_LARGE");
         }
 
-        buffer = buffer.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+        // Preserve a CR at the end of a chunk until the next chunk can
+        // complete a possible CRLF pair. Normalizing it too early creates a
+        // false blank line and can split one SSE event into two frames.
+        const hasPendingCarriageReturn = buffer.endsWith("\\r");
+        const normalizable = hasPendingCarriageReturn ? buffer.slice(0, -1) : buffer;
+        buffer = normalizable.replace(/\r\n/g, "\n").replace(/\r/g, "\n") +
+          (hasPendingCarriageReturn ? "\\r" : "");
         let boundary;
         while ((boundary = buffer.indexOf("\n\n")) >= 0) {
           const frame = buffer.slice(0, boundary);

@@ -203,7 +203,11 @@
         method: "POST",
         headers: {
           "Authorization": "Bearer " + config.projectToken,
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          "PostHog-Sdk-Info": "ai-council-capacitor/0.6.0",
+          "PostHog-Request-Id": randomUuidV4(),
+          "PostHog-Attempt": "1",
+          "PostHog-Request-Timestamp": timestamp
         },
         body: JSON.stringify(payload),
         credentials: "omit",

@@ -45,6 +45,9 @@ const DEFAULT_DISPATCH_LEASE_MS = 2 * 60 * 1000;
 const MAX_DISPATCH_LEASE_MS = 30 * 60 * 1000;
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const IDEMPOTENCY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+// IDEMPOTENCY_PATTERN rejects "/", so caller keys cannot pre-empt internal
+// alarm or recovery bookkeeping.
+const INTERNAL_KEY_PREFIX = "internal/";
 
 export class CouncilSessionError extends Error {
   constructor(code) {
@@ -333,16 +336,18 @@ export function createCouncilSessionStore({
     return { seq, eventId };
   }
 
-  function markUnknownInternal(row, intent, reason, idempotencyKey, atMs) {
+  function markUnknownInternal(row, intent, reason, idempotencyKey, atMs, reportedProviderId = null) {
     const command = getCommand(row.session_id, idempotencyKey);
     if (command) return JSON.parse(command.result_json);
 
     const seq = row.next_seq;
-    appendEvent(row, "stage.dispatch.unknown", {
+    const payload = {
       stageId: intent.stage_id,
       providerId: intent.provider_id,
       reason,
-    }, atMs);
+    };
+    if (reportedProviderId !== null) payload.reportedProviderId = reportedProviderId;
+    appendEvent(row, "stage.dispatch.unknown", payload, atMs);
     sql.run(
       "INSERT INTO council_provider_hold (session_id, provider_id, reason, created_at_ms) " +
       "VALUES (?, ?, ?, ?) ON CONFLICT(session_id, provider_id) DO NOTHING",
@@ -381,6 +386,7 @@ export function createCouncilSessionStore({
       held: true,
       alreadyUnknown: false,
     };
+    if (reportedProviderId !== null) result.reportedProviderId = reportedProviderId;
     putCommand(row.session_id, idempotencyKey, "stage.unknown", result, atMs);
     return result;
   }
@@ -521,6 +527,21 @@ export function createCouncilSessionStore({
     return transaction(() => {
       const row = assertAuthorized(getSessionRow(sessionId), tenantId, subjectId);
 
+      // Replay is resolved before state and stage-order checks so a retried
+      // command returns its original result after the stage advances or the
+      // session enters a hold.
+      const command = getCommand(sessionId, idempotencyKey);
+      if (command) {
+        if (command.command_type !== "stage.dispatch") fail("IDEMPOTENCY_CONFLICT");
+        const previous = JSON.parse(command.result_json);
+        if (previous.stageId !== stageId ||
+            previous.reservationId !== reservationId ||
+            previous.providerId !== providerId) {
+          fail("IDEMPOTENCY_CONFLICT");
+        }
+        return { ...previous, replayed: true };
+      }
+
       if (row.status === COUNCIL_SESSION_STATUS.UNKNOWN_HOLD) fail("SESSION_UNKNOWN_HOLD_NO_RETRY");
       if (row.status === COUNCIL_SESSION_STATUS.COMPLETED) fail("SESSION_TERMINAL");
       if (row.status === COUNCIL_SESSION_STATUS.PAUSED_RECOVERY) fail("SESSION_RECOVERY_REQUIRED");
@@ -533,18 +554,6 @@ export function createCouncilSessionStore({
       const expectedStageId = stageIds[row.completed_stage_count];
       if (row.status === COUNCIL_SESSION_STATUS.ACTIVE && stageId !== expectedStageId) {
         fail("STAGE_OUT_OF_ORDER");
-      }
-
-      const command = getCommand(sessionId, idempotencyKey);
-      if (command) {
-        if (command.command_type !== "stage.dispatch") fail("IDEMPOTENCY_CONFLICT");
-        const previous = JSON.parse(command.result_json);
-        if (previous.stageId !== stageId ||
-            previous.reservationId !== reservationId ||
-            previous.providerId !== providerId) {
-          fail("IDEMPOTENCY_CONFLICT");
-        }
-        return { ...previous, replayed: true };
       }
 
       if (row.status === COUNCIL_SESSION_STATUS.DISPATCHING) fail("DISPATCH_IN_FLIGHT");
@@ -616,7 +625,9 @@ export function createCouncilSessionStore({
 
       const command = getCommand(sessionId, idempotencyKey);
       if (command) {
-        if (command.command_type !== "stage.complete") fail("IDEMPOTENCY_CONFLICT");
+        if (command.command_type !== "stage.complete" && command.command_type !== "stage.unknown") {
+          fail("IDEMPOTENCY_CONFLICT");
+        }
         const previous = JSON.parse(command.result_json);
         if (previous.stageId !== stageId) fail("IDEMPOTENCY_CONFLICT");
         return { ...previous, replayed: true };
@@ -625,6 +636,18 @@ export function createCouncilSessionStore({
       if (row.status !== COUNCIL_SESSION_STATUS.DISPATCHING) fail("SESSION_NOT_DISPATCHING");
       const intent = getIntent(sessionId, stageId);
       if (!intent || intent.status !== DISPATCH_STATUS.DISPATCHING) fail("DISPATCH_NOT_IN_FLIGHT");
+      if (outcome.engine.providerId !== intent.provider_id) {
+        // A result naming another provider cannot be attributed to the
+        // dispatched provider, so hold the provider that may have been called.
+        return markUnknownInternal(
+          row,
+          intent,
+          "usage_or_identity_unverified",
+          idempotencyKey,
+          atMs,
+          outcome.engine.providerId,
+        );
+      }
 
       const event = appendEvent(row, "stage.completed", {
         stageId,
@@ -730,7 +753,7 @@ export function createCouncilSessionStore({
           row,
           intent,
           "crash_after_dispatch_intent",
-          "recovery:" + sessionId + ":" + intent.stage_id + ":" + row.next_seq,
+          INTERNAL_KEY_PREFIX + "recovery:" + sessionId + ":" + intent.stage_id + ":" + row.next_seq,
           atMs,
         );
         return { ...result, safeToResume: false, ambiguous: true, providerCallPossible: true };
@@ -739,7 +762,7 @@ export function createCouncilSessionStore({
       if (row.status === COUNCIL_SESSION_STATUS.ACTIVE) {
         const intent = getDispatchingIntent(sessionId);
         if (intent) fail("RECOVERY_STATE_INCONSISTENT");
-        const recoveryKey = "recovery:" + sessionId + ":no-intent:" + row.next_seq;
+        const recoveryKey = INTERNAL_KEY_PREFIX + "recovery:" + sessionId + ":no-intent:" + row.next_seq;
         const command = getCommand(sessionId, recoveryKey);
         if (command) return JSON.parse(command.result_json);
 
@@ -854,7 +877,7 @@ export function createCouncilSessionStore({
           row,
           intent,
           "dispatch_lease_expired",
-          "alarm:" + sessionId + ":" + intent.stage_id + ":" + dueMs,
+          INTERNAL_KEY_PREFIX + "alarm:" + sessionId + ":" + intent.stage_id + ":" + dueMs,
           atMs,
         );
         return { action: "unknown_hold", ...result };

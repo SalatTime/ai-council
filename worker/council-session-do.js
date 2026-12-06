@@ -9,6 +9,7 @@
  * No committed configuration sets that variable.
  */
 
+import { DurableObject } from "cloudflare:workers";
 import {
   createCouncilSessionStore,
   initializeCouncilSessionSchema,
@@ -34,7 +35,7 @@ function createDoSql(database) {
   }
   return {
     exec(statement) {
-      database.exec(statement);
+      database.exec(statement).toArray();
     },
     all(query, ...bindings) {
       return database.exec(query, ...bindings).toArray();
@@ -45,32 +46,45 @@ function createDoSql(database) {
     },
     run(query, ...bindings) {
       const cursor = database.exec(query, ...bindings);
+      // Cloudflare documents rowsWritten as a billing counter and requires
+      // cursors to be fully consumed synchronously before the next await.
+      cursor.toArray();
       return { changes: Number(cursor.rowsWritten ?? 0) };
     },
   };
 }
 
-export class CouncilSessionDurableObject {
+export class CouncilSessionDurableObject extends DurableObject {
+  #initialized = false;
+  #sql;
+
   constructor(ctx, env) {
     if (!ctx || !ctx.storage || !ctx.storage.sql ||
         typeof ctx.storage.transactionSync !== "function") {
       throw new TypeError("Durable Object SQLite storage is required.");
     }
+    super(ctx, env);
     this.ctx = ctx;
     this.env = env ?? {};
-    const sql = createDoSql(ctx.storage.sql);
-    initializeCouncilSessionSchema(sql);
+    this.#sql = createDoSql(ctx.storage.sql);
     this.store = createCouncilSessionStore({
-      sql,
+      sql: this.#sql,
       transaction: (fn) => ctx.storage.transactionSync(fn),
       now: () => Date.now(),
     });
+  }
+
+  #ensureInitialized() {
+    if (this.#initialized) return;
+    initializeCouncilSessionSchema(this.#sql);
+    this.#initialized = true;
   }
 
   #assertEnabled() {
     if (this.env.COUNCIL_SESSION_DO_ENABLED !== "true") {
       throw new Error(DISABLED_CODE);
     }
+    this.#ensureInitialized();
   }
 
   async createSession(input) {
@@ -97,8 +111,20 @@ export class CouncilSessionDurableObject {
     this.#assertEnabled();
     const result = this.store.beginDispatch(input);
     if (result.status === "dispatching") {
+      let alarmDueMs = result.alarmDueMs;
+      if (result.replayed === true) {
+        const summary = this.store.getSummary({
+          tenantId: input.tenantId,
+          subjectId: input.subjectId,
+          sessionId: input.sessionId,
+        });
+        // A replay can outlive the dispatch it describes. Do not resurrect an
+        // alarm for a stage that is no longer in flight.
+        if (summary.status !== "dispatching") return result;
+        alarmDueMs = summary.alarmDueMs ?? result.alarmDueMs;
+      }
       try {
-        await this.ctx.storage.setAlarm(result.alarmDueMs);
+        await this.ctx.storage.setAlarm(alarmDueMs);
       } catch {
         // The intent is already committed. Do not let the caller dispatch if
         // the recovery alarm could not be scheduled.
@@ -142,6 +168,7 @@ export class CouncilSessionDurableObject {
       await this.ctx.storage.deleteAlarm();
       return;
     }
+    this.#ensureInitialized();
     const identity = this.store.getSessionIdentity();
     if (!identity) {
       await this.ctx.storage.deleteAlarm();

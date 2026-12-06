@@ -114,7 +114,7 @@ const draftStorageKey = "ai-council-local-draft-v1";
 
 function updateDraftCount() {
   if (!draftInput || !draftCount) return;
-  draftCount.textContent = draftInput.value.length.toLocaleString("ar") + " / 12,000";
+  draftCount.textContent = draftInput.value.length.toLocaleString("ar") + " / 4,000";
 }
 
 if (draftInput) {
@@ -158,6 +158,246 @@ if (clearDraftButton && draftInput) {
     if (window.AICouncilTelemetry) window.AICouncilTelemetry.capture("draft cleared locally");
   });
 }
+
+const councilPrompt = document.getElementById("draft-prompt");
+const publicConfirmation = document.getElementById("public-data-confirm");
+const startCouncilButton = document.getElementById("start-council");
+const cancelCouncilButton = document.getElementById("cancel-council");
+const councilStatus = document.getElementById("council-run-status");
+const councilFeedback = document.getElementById("council-session-feedback");
+const councilConnectionChip = document.getElementById("council-connection-chip");
+const councilConnectionTitle = document.getElementById("council-connection-title");
+const councilConnectionDescription = document.getElementById("council-connection-description");
+const councilRunway = document.getElementById("council-runway");
+const councilOutput = document.getElementById("council-output");
+const councilAnswer = document.getElementById("council-answer");
+const councilOutputStatus = document.getElementById("council-output-status");
+const councilStageNodes = new Map(
+  Array.from(document.querySelectorAll("[data-council-stage]"))
+    .map((node) => [node.dataset.councilStage, node])
+);
+let councilAbortController = null;
+let councilRunning = false;
+
+const councilStageNames = {
+  analysis: "التحليل المستقل",
+  critique: "النقد وكشف الثغرات",
+  alternative: "البدائل والاحتمالات",
+  answer: "تركيب الإجابة"
+};
+
+const councilErrorMessages = {
+  COUNCIL_API_DISABLED: "نقطة اتصال المجلس غير مفعّلة في هذا البناء.",
+  COUNCIL_API_CONFIGURATION_INVALID: "إعداد عنوان خادم المجلس غير صالح.",
+  AUTH_NOT_CONFIGURED: "مصادقة Auth0 لم تُربط بعد.",
+  AUTH_TOKEN_UNAVAILABLE: "تعذر الحصول على رمز دخول صالح. أوقفنا الإرسال.",
+  AUTH_REQUIRED: "انتهت جلسة الدخول أو الرمز غير صالح. سجّل الدخول مجددًا.",
+  ACCESS_DENIED: "هذا الحساب غير مصرح له باستخدام المجلس.",
+  COUNCIL_NOT_READY: "الخادم التجريبي أو مخطط قاعدة البيانات غير جاهز.",
+  COUNCIL_NETWORK_UNAVAILABLE: "تعذر الوصول إلى خادم المجلس. لم تتم إعادة المحاولة.",
+  COUNCIL_STREAM_INTERRUPTED: "انقطع تدفق الجلسة. لم تتم إعادة أي مرحلة.",
+  COUNCIL_STREAM_INCOMPLETE: "انتهى الاتصال قبل وصول نتيجة مكتملة.",
+  PUBLIC_CONFIRMATION_REQUIRED: "يجب تأكيد أن السؤال عام قبل الإرسال.",
+  INVALID_PROMPT: "اكتب سؤالًا من 1 إلى 4,000 حرف.",
+  CANCELLED: "أوقفت الجلسة بناءً على طلبك.",
+  NO_ELIGIBLE_FREE_PROVIDER: "لا يوجد محرك مجاني مؤهل حاليًا.",
+  BILLING_RISK: "أوقف المجلس الإرسال بسبب عدم اكتمال التحقق من الفوترة."
+};
+
+function setCouncilFeedback(message, kind = "muted") {
+  if (!councilFeedback) return;
+  councilFeedback.textContent = message;
+  councilFeedback.dataset.kind = kind;
+}
+
+function updateCouncilAvailability() {
+  if (!startCouncilButton) return;
+  const available = Boolean(
+    window.AICouncilStream &&
+    typeof window.AICouncilStream.isAvailable === "function" &&
+    window.AICouncilStream.isAvailable()
+  );
+  const confirmed = Boolean(publicConfirmation && publicConfirmation.checked);
+  const hasPrompt = Boolean(councilPrompt && councilPrompt.value.trim().length > 0);
+  startCouncilButton.disabled = councilRunning || !available || !confirmed || !hasPrompt;
+
+  if (councilRunning) return;
+  if (!available) {
+    if (councilConnectionChip) councilConnectionChip.textContent = "بانتظار Auth0 وStaging";
+    if (councilConnectionTitle) councilConnectionTitle.textContent = "الاتصال مقفل افتراضيًا";
+    if (councilConnectionDescription) {
+      councilConnectionDescription.textContent =
+        "يلزم إعداد Worker التجريبي ومصادقة Auth0 أولًا. لا يوجد إرسال قبل اكتمالهما.";
+    }
+  } else {
+    if (councilConnectionChip) councilConnectionChip.textContent = "المصادقة متاحة";
+    if (councilConnectionTitle) councilConnectionTitle.textContent = "الخادم ومزود الهوية مهيآن";
+    if (councilConnectionDescription) {
+      councilConnectionDescription.textContent =
+        "لن يبدأ الطلب إلا بعد تأكيد التصنيف العام والضغط على زر بدء المداولة.";
+    }
+  }
+}
+
+function resetCouncilStages() {
+  for (const [id, node] of councilStageNodes) {
+    node.dataset.status = "pending";
+    node.removeAttribute("aria-current");
+    const status = node.querySelector("small");
+    if (status) status.textContent = "بانتظار حدث الخادم";
+  }
+}
+
+function setCouncilStageStatus(id, status, detail) {
+  const node = councilStageNodes.get(id);
+  if (!node) return;
+  node.dataset.status = status;
+  if (status === "active") node.setAttribute("aria-current", "step");
+  else node.removeAttribute("aria-current");
+  const label = node.querySelector("small");
+  if (label) label.textContent = detail;
+}
+
+function councilEngineLabel(engine) {
+  if (!engine || typeof engine !== "object") return "";
+  const parts = [engine.providerId, engine.modelId].filter(
+    (value) => typeof value === "string" && value.length > 0 && value.length <= 120
+  );
+  return parts.join(" · ");
+}
+
+function handleCouncilEvent(name, data) {
+  if (name === "session") {
+    if (councilStatus) councilStatus.textContent = "بدأت الجلسة · أربع مراحل";
+    if (councilConnectionChip) councilConnectionChip.textContent = "جلسة نشطة";
+    if (councilConnectionTitle) councilConnectionTitle.textContent = "استقبل الخادم الجلسة";
+    if (councilConnectionDescription) {
+      councilConnectionDescription.textContent =
+        "بدأ التنفيذ الفعلي. ستتغير المؤشرات فقط عند وصول أحداث المراحل من الخادم.";
+    }
+    if (councilRunway) councilRunway.setAttribute("aria-busy", "true");
+    setCouncilFeedback("تم قبول الجلسة من الخادم. ننتظر المرحلة الأولى.", "active");
+    return;
+  }
+
+  if (name === "stage") {
+    const label = councilStageNames[data.id] || "مرحلة المجلس";
+    if (data.status === "started") {
+      setCouncilStageStatus(data.id, "active", "جارٍ التنفيذ فعليًا");
+      if (councilStatus) councilStatus.textContent = "جارٍ: " + label;
+      setCouncilFeedback("بدأت مرحلة " + label + ".", "active");
+    } else if (data.status === "completed") {
+      const engineLabel = councilEngineLabel(data.engine);
+      setCouncilStageStatus(
+        data.id,
+        "complete",
+        engineLabel ? "اكتملت · " + engineLabel : "اكتملت المرحلة"
+      );
+      if (councilStatus) councilStatus.textContent = "اكتملت: " + label;
+      setCouncilFeedback(
+        "اكتملت " + label + (engineLabel ? " عبر " + engineLabel : "") + ".",
+        "complete"
+      );
+    }
+    return;
+  }
+
+  if (name === "error") {
+    const code = typeof data.code === "string" ? data.code : "COUNCIL_STREAM_FAILED";
+    if (data.failedStage && councilStageNodes.has(data.failedStage)) {
+      setCouncilStageStatus(data.failedStage, "failed", "توقفت المرحلة · بلا إعادة محاولة");
+    }
+    if (councilStatus) councilStatus.textContent = "توقفت الجلسة";
+    if (councilConnectionChip) councilConnectionChip.textContent = "توقف آمن";
+    setCouncilFeedback(councilErrorMessages[code] || ("توقفت الجلسة: " + code), "error");
+    return;
+  }
+
+  if (name === "done") {
+    if (councilAnswer) councilAnswer.textContent = data.answer;
+    if (councilOutput) councilOutput.hidden = false;
+    if (councilOutputStatus) {
+      councilOutputStatus.textContent = data.providerDiversity === "not_guaranteed"
+        ? "تعدد المزودين غير مضمون"
+        : "اكتملت";
+    }
+    if (councilStatus) councilStatus.textContent = "اكتملت المداولة";
+    if (councilConnectionChip) councilConnectionChip.textContent = "جلسة مكتملة";
+    if (councilRunway) councilRunway.setAttribute("aria-busy", "false");
+    setCouncilFeedback("اكتملت المراحل الأربع ووصلت الإجابة النهائية من الخادم.", "complete");
+  }
+}
+
+function setCouncilRunning(running) {
+  councilRunning = running;
+  if (startCouncilButton) {
+    startCouncilButton.hidden = running;
+  }
+  if (cancelCouncilButton) cancelCouncilButton.hidden = !running;
+  if (councilRunway) councilRunway.setAttribute("aria-busy", running ? "true" : "false");
+  if (!running) {
+    councilAbortController = null;
+    updateCouncilAvailability();
+  }
+}
+
+if (councilPrompt) {
+  councilPrompt.addEventListener("input", updateCouncilAvailability);
+}
+if (publicConfirmation) {
+  publicConfirmation.addEventListener("change", updateCouncilAvailability);
+}
+window.addEventListener("aicouncil-auth-ready", updateCouncilAvailability);
+window.addEventListener("aicouncil-config-ready", updateCouncilAvailability);
+
+if (startCouncilButton) {
+  startCouncilButton.addEventListener("click", async () => {
+    if (councilRunning || !window.AICouncilStream) return;
+    const prompt = councilPrompt ? councilPrompt.value.trim() : "";
+    if (!publicConfirmation || !publicConfirmation.checked) {
+      setCouncilFeedback(councilErrorMessages.PUBLIC_CONFIRMATION_REQUIRED, "error");
+      return;
+    }
+
+    resetCouncilStages();
+    if (councilOutput) councilOutput.hidden = true;
+    setCouncilRunning(true);
+    if (councilStatus) councilStatus.textContent = "جارٍ الاتصال الآمن";
+    if (councilConnectionChip) councilConnectionChip.textContent = "جارٍ التحقق";
+    setCouncilFeedback("نطلب رمز الدخول، ثم نفتح تدفق المراحل الحقيقي.", "active");
+    councilAbortController = new AbortController();
+
+    try {
+      await window.AICouncilStream.run({
+        prompt,
+        confirmedPublic: true,
+        signal: councilAbortController.signal,
+        onEvent: handleCouncilEvent
+      });
+    } catch (error) {
+      const code = error && typeof error.code === "string" ? error.code : "COUNCIL_STREAM_FAILED";
+      if (code === "COUNCIL_STREAM_INCOMPLETE" && councilStatus) {
+        councilStatus.textContent = "انتهى التدفق دون اكتمال";
+      } else if (councilStatus && code !== "CANCELLED") {
+        councilStatus.textContent = "فشل الاتصال";
+      }
+      if (councilFeedback && councilFeedback.dataset.kind !== "error") {
+        setCouncilFeedback(councilErrorMessages[code] || ("لم تكتمل الجلسة: " + code), "error");
+      }
+    } finally {
+      setCouncilRunning(false);
+    }
+  });
+}
+
+if (cancelCouncilButton) {
+  cancelCouncilButton.addEventListener("click", () => {
+    if (councilAbortController) councilAbortController.abort();
+    setCouncilFeedback("تم طلب إيقاف الجلسة. لن نعيد إرسال أي مرحلة.", "muted");
+  });
+}
+
+updateCouncilAvailability();
 
 const providerSearch = document.getElementById("provider-search");
 const providerCards = Array.from(document.querySelectorAll("[data-provider-card]"));

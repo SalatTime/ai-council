@@ -67,6 +67,8 @@
   let memorySessionId = "";
   let telemetryBlocked = false;
   let requestInFlight = false;
+  const pendingEvents = [];
+  const MAX_PENDING_EVENTS = 16;
 
   function bytesToUuid(bytes) {
     const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
@@ -85,7 +87,6 @@
   function randomUuidV7(timestampMs) {
     const bytes = new Uint8Array(16);
     window.crypto.getRandomValues(bytes);
-
     bytes[0] = Math.floor(timestampMs / 0x10000000000) & 0xff;
     bytes[1] = Math.floor(timestampMs / 0x100000000) & 0xff;
     bytes[2] = Math.floor(timestampMs / 0x1000000) & 0xff;
@@ -94,13 +95,11 @@
     bytes[5] = timestampMs & 0xff;
     bytes[6] = (bytes[6] & 0x0f) | 0x70;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-
     return bytesToUuid(bytes);
   }
 
   function getSessionId() {
     if (memorySessionId) return memorySessionId;
-
     try {
       const existing = window.sessionStorage.getItem(SESSION_ID_KEY);
       if (
@@ -113,7 +112,6 @@
     } catch {
       // A fresh anonymous ID can still be used for this page lifetime.
     }
-
     memorySessionId = randomUuidV4();
     try {
       window.sessionStorage.setItem(SESSION_ID_KEY, memorySessionId);
@@ -136,12 +134,14 @@
       return false;
     } catch {
       telemetryBlocked = true;
+      pendingEvents.length = 0;
       return true;
     }
   }
 
   function disableForCurrentMonth() {
     telemetryBlocked = true;
+    pendingEvents.length = 0;
     try {
       window.localStorage.setItem(QUOTA_LOCK_KEY, currentBillingMonth());
     } catch {
@@ -153,7 +153,6 @@
     const allowed = EVENT_PROPERTIES[eventName];
     const input = supplied && typeof supplied === "object" ? supplied : {};
     const output = {};
-
     for (const key of allowed) {
       const value = input[key];
       if (key === "screen" && SCREENS.has(value)) output.screen = value;
@@ -163,16 +162,24 @@
       }
       if (key === "error_type" && ERROR_TYPES.has(value)) output.error_type = value;
     }
-
     return output;
   }
 
-  function capture(eventName, suppliedProperties) {
-    if (!Object.prototype.hasOwnProperty.call(EVENT_PROPERTIES, eventName)) return false;
-    if (telemetryBlocked || requestInFlight || quotaLockedForCurrentMonth()) return false;
+  function sendNextEvent() {
+    if (requestInFlight || telemetryBlocked || pendingEvents.length === 0) return;
+    if (quotaLockedForCurrentMonth()) {
+      pendingEvents.length = 0;
+      return;
+    }
+
+    const queued = pendingEvents.shift();
+    if (!queued) return;
 
     const sessionId = getSessionId();
-    if (!sessionId) return false;
+    if (!sessionId) {
+      disableForCurrentMonth();
+      return;
+    }
 
     const timestampMs = Date.now();
     const timestamp = new Date(timestampMs).toISOString();
@@ -180,19 +187,17 @@
     const payload = {
       created_at: timestamp,
       batch: [{
-        event: eventName,
+        event: queued.eventName,
         uuid: eventUuid,
         distinct_id: sessionId,
         timestamp,
-        options: {
-          process_person_profile: false
-        },
+        options: { process_person_profile: false },
         properties: Object.assign(
           {
             app_version: "0.6.0",
             app_platform: "capacitor"
           },
-          safeProperties(eventName, suppliedProperties)
+          queued.properties
         )
       }]
     };
@@ -218,13 +223,7 @@
 
       Promise.resolve(request)
         .then(async (response) => {
-          if (!response || response.status === 402) {
-            disableForCurrentMonth();
-            return;
-          }
-          if (!response.ok) {
-            // An unacknowledged request could have been accepted upstream.
-            // Persist a month lock so relaunching cannot replay it.
+          if (!response || response.status === 402 || !response.ok) {
             disableForCurrentMonth();
             return;
           }
@@ -247,24 +246,34 @@
             !eventResult ||
             (eventResult.result !== "ok" && eventResult.result !== "warning")
           ) {
-            // A dropped/unknown result never triggers a retry. A drop may be
-            // quota-related, so keep telemetry off for the rest of this month.
             disableForCurrentMonth();
           }
         })
         .catch(() => {
-          // Delivery is ambiguous; lock telemetry across app restarts.
+          // A network failure after dispatch is ambiguous: persistently stop.
           disableForCurrentMonth();
         })
         .finally(() => {
           requestInFlight = false;
+          if (!telemetryBlocked) sendNextEvent();
         });
-      return true;
     } catch {
       requestInFlight = false;
-      telemetryBlocked = true;
-      return false;
+      disableForCurrentMonth();
     }
+  }
+
+  function capture(eventName, suppliedProperties) {
+    if (!Object.prototype.hasOwnProperty.call(EVENT_PROPERTIES, eventName)) return false;
+    if (telemetryBlocked || quotaLockedForCurrentMonth()) return false;
+    if (pendingEvents.length >= MAX_PENDING_EVENTS) return false;
+
+    pendingEvents.push({
+      eventName,
+      properties: safeProperties(eventName, suppliedProperties)
+    });
+    sendNextEvent();
+    return true;
   }
 
   function classifyError(error) {

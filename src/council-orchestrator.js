@@ -1,6 +1,6 @@
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_PROMPT_CHARS = 4_000;
-const MAX_STAGE_CONTEXT_CHARS = 10_500;
+const MAX_STAGE_PROMPT_BYTES = 10_000;
 const MAX_STAGE_OUTPUT_CHARS = 5_000;
 
 const STAGES = Object.freeze([
@@ -62,12 +62,25 @@ function clip(value, limit) {
   return String(value).slice(0, limit);
 }
 
+function clipUtf8(value, maxBytes) {
+  const encoder = new TextEncoder();
+  let output = "";
+  let bytes = 0;
+  for (const character of String(value)) {
+    const size = encoder.encode(character).byteLength;
+    if (bytes + size > maxBytes) break;
+    output += character;
+    bytes += size;
+  }
+  return output;
+}
+
 function stagePrompt(stage, question, previous) {
-  const questionText = clip(question, MAX_PROMPT_CHARS);
+  const questionText = clipUtf8(clip(question, MAX_PROMPT_CHARS), 8_000);
   if (stage.role === "analysis") {
     return clip(
       "أنت عضو مستقل في مجلس تحليل. حلل السؤال التالي بموضوعية، وافصل الحقائق عن الافتراضات، واذكر مواطن عدم اليقين. لا تدّعِ البحث أو التحقق من مصادر لم تستخدمها.\n\nالسؤال:\n" + questionText,
-      MAX_STAGE_CONTEXT_CHARS,
+      MAX_STAGE_PROMPT_BYTES,
     );
   }
 

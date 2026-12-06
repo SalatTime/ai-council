@@ -134,7 +134,7 @@ test("Groq browser search refuses unclassified or personal queries before networ
     role: "search",
     dataClassification: "PUBLIC_SEARCH_QUERY",
     maxOutputTokens: 512,
-  }), /GROQ_BROWSER_SEARCH_INPUT_OR_POLICY_MISMATCH/);
+  }), /GROQ_CHAT_INPUT_OR_POLICY_MISMATCH/);
   await assert.rejects(adapter.complete({
     apiKey: "server-side-groq-secret",
     authMode: "api_key",
@@ -143,7 +143,7 @@ test("Groq browser search refuses unclassified or personal queries before networ
     role: "search",
     dataClassification: "PUBLIC",
     maxOutputTokens: 512,
-  }), /GROQ_BROWSER_SEARCH_INPUT_OR_POLICY_MISMATCH/);
+  }), /GROQ_CHAT_INPUT_OR_POLICY_MISMATCH/);
   assert.equal(calls, 0);
 });
 
@@ -162,7 +162,7 @@ test("Groq browser search fails closed when usage metadata is absent", async () 
     role: "search",
     dataClassification: "PUBLIC_SEARCH_QUERY",
     maxOutputTokens: 512,
-  }), /GROQ_BROWSER_SEARCH_USAGE_OR_CONTENT_UNVERIFIED/);
+  }), /GROQ_CHAT_USAGE_OR_CONTENT_UNVERIFIED/);
 });
 
 

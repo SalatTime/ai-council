@@ -321,6 +321,8 @@
         window.AICouncilAuth &&
         typeof window.AICouncilAuth.isConfigured === "function" &&
         window.AICouncilAuth.isConfigured() === true &&
+        typeof window.AICouncilAuth.isAuthenticated === "function" &&
+        window.AICouncilAuth.isAuthenticated() === true &&
         typeof window.AICouncilAuth.getAccessToken === "function"
       );
     },

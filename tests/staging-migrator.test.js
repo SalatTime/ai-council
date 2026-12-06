@@ -825,6 +825,343 @@ test("rejects oversized streamed requests without Content-Length before touching
 
 
 
+function bootstrapRequest(token, path = "/v1/bootstrap", action = "bootstrap") {
+  const headers = { "content-type": "application/json" };
+  if (token) headers.authorization = "Bearer " + token;
+  return new Request("https://migrator.example" + path, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ action }),
+  });
+}
+
+function createBootstrapDb({
+  objects = [],
+  marker,
+  persistBatch = true,
+  batchMarker,
+  batchFailure = false,
+} = {}) {
+  const state = {
+    objects: objects.map((object) =>
+      typeof object === "string" ? { type: "table", name: object } : { ...object }),
+    marker,
+    queries: 0,
+    writes: 0,
+    batches: 0,
+    batchStatements: [],
+  };
+  const guardTableExists = () => state.objects.some(
+    (object) => object.type === "table" &&
+      object.name === "__ai_council_staging_guard",
+  );
+  const db = {
+    state,
+    prepare(sql) {
+      const statement = {
+        sqlText: sql,
+        values: [],
+        bind(...values) {
+          statement.values = values;
+          return statement;
+        },
+        async first() {
+          state.queries += 1;
+          if (!/__ai_council_staging_guard/.test(sql)) {
+            throw new Error("Unexpected bootstrap first query: " + sql);
+          }
+          if (!guardTableExists()) {
+            throw new Error("no such table: __ai_council_staging_guard");
+          }
+          return state.marker === undefined ? null : { marker: state.marker };
+        },
+        async all() {
+          state.queries += 1;
+          if (!sql.includes("sqlite_master")) {
+            throw new Error("Unexpected bootstrap all query: " + sql);
+          }
+          return {
+            success: true,
+            results: state.objects.map((object) => ({ ...object })),
+          };
+        },
+        async run() {
+          state.queries += 1;
+          state.writes += 1;
+          return { success: true, meta: { changes: 1 } };
+        },
+      };
+      return statement;
+    },
+    async batch(statements) {
+      state.queries += 1;
+      state.batches += 1;
+      state.batchStatements.push(statements.map((statement) => statement.sqlText));
+      if (batchFailure) {
+        return statements.map(() => ({ success: false }));
+      }
+      if (persistBatch) {
+        for (const statement of statements) {
+          const sql = statement.sqlText;
+          if (/CREATE TABLE IF NOT EXISTS __ai_council_staging_guard/.test(sql)) {
+            if (!guardTableExists()) {
+              state.objects.push({
+                type: "table",
+                name: "__ai_council_staging_guard",
+              });
+            }
+          } else if (/INSERT INTO __ai_council_staging_guard/.test(sql)) {
+            if (state.marker === undefined) state.marker = statement.values[0];
+          } else {
+            throw new Error("Unexpected bootstrap batch statement: " + sql);
+          }
+        }
+        if (batchMarker !== undefined) state.marker = batchMarker;
+      }
+      state.writes += 1;
+      return statements.map(() => ({ success: true, meta: { changes: 1 } }));
+    },
+  };
+  return db;
+}
+
+test("bootstrap creates the exact guard atomically on a pristine D1 database", async () => {
+  const token = await signToken();
+  const worker = createStagingMigrator({ now: () => now, fetchImpl: jwksFetch() });
+  const db = createBootstrapDb({
+    objects: [
+      { type: "table", name: "_cf_KV" },
+      { type: "table", name: "sqlite_sequence" },
+    ],
+  });
+
+  const response = await worker.fetch(bootstrapRequest(token), { STAGING_DB: db });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.operation, "bootstrap");
+  assert.equal(body.stagingGuardVerified, true);
+  assert.equal(body.created, true);
+  assert.equal(body.alreadyBootstrapped, false);
+  assert.equal(db.state.marker, STAGING_GUARD_VALUE);
+  assert.equal(db.state.batches, 1);
+  assert.equal(db.state.batchStatements.length, 1);
+  assert.equal(db.state.batchStatements[0].length, 2);
+  assert.match(
+    db.state.batchStatements[0][0],
+    /CREATE TABLE IF NOT EXISTS __ai_council_staging_guard/,
+  );
+  assert.match(
+    db.state.batchStatements[0][1],
+    /INSERT INTO __ai_council_staging_guard/,
+  );
+  assert.ok(db.state.queries <= 5, "bootstrap must stay far below D1 Free caps");
+});
+
+test("bootstrap is idempotent for an already-correct marker without writing", async () => {
+  const token = await signToken();
+  const worker = createStagingMigrator({ now: () => now, fetchImpl: jwksFetch() });
+  const db = createBootstrapDb({
+    objects: [{ type: "table", name: "__ai_council_staging_guard" }],
+    marker: STAGING_GUARD_VALUE,
+  });
+
+  const response = await worker.fetch(bootstrapRequest(token), { STAGING_DB: db });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.created, false);
+  assert.equal(body.alreadyBootstrapped, true);
+  assert.equal(body.stagingGuardVerified, true);
+  assert.equal(db.state.batches, 0);
+  assert.equal(db.state.writes, 0);
+  assert.equal(db.state.marker, STAGING_GUARD_VALUE);
+});
+
+test("bootstrap never repairs a wrong or missing guard marker", async () => {
+  const token = await signToken();
+  const worker = createStagingMigrator({ now: () => now, fetchImpl: jwksFetch() });
+  for (const marker of ["wrong-marker", undefined]) {
+    const db = createBootstrapDb({
+      objects: [{ type: "table", name: "__ai_council_staging_guard" }],
+      marker,
+    });
+    const response = await worker.fetch(bootstrapRequest(token), { STAGING_DB: db });
+    const body = await response.json();
+    assert.equal(response.status, 409, String(marker));
+    assert.equal(body.error, "STAGING_BOOTSTRAP_GUARD_MISMATCH");
+    assert.equal(db.state.batches, 0);
+    assert.equal(db.state.writes, 0);
+    assert.equal(db.state.marker, marker);
+  }
+});
+
+test("bootstrap fails closed without writing on any non-pristine database", async () => {
+  const token = await signToken();
+  const worker = createStagingMigrator({ now: () => now, fetchImpl: jwksFetch() });
+  const cases = [
+    ["d1_migrations"],
+    ["provider_controls"],
+    [{ type: "view", name: "unexpected_view" }],
+    [{ type: "trigger", name: "unexpected_trigger" }],
+    [{ type: "index", name: "unexpected_index" }],
+  ];
+  for (const objects of cases) {
+    const db = createBootstrapDb({ objects });
+    const response = await worker.fetch(bootstrapRequest(token), { STAGING_DB: db });
+    const body = await response.json();
+    assert.equal(response.status, 409, JSON.stringify(objects));
+    assert.equal(body.error, "STAGING_BOOTSTRAP_NOT_PRISTINE");
+    assert.equal(db.state.batches, 0);
+    assert.equal(db.state.writes, 0);
+  }
+});
+
+test("bootstrap does not claim success when the final marker is not exact", async () => {
+  const token = await signToken();
+  const worker = createStagingMigrator({ now: () => now, fetchImpl: jwksFetch() });
+  const tampered = createBootstrapDb({ batchMarker: "tampered-after-batch" });
+  const tamperedResponse = await worker.fetch(
+    bootstrapRequest(token),
+    { STAGING_DB: tampered },
+  );
+  assert.equal(tamperedResponse.status, 500);
+  assert.equal(
+    (await tamperedResponse.json()).error,
+    "STAGING_BOOTSTRAP_FAILED_FAIL_CLOSED",
+  );
+  assert.equal(tampered.state.batches, 1);
+
+  const failed = createBootstrapDb({ batchFailure: true });
+  const failedResponse = await worker.fetch(
+    bootstrapRequest(token),
+    { STAGING_DB: failed },
+  );
+  assert.equal(failedResponse.status, 500);
+  assert.equal(
+    (await failedResponse.json()).error,
+    "STAGING_BOOTSTRAP_FAILED_FAIL_CLOSED",
+  );
+});
+
+test("simultaneous first bootstrap attempts verify the persisted marker", async () => {
+  const worker = createStagingMigrator({ now: () => now, fetchImpl: jwksFetch() });
+  const db = createBootstrapDb();
+  const tokenA = await signToken({ jti: "concurrent-jti-0001" });
+  const tokenB = await signToken({ jti: "concurrent-jti-0002" });
+
+  const [first, second] = await Promise.all([
+    worker.fetch(bootstrapRequest(tokenA), { STAGING_DB: db }),
+    worker.fetch(bootstrapRequest(tokenB), { STAGING_DB: db }),
+  ]);
+  const bodies = await Promise.all([first.json(), second.json()]);
+
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.equal(db.state.marker, STAGING_GUARD_VALUE);
+  assert.ok(db.state.batches >= 1 && db.state.batches <= 2);
+  assert.ok(bodies.some((body) => body.created === true));
+  assert.ok(bodies.every((body) => body.stagingGuardVerified === true));
+});
+
+test("bootstrap rejects missing, malformed, and wrong-workflow OIDC before touching D1", async () => {
+  const worker = createStagingMigrator({ now: () => now, fetchImpl: jwksFetch() });
+  let touched = false;
+  const env = {
+    STAGING_DB: {
+      prepare() {
+        touched = true;
+        throw new Error("D1 must not be touched");
+      },
+      batch() {
+        touched = true;
+        throw new Error("D1 must not be touched");
+      },
+    },
+  };
+
+  const cases = [
+    [bootstrapRequest(null), 401],
+    [bootstrapRequest("not-a-jwt"), 401],
+    [bootstrapRequest(await signToken({
+      repository_id: "999999999",
+    })), 401],
+    [bootstrapRequest(await signToken({
+      workflow_ref: "SalatTime/ai-council/.github/workflows/other.yml@refs/heads/main",
+    })), 401],
+    [bootstrapRequest(await signToken({
+      environment: "production",
+    })), 401],
+    [bootstrapRequest(await signToken(), "/v1/bootstrap", "apply"), 400],
+  ];
+  for (const [request, status] of cases) {
+    const response = await worker.fetch(request, env);
+    assert.equal(response.status, status);
+  }
+  assert.equal(touched, false);
+});
+
+test("regular plan, apply, and smoke routes still require the exact marker", async () => {
+  const token = await signToken();
+  const worker = createStagingMigrator({ now: () => now, fetchImpl: jwksFetch() });
+  const routes = [
+    ["/v1/migrations/plan", "plan"],
+    ["/v1/migrations/apply", "apply"],
+    ["/v1/smoke", "smoke"],
+  ];
+  for (const [path, action] of routes) {
+    const db = createBootstrapDb();
+    const response = await worker.fetch(
+      bootstrapRequest(token, path, action),
+      { STAGING_DB: db },
+    );
+    assert.equal(response.status, 412, path);
+    assert.equal(
+      (await response.json()).error,
+      "STAGING_BINDING_GUARD_FAILED",
+    );
+    assert.equal(db.state.batches, 0, path);
+    assert.equal(db.state.writes, 0, path);
+  }
+});
+
+test("staging migrator keeps D1 query and Workers subrequest limits separate", async () => {
+  const source = await readFile(
+    new URL("../worker/staging-migrator.js", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /50 D1 queries per Worker invocation/);
+  assert.match(source, /db\.batch\(\) call counts as a single query/);
+  assert.match(source, /separate Workers HTTP subrequest limit/);
+  assert.doesNotMatch(source, /50 D1 queries \/ 50 Worker subrequests/);
+});
+
+test("deploy workflow accepts a pristine first-run diagnostic without writing D1", async () => {
+  const workflow = await readFile(
+    new URL("../.github/workflows/deploy-staging-workers.yml", import.meta.url),
+    "utf8",
+  );
+  const start = workflow.indexOf("  deploy-migrator:\n");
+  const end = workflow.indexOf("  deploy-runtime:\n", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const job = workflow.slice(start, end);
+
+  assert.doesNotMatch(job, /Verify the remote staging guard/);
+  assert.match(job, /read-only/);
+  assert.match(job, /--write-out '%\{http_code\}'/);
+  assert.match(job, /200\)/);
+  assert.match(job, /503\)/);
+  assert.match(job, /databaseBound == true/);
+  assert.match(job, /stagingGuardVerified == true/);
+  assert.match(job, /stagingGuardVerified == false/);
+  assert.doesNotMatch(job, /--fail/);
+  assert.doesNotMatch(job, /wrangler d1/i);
+  assert.doesNotMatch(job, /d1 execute/i);
+  assert.doesNotMatch(job, /d1 migrations/i);
+});
+
+
 test("pins the exact Worker origin and requires a separate protected job for every D1 phase", async () => {
   const workflow = await readFile(
     new URL("../.github/workflows/staging-migrate.yml", import.meta.url),
@@ -851,10 +1188,12 @@ test("pins the exact Worker origin and requires a separate protected job for eve
     return workflow.slice(start, end);
   };
 
+  const bootstrap = section("bootstrap", "plan");
   const plan = section("plan", "apply");
   const apply = section("apply", "smoke");
   const smoke = section("smoke");
   for (const [name, job, command] of [
+    ["bootstrap", bootstrap, "staging-migrator-call.sh bootstrap"],
     ["plan", plan, "staging-migrator-call.sh plan"],
     ["apply", apply, "staging-migrator-call.sh apply"],
     ["smoke", smoke, "staging-migrator-call.sh smoke"],
@@ -863,14 +1202,19 @@ test("pins the exact Worker origin and requires a separate protected job for eve
     assert.match(job, /id-token: write/, name);
     assert.ok(job.includes(command), name);
     assert.match(job, /refs\/heads\/main/, name);
+    assert.match(job, /workflow_dispatch/, name);
     assert.ok(job.includes("STAGING_ENVIRONMENT_GATE_ACK: " + environmentAckExpression), name);
   }
 
-  assert.match(plan, /needs: \[validate\]/);
+  assert.match(bootstrap, /needs: \[validate\]/);
+  assert.match(plan, /needs: \[bootstrap\]/);
   assert.match(apply, /needs: \[plan\]/);
   assert.match(smoke, /needs: \[apply\]/);
   assert.ok(helper.includes('readonly EXPECTED_MIGRATOR_URL="' + exactUrl + '"'));
   assert.ok(helper.includes('readonly EXPECTED_ENVIRONMENT_GATE_ACK="' + expectedAck + '"'));
+  assert.ok(helper.includes('path="/v1/bootstrap"'));
+  assert.ok(helper.includes('payload=\'{"action":"bootstrap"}\''));
+  assert.match(helper, /\{bootstrap\|plan\|apply\|smoke\}/);
   assert.match(helper, /workflow_dispatch/);
   assert.match(helper, /refs\/heads\/main/);
 });

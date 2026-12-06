@@ -5,8 +5,20 @@ import { runStagingD1SmokeTests } from "./staging-migrator-smoke.js";
 export const STAGING_GUARD_VALUE =
   "ai-council-staging-only-v1-7e9bc3f0-7e8d-4a8f-b5d2-55a4a4b9e31c";
 
+const STAGING_GUARD_TABLE = "__ai_council_staging_guard";
+// SQLite and D1 reserve these prefixes for internal storage (_cf_KV is the
+// D1 metadata table and cannot be dropped or queried by user code).
+const INTERNAL_SCHEMA_NAME = /^(?:sqlite_|_cf_)/i;
 const CONTROL_TABLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const LOCK_LEASE_MS = 20 * 60 * 1000;
+
+class StagingBootstrapError extends Error {
+  constructor(code) {
+    super(code);
+    this.name = "StagingBootstrapError";
+    this.code = code;
+  }
+}
 
 function response(status, payload) {
   return new Response(JSON.stringify(payload), {
@@ -106,7 +118,7 @@ async function verifyStagingBinding(db) {
   try {
     guard = await first(
       db,
-      "SELECT marker FROM __ai_council_staging_guard WHERE id = 1",
+      "SELECT marker FROM " + STAGING_GUARD_TABLE + " WHERE id = 1",
     );
   } catch {
     return false;
@@ -134,6 +146,83 @@ async function verifyStagingBinding(db) {
     return false;
   }
   return true;
+}
+
+async function readUserSchemaObjects(db) {
+  const rows = await all(
+    db,
+    "SELECT type, name FROM sqlite_master " +
+    "WHERE type IN ('table','view','trigger','index')",
+  );
+  return rows.filter((row) => {
+    if (!row || typeof row.type !== "string" || typeof row.name !== "string") {
+      throw new StagingBootstrapError("STAGING_SCHEMA_STATE_AMBIGUOUS");
+    }
+    return !INTERNAL_SCHEMA_NAME.test(row.name);
+  });
+}
+
+async function readGuardMarker(db) {
+  const guard = await first(
+    db,
+    "SELECT marker FROM " + STAGING_GUARD_TABLE + " WHERE id = 1",
+  );
+  return guard && typeof guard.marker === "string" ? guard.marker : null;
+}
+
+async function bootstrapStagingGuard(db) {
+  const objects = await readUserSchemaObjects(db);
+  const guardTable = objects.find(
+    (object) => object.type === "table" && object.name === STAGING_GUARD_TABLE,
+  );
+
+  if (guardTable) {
+    if ((await readGuardMarker(db)) === STAGING_GUARD_VALUE) {
+      return { created: false, alreadyBootstrapped: true };
+    }
+    // Never repair a wrong marker, even by overwriting it with the exact value.
+    throw new StagingBootstrapError("STAGING_BOOTSTRAP_GUARD_MISMATCH");
+  }
+
+  if (objects.length !== 0) {
+    throw new StagingBootstrapError("STAGING_BOOTSTRAP_NOT_PRISTINE");
+  }
+
+  // One D1 batch is one transaction: the guard table and its exact marker
+  // become visible together, or neither is persisted.
+  const statements = [
+    db.prepare(
+      "CREATE TABLE IF NOT EXISTS " + STAGING_GUARD_TABLE + " (" +
+      "id INTEGER PRIMARY KEY CHECK (id = 1), " +
+      "marker TEXT NOT NULL" +
+      ")",
+    ),
+    db.prepare(
+      "INSERT INTO " + STAGING_GUARD_TABLE + " (id, marker) VALUES (1, ?) " +
+      "ON CONFLICT(id) DO NOTHING",
+    ).bind(STAGING_GUARD_VALUE),
+  ];
+  const results = await db.batch(statements);
+  if (
+    !Array.isArray(results) ||
+    results.length !== statements.length ||
+    results.some((item) => item?.success === false)
+  ) {
+    throw new StagingBootstrapError("STAGING_BOOTSTRAP_BATCH_FAILED");
+  }
+
+  // A simultaneous first-run bootstrap may commit between the pristine read
+  // and this batch. Claim success only when the persisted final state proves
+  // the exact marker and no extra user objects.
+  const finalObjects = await readUserSchemaObjects(db);
+  const finalGuardTables = finalObjects.filter(
+    (object) => object.type === "table" && object.name === STAGING_GUARD_TABLE,
+  );
+  if (finalObjects.length !== 1 || finalGuardTables.length !== 1 ||
+      (await readGuardMarker(db)) !== STAGING_GUARD_VALUE) {
+    throw new StagingBootstrapError("STAGING_BOOTSTRAP_VERIFICATION_FAILED");
+  }
+  return { created: true, alreadyBootstrapped: false };
 }
 
 async function ensureControlTables(db) {
@@ -284,7 +373,7 @@ async function readRequestAction(request) {
   if (
     !body || typeof body !== "object" || Array.isArray(body) ||
     Object.keys(body).length !== 1 ||
-    !["plan", "apply", "smoke"].includes(body.action)
+    !["bootstrap", "plan", "apply", "smoke"].includes(body.action)
   ) return null;
   return body.action;
 }
@@ -315,13 +404,15 @@ export function createStagingMigrator({
           cloudflareApiTokenStored: false,
         });
       }
-      const routeAction = url.pathname === "/v1/migrations/plan"
-        ? "plan"
-        : url.pathname === "/v1/migrations/apply"
-          ? "apply"
-          : url.pathname === "/v1/smoke"
-            ? "smoke"
-            : null;
+      const routeAction = url.pathname === "/v1/bootstrap"
+        ? "bootstrap"
+        : url.pathname === "/v1/migrations/plan"
+          ? "plan"
+          : url.pathname === "/v1/migrations/apply"
+            ? "apply"
+            : url.pathname === "/v1/smoke"
+              ? "smoke"
+              : null;
       if (!routeAction) return response(404, { error: "NOT_FOUND" });
       if (request.method !== "POST") {
         return response(405, { error: "METHOD_NOT_ALLOWED" });
@@ -350,8 +441,34 @@ export function createStagingMigrator({
           typeof rawDb.batch !== "function") {
         return response(503, { error: "STAGING_D1_BINDING_REQUIRED" });
       }
-      // Keep the smoke route below the 50 D1 queries / 50 Worker subrequests
-      // Free-plan ceilings, reserving room for the OIDC JWKS fetches.
+
+      if (routeAction === "bootstrap") {
+        try {
+          const bootstrap = await bootstrapStagingGuard(rawDb);
+          return response(200, {
+            status: "success",
+            operation: "bootstrap",
+            database: "ai-council-staging",
+            sourceCommit: claims.sha,
+            stagingGuardVerified: true,
+            created: bootstrap.created,
+            alreadyBootstrapped: bootstrap.alreadyBootstrapped,
+            cloudflareApiTokenStored: false,
+          });
+        } catch (error) {
+          if (error instanceof StagingBootstrapError &&
+              (error.code === "STAGING_BOOTSTRAP_GUARD_MISMATCH" ||
+               error.code === "STAGING_BOOTSTRAP_NOT_PRISTINE")) {
+            return response(409, { error: error.code });
+          }
+          return response(500, { error: "STAGING_BOOTSTRAP_FAILED_FAIL_CLOSED" });
+        }
+      }
+
+      // D1 Free allows 50 D1 queries per Worker invocation, and one
+      // db.batch() call counts as a single query regardless of how many
+      // statements it contains. The separate Workers HTTP subrequest limit is
+      // not part of this budget. Keep the smoke route at 47 D1 queries.
       const db = routeAction === "smoke"
         ? createD1QueryBudget(rawDb, 47)
         : rawDb;

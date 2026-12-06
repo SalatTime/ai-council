@@ -270,6 +270,7 @@ function setOrbStageStatus(id, status) {
   if (!node) return;
   node.classList.toggle("is-active", status === "active");
   node.classList.toggle("is-complete", status === "complete");
+  node.classList.toggle("is-failed", status === "failed");
   node.dataset.status = status;
 }
 

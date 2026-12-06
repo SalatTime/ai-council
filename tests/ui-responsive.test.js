@@ -88,6 +88,19 @@ test("Council requests remain disabled until OIDC, staging, and public-data conf
   assert.match(js, /dataClassification|PUBLIC_CONFIRMATION_REQUIRED/);
   assert.match(js, /onEvent: handleCouncilEvent/);
 });
+test("live session telemetry uses measured time and server-confirmed stage events only", () => {
+  assert.match(html, /class="council-telemetry-strip"/);
+  assert.match(html, /id="council-elapsed"/);
+  assert.match(html, /id="council-completed-count"/);
+  assert.match(html, /id="council-last-event"/);
+  assert.match(js, /window\.setInterval\(updateCouncilMetrics, 1000\)/);
+  assert.match(js, /startCouncilMetrics\(\)/);
+  assert.match(js, /councilCompletedStages\.add\(data\.id\)/);
+  assert.match(js, /stopCouncilMetrics\("اكتملت المداولة"\)/);
+  assert.match(css, /\.council-telemetry-strip/);
+  assert.match(css, /font-variant-numeric:tabular-nums/);
+});
+
 test("the home cinematic orb reflects only real SSE lifecycle events", () => {
   assert.match(html, /id="home-stage-live-label"/);
   assert.match(js, /setOrbCouncilState\("LIVE"/);

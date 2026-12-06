@@ -197,7 +197,8 @@ test("accepts only a minimized public search query and passes its privacy class 
     dataClassification: "PUBLIC_SEARCH_QUERY",
     queryMinimized: true,
     searchSubprocessor: "Exa",
-    queryMayBeRetainedOrUsedForProductImprovementOrTrainingByExa: true,
+    subprocessorDataUseTermsForGroqIntegration: "not_independently_verified",
+    queryDisclosureScope: "minimized_public_query_only",
   });
 });
 

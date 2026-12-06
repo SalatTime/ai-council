@@ -83,7 +83,7 @@ test("emergency search candidates require the explicit public-query exception fl
   const db = new FakeD1();
   db.rows = [{
     providerId: "groq",
-    adapterId: "groq-browser-search",
+    adapterId: "groq-chat-completions",
     authMode: "api_key",
     modelId: "openai/gpt-oss-20b",
     familyId: "openai-gpt-oss-20b",
@@ -96,7 +96,7 @@ test("emergency search candidates require the explicit public-query exception fl
     dataClassification: "PUBLIC_SEARCH_QUERY",
     now: NOW,
   });
-  assert.equal(candidates[0].adapterId, "groq-browser-search");
+  assert.equal(candidates[0].adapterId, "groq-chat-completions");
   assert.equal(candidates[0].privacyMode, "emergency_public_query_only");
   assert.match(db.last.sql, /p\.privacy_exception_acknowledged = 1/);
   assert.match(db.last.sql, /ORDER BY CASE WHEN m\.privacy_mode/);

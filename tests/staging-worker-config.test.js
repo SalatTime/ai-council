@@ -66,4 +66,6 @@ test("staging deployment workflow is main-only and gated against paid paths", as
   assert.match(workflow, /staging-migrate\.yml/);
   assert.match(workflow, /wrangler\.staging-migrator\.toml/);
   assert.match(workflow, /wrangler\.staging\.toml/);
+  assert.match(workflow, /GROQ_API_KEY/);
+  assert.match(workflow, /secret put GROQ_API_KEY/);
 });

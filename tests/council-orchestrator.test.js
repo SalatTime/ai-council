@@ -9,7 +9,7 @@ function request(body, options = {}) {
       "content-type": options.contentType || "application/json",
       ...(options.authorization ? { authorization: options.authorization } : {}),
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined || ["GET", "HEAD"].includes(options.method || "POST") ? undefined : JSON.stringify(body),
   });
 }
 

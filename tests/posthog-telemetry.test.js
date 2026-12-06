@@ -124,11 +124,13 @@ test("unapproved events and arbitrary properties are discarded", () => {
   assert.equal(JSON.stringify(payload).includes("secret-value"), false);
 });
 
-test("error telemetry sends only a fixed error category and source, never details", () => {
+test("error telemetry sends only a fixed error category and source, never details", async () => {
   const { listeners, calls } = createHarness(validConfig);
 
   listeners.error({ error: { name: "TypeError", message: "contains private user text", stack: "private stack" } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
   listeners.unhandledrejection({ reason: { name: "CustomFailure", message: "private rejection" } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
 
   assert.equal(calls.length, 2);
   const first = JSON.parse(calls[0].options.body).batch[0];

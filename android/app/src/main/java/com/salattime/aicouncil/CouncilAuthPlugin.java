@@ -125,7 +125,8 @@ public final class CouncilAuthPlugin extends Plugin {
 
     private boolean persistCredentials(Credentials credentials) {
         if (credentials == null || credentials.getAccessToken() == null
-            || credentials.getAccessToken().trim().length() < 16) {
+            || credentials.getAccessToken().trim().length() < 16
+            || (credentials.getRefreshToken() != null && !credentials.getRefreshToken().trim().isEmpty())) {
             loginInProgress = false;
             notifyAuthenticationState(false);
             return false;
@@ -206,11 +207,11 @@ public final class CouncilAuthPlugin extends Plugin {
         try {
             WebAuthProvider.login(auth0)
                 .withAudience(REQUIRED_AUDIENCE)
-                .withScope("openid profile")
+                .withScope("openid")
                 .withScheme("https")
                 // The SDK uses Authorization Code + PKCE and the HTTPS App Link
                 // callback configured by the merged Auth0 Android manifest.
-                // No client secret or offline_access/refresh-token scope is used.
+                // No client secret or offline_access/refresh-token scope is used. Any returned refresh token is rejected before storage.
                 .start(getActivity(), new Callback<Credentials, AuthenticationException>() {
                     @Override
                     public void onSuccess(Credentials credentials) {

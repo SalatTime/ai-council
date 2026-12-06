@@ -109,7 +109,7 @@ test("PostHog telemetry is a separate, EU-only, privacy-minimal opt-in module", 
 
 test("Council API client is default-disabled and fails closed without Auth0", () => {
   assert.match(councilConfigJs, /["']?enabled["']?\s*:\s*false/);
-  assert.match(councilConfigJs, /baseUrl: ""/);
+  assert.match(councilConfigJs, /["']?baseUrl["']?\s*:\s*""/);
   assert.match(councilConfigGenerator, /AICOUNCIL_STREAM_ENABLED === "true"/);
   assert.match(councilConfigGenerator, /parsed\.protocol !== "https:"/);
   assert.match(councilStreamJs, /\/v1\/council\/stream/);

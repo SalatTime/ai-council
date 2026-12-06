@@ -317,7 +317,12 @@
     },
     isAvailable() {
       if (!this.isConfigured()) return false;
-      return Boolean(window.AICouncilAuth && typeof window.AICouncilAuth.getAccessToken === "function");
+      return Boolean(
+        window.AICouncilAuth &&
+        typeof window.AICouncilAuth.isConfigured === "function" &&
+        window.AICouncilAuth.isConfigured() === true &&
+        typeof window.AICouncilAuth.getAccessToken === "function"
+      );
     },
     run: streamCouncil,
     CouncilStreamError

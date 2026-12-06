@@ -89,7 +89,6 @@ export function createGroqBrowserSearchAdapter(fetchImpl = fetch) {
             ],
             tools: [{ type: "browser_search" }],
             tool_choice: "required",
-            citation_options: "enabled",
             reasoning_effort: "low",
             temperature: 0.1,
             top_p: 0.4,

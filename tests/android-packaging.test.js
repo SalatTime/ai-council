@@ -81,7 +81,8 @@ test("web code has no network or model call path", () => {
 test("PostHog telemetry is a separate, EU-only, privacy-minimal opt-in module", () => {
   assert.match(webHtml, /posthog-config\.js[\s\S]*?telemetry\.js[\s\S]*?app\.js/);
   assert.match(posthogConfigJs, /enabled: false/);
-  assert.match(telemetryJs, /https:\/\/eu\.i\.posthog\.com\/i\/v0\/e\//);
+  assert.match(telemetryJs, /https:\/\/eu\.i\.posthog\.com/);
+  assert.match(telemetryJs, /"\/i\/v0\/e\/"/);
   assert.match(telemetryJs, /\$process_person_profile": false/);
   assert.match(telemetryJs, /const EVENT_PROPERTIES/);
   assert.doesNotMatch(telemetryJs, /autocapture|session.?replay|sendBeacon|EventSource|XMLHttpRequest/i);

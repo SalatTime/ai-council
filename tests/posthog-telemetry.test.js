@@ -10,13 +10,8 @@ function createHarness(config, options = {}) {
   const listeners = {};
   const sessionValues = new Map();
   const localValues = options.localValues || new Map();
-  const fetchResponse = options.fetchResponse || {
-    ok: true,
-    status: 200,
-    async json() {
-      return { results: { event: { result: "ok" } } };
-    }
-  };
+  const fetchResponse = options.fetchResponse || {};
+
   const window = {
     AICOUNCIL_POSTHOG_CONFIG: config,
     crypto: {
@@ -36,7 +31,23 @@ function createHarness(config, options = {}) {
     },
     fetch(url, requestOptions) {
       calls.push({ url, options: JSON.parse(JSON.stringify(requestOptions)) });
-      return options.fetchImpl ? options.fetchImpl(url, requestOptions) : Promise.resolve(fetchResponse);
+      if (options.fetchImpl) return options.fetchImpl(url, requestOptions);
+      const requestPayload = JSON.parse(requestOptions.body);
+      const eventUuid = requestPayload.batch[0].uuid;
+      return Promise.resolve({
+        ok: fetchResponse.ok ?? true,
+        status: fetchResponse.status ?? 200,
+        async json() {
+          return {
+            results: {
+              [eventUuid]: {
+                result: fetchResponse.result || "ok",
+                ...(fetchResponse.details ? { details: fetchResponse.details } : {})
+              }
+            }
+          };
+        }
+      });
     },
     addEventListener(name, callback) {
       listeners[name] = callback;
@@ -91,7 +102,7 @@ test("uses Capture v1, an anonymous session ID, UUIDv7, and EU ingestion", async
   assert.equal(calls[0].options.headers["PostHog-Sdk-Info"], "ai-council-capacitor/0.6.0");
   assert.match(calls[0].options.headers["PostHog-Request-Id"], /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
   assert.equal(calls[0].options.headers["PostHog-Attempt"], "1");
-  assert.match(calls[0].options.headers["PostHog-Request-Timestamp"], /^\\d{4}-\\d{2}-\\d{2}T/);
+  assert.match(calls[0].options.headers["PostHog-Request-Timestamp"], /^\d{4}-\d{2}-\d{2}T/);
 
   const payload = JSON.parse(calls[0].options.body);
   assert.equal(typeof payload.created_at, "string");
@@ -155,13 +166,7 @@ test("a quota drop blocks all further events for the rest of the billing month",
   const localValues = new Map();
   const harness = createHarness(validConfig, {
     localValues,
-    fetchResponse: {
-      ok: true,
-      status: 200,
-      async json() {
-        return { results: { event: { result: "drop", details: "events_over_quota" } } };
-      }
-    }
+    fetchResponse: { result: "drop", details: "events_over_quota" }
   });
 
   assert.equal(harness.window.AICouncilTelemetry.capture("app opened"), true);
@@ -181,13 +186,7 @@ test("HTTP 402 also persists a monthly quota lock without retrying", async () =>
   const localValues = new Map();
   const harness = createHarness(validConfig, {
     localValues,
-    fetchResponse: {
-      ok: false,
-      status: 402,
-      async json() {
-        return {};
-      }
-    }
+    fetchResponse: { ok: false, status: 402 }
   });
 
   assert.equal(harness.window.AICouncilTelemetry.capture("app opened"), true);

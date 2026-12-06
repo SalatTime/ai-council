@@ -263,12 +263,16 @@ export async function runAppwriteCouncilJob({ jobId, store, executeCouncil, disp
     const cancelled = error?.message === "JOB_CANCELLED" ||
       latest.cancelRequested === true ||
       latest.status === "cancellation_requested";
+    const blocked = error?.message === "FREE_ONLY_BLOCKED" ||
+      error?.message === "APPWRITE_LIVE_DISPATCH_DISABLED";
+    const status = cancelled ? "cancelled" : blocked ? "blocked" : "failed";
     await store.updateJob(jobId, {
-      status: cancelled ? "cancelled" : "failed",
+      status,
       result: null,
-      publicError: cancelled ? null : "COUNCIL_EXECUTION_FAILED",
+      publicError: cancelled ? null :
+        blocked ? "NO_VERIFIED_FREE_PROVIDER" : "COUNCIL_EXECUTION_FAILED",
       updatedAt: new Date().toISOString(),
     }, { expectedVersion: latest.version });
-    return { started: true, status: cancelled ? "cancelled" : "failed" };
+    return { started: true, status };
   }
 }

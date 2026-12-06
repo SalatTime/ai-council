@@ -29,7 +29,7 @@ function isConflict(error) {
 
 function appwriteQueries() {
   const column = (value) => {
-    if (typeof value !== "string" || !/^\\$?[A-Za-z][A-Za-z0-9_$]*$/.test(value)) {
+    if (typeof value !== "string" || !/^\$?[A-Za-z][A-Za-z0-9_$]*$/.test(value)) {
       throw new TypeError("APPWRITE_QUERY_COLUMN_INVALID");
     }
     return value;
@@ -91,6 +91,8 @@ function jobData(row) {
     resultJson: row.result === undefined || row.result === null
       ? null : JSON.stringify(row.result),
     publicError: row.publicError ?? null,
+    workerClaimId: row.workerClaimId ?? null,
+    workerLeaseUntilMs: row.workerLeaseUntilMs ?? 0,
   };
 }
 
@@ -200,7 +202,6 @@ export class AppwriteTablesStore {
     tablesDB,
     databaseId,
     tables,
-    permissionsForOwner,
     clock = () => Date.now(),
     query = appwriteQueries(),
   }) {
@@ -218,13 +219,12 @@ export class AppwriteTablesStore {
           "providerControls", "providerLocks"].some((key) => !validId(tables[key]))) {
       throw new TypeError("APPWRITE_TABLE_CONFIGURATION_INVALID");
     }
-    if (typeof permissionsForOwner !== "function" || typeof clock !== "function") {
+    if (typeof clock !== "function") {
       throw new TypeError("APPWRITE_TABLES_STORE_DEPENDENCIES_INVALID");
     }
     this.db = tablesDB;
     this.databaseId = databaseId;
     this.tables = Object.freeze({ ...tables });
-    this.permissionsForOwner = permissionsForOwner;
     this.clock = clock;
     this.q = query;
   }
@@ -277,6 +277,61 @@ export class AppwriteTablesStore {
     });
   }
 
+  async claimJobEvent({ jobId, now = this.clock(), leaseMs = 10 * 60 * 1000 } = {}) {
+    if (!validId(jobId) || !safeInteger(now, 1) ||
+        !safeInteger(leaseMs, 1) || leaseMs > 15 * 60 * 1000 ||
+        !globalThis.crypto?.randomUUID) {
+      throw new TypeError("APPWRITE_JOB_EVENT_CLAIM_INPUT_INVALID");
+    }
+    const current = await this.getJob(jobId);
+    if (!current) return { claimed: false, reason: "JOB_NOT_FOUND" };
+    if (current.status !== "queued" || current.cancelRequested === true) {
+      return { claimed: false, reason: "JOB_NOT_QUEUED" };
+    }
+    const leaseUntil = current.workerLeaseUntilMs ?? 0;
+    if (!safeInteger(leaseUntil) || leaseUntil > now) {
+      return { claimed: false, reason: "JOB_ALREADY_CLAIMED" };
+    }
+    const claimId = "w" + globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 31);
+    const nextLease = now + leaseMs;
+    if (!safeInteger(nextLease, now + 1)) {
+      throw new TypeError("APPWRITE_JOB_EVENT_CLAIM_LEASE_INVALID");
+    }
+
+    try {
+      await this.#transaction(async (transactionId) => {
+        await this.db.updateRows({
+          databaseId: this.databaseId,
+          tableId: this.tables.jobs,
+          queries: [
+            this.q.equal("$id", jobId),
+            this.q.equal("status", "queued"),
+            this.q.equal("cancelRequested", false),
+            this.q.equal("version", current.version),
+            this.q.lessThanEqual("workerLeaseUntilMs", now),
+          ],
+          data: {
+            workerClaimId: claimId,
+            workerLeaseUntilMs: nextLease,
+            version: current.version + 1,
+          },
+          transactionId,
+        });
+      });
+    } catch (error) {
+      if (isConflict(error)) return { claimed: false, reason: "JOB_ALREADY_CLAIMED" };
+      throw error;
+    }
+
+    const updated = await this.getJob(jobId);
+    if (!updated || updated.workerClaimId !== claimId ||
+        updated.workerLeaseUntilMs !== nextLease ||
+        updated.version !== current.version + 1) {
+      return { claimed: false, reason: "JOB_ALREADY_CLAIMED" };
+    }
+    return { claimed: true, claimId, job: updated };
+  }
+
   async createJob(row, { idempotencyKey } = {}) {
     if (!row || !validId(row.$id) || typeof row.ownerId !== "string" ||
         !row.ownerId || typeof row.prompt !== "string" ||
@@ -284,13 +339,10 @@ export class AppwriteTablesStore {
         row.confirmedPublic !== true) {
       throw new TypeError("APPWRITE_JOB_ROW_INVALID");
     }
-    const permissions = await this.permissionsForOwner(row.ownerId);
-    if (!Array.isArray(permissions) || permissions.length === 0 ||
-        permissions.some((permission) =>
-          typeof permission !== "string" ||
-          !/^read\("user:[A-Za-z0-9._-]{1,36}"\)$/.test(permission))) {
-      throw new Error("APPWRITE_OWNER_READ_PERMISSION_INVALID");
-    }
+    // The OIDC subject is not an Appwrite User ID. Until a secure,
+    // separately verified OIDC-to-Appwrite identity bridge exists, keep
+    // every job row private and mediate reads through this authenticated API.
+    const permissions = [];
 
     let idempotencyRowId = null;
     if (idempotencyKey !== undefined && idempotencyKey !== null) {
@@ -483,7 +535,6 @@ export class AppwriteTablesStore {
           rowId: quotaWindowId,
           column: "allocatedRequests",
           value: 1,
-          min: 0,
           max: quota.requestLimit,
           transactionId,
         });
@@ -493,7 +544,6 @@ export class AppwriteTablesStore {
           rowId: quotaWindowId,
           column: "allocatedUnits",
           value: estimatedUnits,
-          min: 0,
           max: quota.unitLimit,
           transactionId,
         });
@@ -593,7 +643,6 @@ export class AppwriteTablesStore {
           rowId: lockId,
           column: "settleAllowed",
           value: 1,
-          min: 0,
           max: 1,
           transactionId,
         });
@@ -703,7 +752,6 @@ export class AppwriteTablesStore {
             rowId: reservation.quotaWindowId,
             column: "allocatedUnits",
             value: delta,
-            min: 0,
             max: quota.unitLimit,
             transactionId,
           });

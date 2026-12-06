@@ -9,6 +9,7 @@ export const APPWRITE_PILOT_TABLES = Object.freeze({
   reservations: "reservations",
   providerControls: "provider_controls",
   providerLocks: "provider_locks",
+  providerModels: "provider_models",
 });
 
 const column = (key, type, size, required = true) => Object.freeze({
@@ -35,6 +36,8 @@ export const APPWRITE_PILOT_SCHEMA = Object.freeze([
       column("progressJson", "longtext", undefined, false),
       column("resultJson", "longtext", undefined, false),
       column("publicError", "varchar", 128, false),
+      column("workerClaimId", "varchar", 36, false),
+      column("workerLeaseUntilMs", "bigint"),
     ]),
     indexes: Object.freeze([
       { key: "jobs_owner_created", type: "key", attributes: ["ownerId", "createdAt"] },
@@ -128,6 +131,8 @@ export const APPWRITE_PILOT_SCHEMA = Object.freeze([
       column("cardRequired", "boolean"),
       column("cardPresent", "boolean"),
       column("dispatchHold", "boolean"),
+      column("privacyExceptionAcknowledged", "boolean"),
+      column("secretBindingName", "varchar", 64, false),
       column("dispatchEpoch", "bigint"),
       column("lastReservationCheckId", "varchar", 36, false),
       column("lastDispatchCheckId", "varchar", 36, false),
@@ -136,6 +141,30 @@ export const APPWRITE_PILOT_SCHEMA = Object.freeze([
     ]),
     indexes: Object.freeze([
       { key: "provider_controls_enabled", type: "key", attributes: ["enabled", "dispatchHold"] },
+    ]),
+  }),
+  Object.freeze({
+    id: "provider_models",
+    rowSecurity: true,
+    permissions: [],
+    columns: Object.freeze([
+      column("providerId", "varchar", 36),
+      column("adapterId", "varchar", 64),
+      column("authMode", "varchar", 24),
+      column("privacyMode", "varchar", 64),
+      column("modelId", "varchar", 256),
+      column("familyId", "varchar", 128),
+      column("quotaUnit", "varchar", 24),
+      column("inputUnitsPerToken", "bigint", undefined, false),
+      column("outputUnitsPerToken", "bigint", undefined, false),
+      column("priority", "integer"),
+      column("enabled", "boolean"),
+      column("supportsPublic", "boolean"),
+      column("rolesCsv", "varchar", 255),
+    ]),
+    indexes: Object.freeze([
+      { key: "provider_models_enabled", type: "key", attributes: ["enabled", "priority"] },
+      { key: "provider_models_provider", type: "key", attributes: ["providerId", "enabled"] },
     ]),
   }),
   Object.freeze({

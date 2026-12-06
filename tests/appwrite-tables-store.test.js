@@ -282,9 +282,7 @@ test("creates owner-readable job and idempotency record atomically", async () =>
   assert.equal(created.$id, "job-1");
   const job = await store.getJob("job-1");
   assert.equal(job.ownerId, "oidc-subject-1");
-  assert.deepEqual(db.table("jobs").get("job-1").$permissions, [
-    'read("user:appwrite-oidc-subject-1")',
-  ]);
+  assert.deepEqual(db.table("jobs").get("job-1").$permissions, []);
   assert.equal(db.table("idempotency").size, 1);
   await assert.rejects(
     store.createJob({ ...row, $id: "job-2" }, { idempotencyKey: "request-key-0001" }),
@@ -545,5 +543,126 @@ test("emits Appwrite TablesDB JSON query strings with column and values fields",
   assert.equal(
     db.table("quota_windows").get("quota-day-1").lastReservationCheckId,
     "reservation-json-query",
+  );
+});
+
+
+test("claims a new job event once using an atomic version and lease predicate", async () => {
+  const { db, store } = createStore();
+  await store.createJob({
+    $id: "job-event-1",
+    ownerId: "owner-1",
+    prompt: "public prompt",
+    status: "queued",
+    confirmedPublic: true,
+    cancelRequested: false,
+    version: 1,
+    createdAt: new Date(NOW).toISOString(),
+    updatedAt: new Date(NOW).toISOString(),
+  });
+  const first = await store.claimJobEvent({ jobId: "job-event-1", now: NOW });
+  assert.equal(first.claimed, true);
+  assert.equal(first.job.version, 2);
+  assert.equal(first.job.status, "queued");
+  assert.ok(first.job.workerClaimId);
+  assert.equal(first.job.workerLeaseUntilMs, NOW + 10 * 60 * 1000);
+
+  const duplicate = await store.claimJobEvent({ jobId: "job-event-1", now: NOW + 1 });
+  assert.deepEqual(duplicate, { claimed: false, reason: "JOB_ALREADY_CLAIMED" });
+  assert.equal(db.table("jobs").get("job-event-1").version, 2);
+});
+
+test("expired event leases can be reclaimed, but cancelled and missing jobs cannot", async () => {
+  const { store } = createStore();
+  await store.createJob({
+    $id: "job-event-expired",
+    ownerId: "owner-1",
+    prompt: "public prompt",
+    status: "queued",
+    confirmedPublic: true,
+    cancelRequested: false,
+    version: 1,
+    createdAt: new Date(NOW).toISOString(),
+    updatedAt: new Date(NOW).toISOString(),
+  });
+  const first = await store.claimJobEvent({ jobId: "job-event-expired", now: NOW, leaseMs: 1_000 });
+  assert.equal(first.claimed, true);
+  const reclaimed = await store.claimJobEvent({ jobId: "job-event-expired", now: NOW + 1_001 });
+  assert.equal(reclaimed.claimed, true);
+  assert.equal(reclaimed.job.version, 3);
+
+  assert.deepEqual(
+    await store.claimJobEvent({ jobId: "missing-job", now: NOW }),
+    { claimed: false, reason: "JOB_NOT_FOUND" },
+  );
+});
+
+
+test("claims a new job event once using an atomic version and lease predicate", async () => {
+  const { db, store } = createStore();
+  await store.createJob({
+    $id: "job-event-1",
+    ownerId: "owner-1",
+    prompt: "public prompt",
+    status: "queued",
+    confirmedPublic: true,
+    cancelRequested: false,
+    version: 1,
+    createdAt: new Date(NOW).toISOString(),
+    updatedAt: new Date(NOW).toISOString(),
+  });
+  const first = await store.claimJobEvent({ jobId: "job-event-1", now: NOW });
+  assert.equal(first.claimed, true);
+  assert.equal(first.job.version, 2);
+  assert.equal(first.job.status, "queued");
+  assert.ok(first.job.workerClaimId);
+  assert.equal(first.job.workerLeaseUntilMs, NOW + 10 * 60 * 1000);
+
+  const duplicate = await store.claimJobEvent({ jobId: "job-event-1", now: NOW + 1 });
+  assert.deepEqual(duplicate, { claimed: false, reason: "JOB_ALREADY_CLAIMED" });
+  assert.equal(db.table("jobs").get("job-event-1").version, 2);
+});
+
+test("expired event leases can be reclaimed without creating a second job", async () => {
+  const { db, store } = createStore();
+  await store.createJob({
+    $id: "job-event-expired",
+    ownerId: "owner-1",
+    prompt: "public prompt",
+    status: "queued",
+    confirmedPublic: true,
+    cancelRequested: false,
+    version: 1,
+    createdAt: new Date(NOW).toISOString(),
+    updatedAt: new Date(NOW).toISOString(),
+  });
+  const first = await store.claimJobEvent({
+    jobId: "job-event-expired", now: NOW, leaseMs: 1_000,
+  });
+  assert.equal(first.claimed, true);
+  const reclaimed = await store.claimJobEvent({
+    jobId: "job-event-expired", now: NOW + 1_001,
+  });
+  assert.equal(reclaimed.claimed, true);
+  assert.equal(reclaimed.job.version, 3);
+  assert.notEqual(reclaimed.claimId, first.claimId);
+  assert.equal(db.table("jobs").size, 1);
+});
+
+test("event claims refuse missing, cancelled, and non-queued jobs", async () => {
+  const { store } = createStore([{
+    $id: "job-cancelled",
+    ownerId: "owner-1",
+    status: "cancellation_requested",
+    cancelRequested: true,
+    version: 1,
+  }]);
+  assert.deepEqual(
+    await store.claimJobEvent({ jobId: "missing", now: NOW }),
+    { claimed: false, reason: "JOB_NOT_FOUND" },
+  );
+  assert.deepEqual(
+    await store.claimJobEvent({ jobId: "job-cancelled", now: NOW }),
+    { claimed: false, reason: "JOB_NOT_QUEUED" },
   );
 });

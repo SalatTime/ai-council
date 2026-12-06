@@ -67,7 +67,7 @@ Appwrite Cloud يوفّر في الخطة المجانية مجموعة متكا
 ### تخزين البيانات
 
 - جدول `jobs`: المالك، الحالة، وقت الإنشاء/التحديث، مؤشر الإلغاء، النتيجة، ورمز idempotency.
-- جداول `provider_controls` و`quota_ledger` و`reservations`: نقل قواعد Free-Only الحالية دون إضعاف شروطها.
+- جداول `provider_controls` و`provider_models` و`quota_windows` و`reservations` و`provider_locks`: كتالوج خاص وحالة Free-Only والحصص والحجوزات.
 - جداول الأحداث/التقدم: لا تخزّن prompt أو أسرارًا أو بيانات شخصية غير لازمة.
 - استخدم Appwrite TablesDB transactions والعمليات الذرية مع unique IDs لمنع الحجوزات المكررة وتجاوز الحصص بالتوازي. يجب اختبار التعارضات والتزامن قبل قبول المسار.
 
@@ -76,7 +76,7 @@ Appwrite Cloud يوفّر في الخطة المجانية مجموعة متكا
 - لا يوجد Appwrite API key أو مزوّد key أو سر OIDC داخل ملفات الويب أو Android أو Git.
 - تخزّن الأسرار داخل Function secret environment variables فقط.
 - تظل المصادقة والتحقق من OIDC والتفويض على الخادم.
-- صلاحيات Realtime مقصورة على مالك المهمة؛ لا تستخدم `Role.any()` لسجلات المجلس الخاصة.
+- Realtime غير مفعّل في هذه المرحلة. صفوف jobs وجميع الجداول الداخلية بلا صلاحيات مباشرة؛ لا تستخدم `Role.any()` لسجلات المجلس الخاصة.
 - الإلغاء يتحقق قبل كل مرحلة وقبل كل dispatch خارجي. لا يمكن الادعاء بإيقاف طلب خارجي جارٍ ما لم يدعم المزود الإلغاء.
 - لا يستدعي المسار أي مزوّد حي افتراضيًا. يبقى registry على `UNKNOWN` أو `BILLING_RISK` حتى دليل حديث للحصة والمجانية والفوترة وموافقة بشرية واضحة.
 - لا يرسل النظام النص الكامل للمحادثة إلى خدمات استضافة أو ذكاء اصطناعي خارجية لأغراض التطوير أو التحليل.
@@ -148,3 +148,41 @@ schema.js وصف مراجعة وإعداد وليس migration ينفّذ نفس�
 يعتمد المحول على واجهات createTransaction وcreateRow وupdateRows وincrementRowColumn وdecrementRowColumn وdeleteRow وupdateTransaction. تدعم معاملات TablesDB العمليات المرحلية والتغييرات الذرية مع كشف تعارض الصفوف، والحد المعلن للخطة Free هو 100 عملية للمعاملة الواحدة: https://appwrite.io/docs/products/databases/tablesdb/transactions. وتُضبط صلاحيات الصفوف من جهة الخادم وفق وثائق Appwrite: https://appwrite.io/docs/advanced/security/permissions.
 
 **قرار الاستضافة لم يتغير:** لا ربط بحساب أو قاعدة حية، لا نشر، لا نقل بيانات، لا أسرار، ولا تفعيل مزود. يبقى Cloudflare دون تغيير إلى أن يمر اختبار staging حقيقي وتثبت الخطة المجانية بلا بطاقة أو فوترة ويختار المالك الانتقال.
+
+
+---
+
+## Functions API وWorker — تنفيذ محلي مع بوابة تعطيل حي
+
+أُضيفت نقطتا دخول Node.js منفصلتان:
+- platform/appwrite-free-pilot/api-entrypoint.js — API Function للإنشاء والقراءة والإلغاء.
+- platform/appwrite-free-pilot/worker-entrypoint.js — Event-only worker لمهمة جديدة من TablesDB.
+- platform/appwrite-free-pilot/function-runtime.js — التحقق من المشغّل، OIDC، اتصال TablesDB، وربط محرك المجلس.
+
+### Function API
+
+يستخدم API Function التحقق الحالي createOidcAuthenticator مع issuer وaudience وJWKS وقوائم subjects وclient IDs. لا يثق في ownerId أو providerId أو modelId أو quotaWindowId المرسلة من المتصفح. يجب إعداد Execute access على Any لاستخدام OIDC الخارجي الخاص بالتطبيق؛ هذا لا يعني قبول المستخدم دون رمز صحيح. يمنح Function dynamic key بأقل scopes اللازمة للجداول المحددة فقط. الصفوف خاصة ولا تُقرأ من المتصفح مباشرة.
+
+متغيرات البيئة المطلوبة تشمل APPWRITE_DATABASE_ID وOIDC_ISSUER وOIDC_AUDIENCE وOIDC_JWKS_URL وOIDC_ALLOWED_SUBJECTS وOIDC_ALLOWED_CLIENT_IDS، ومعرفات الجداول APPWRITE_*_TABLE_ID. تؤخذ مفاتيح Appwrite من headers أو function environment server-side ولا تُسجل.
+
+### Event-only worker
+
+يجب أن يكون Execute access فارغًا تمامًا. أضف Event واحدًا من شكل:
+tablesdb.DATABASE_ID.tables.JOBS_TABLE_ID.rows.*.create
+
+يرفض العامل أي تشغيل غير event trigger، ويطابق x-appwrite-event مع database/table/row ID، ويتأكد أن $id في body يطابق الحدث. ثم يقرأ المهمة من قاعدة البيانات ويطالب بها بمعاملة ذرية باستخدام version وworkerClaimId وworkerLeaseUntilMs. تكرار تسليم الحدث لا ينتج معالجة مكررة قبل انتهاء lease.
+
+### الربط مع محرك المجلس
+
+يستدعي العامل محرك createAppwriteCouncilEngine الذي يعيد استخدام createCouncilGateway وcreateCouncilOrchestrator الحاليين، ولا ينشئ مسار dispatch موازيًا. يُنشأ internal authenticator محدود بالعامل وبمالك المهمة المخزّن؛ لا يُحفظ Bearer token الخاص بالمستخدم في الصفوف. يحدّث العامل تقدم المرحلة في المهمة، ويفحص الإلغاء قبل كل طلب مرحلة.
+
+لكن liveDispatchEnabled=false وfreePlanVerified=false ثابتتان داخل هذا الـ pilot، ومستودع المزوّد يعيد صفر مرشحين، وregistry الافتراضي يحتوي disabled adapters فقط. لذلك تصل المهمة إلى محرك المجلس الداخلي، ثم تنتهي blocked برسالة NO_VERIFIED_FREE_PROVIDER قبل أي طلب نموذج. هذا مسار تحقق للربط، وليس تشغيلًا حيًا للنماذج.
+
+**قيود معروفة:** لا توجد هوية Appwrite user مرتبطة بـOIDC subject، لذلك لا direct row permissions ولا Realtime subscriptions؛ كل القراءة تتم عبر API الموثّق. لم يتم إنشاء Functions أو الجداول أو Events أو API scopes في حساب فعلي، ولم يتم نشر أي شيء. Cloudflare لا يزال المسار الحالي.
+
+المراجع الرسمية:
+- REST وQuery JSON: https://appwrite.io/docs/apis/rest
+- TablesDB endpoints: https://appwrite.io/docs/references/cloud/server-rest/tablesDB
+- Transactions وحد الخطة Free: https://appwrite.io/docs/products/databases/tablesdb/transactions
+- Function triggers وdynamic key: https://appwrite.io/docs/products/functions/develop
+- Event execution: https://appwrite.io/docs/products/functions/execute

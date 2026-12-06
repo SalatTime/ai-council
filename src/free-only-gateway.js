@@ -506,7 +506,7 @@ export function createCouncilGateway(deps) {
               title: source.title.slice(0, 240),
             })),
         } : {}),
-        ...(validation.value.role === "search" ? {
+        ...(validation.value.role === "search" && candidate.privacyMode === "emergency_public_query_only" ? {
           searchPrivacy: {
             dataClassification: "PUBLIC_SEARCH_QUERY",
             queryMinimized: true,

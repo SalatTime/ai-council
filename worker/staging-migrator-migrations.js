@@ -423,6 +423,7 @@ export async function verifyFinalSchema(db) {
   }
   try {
     await db.prepare("SELECT privacy_exception_acknowledged FROM provider_controls LIMIT 0").all();
+    await db.prepare("SELECT privacy_mode FROM provider_models LIMIT 0").all();
   } catch {
     throw new Error("STAGING_PROVIDER_PRIVACY_EXCEPTION_SCHEMA_MISSING");
   }

@@ -112,3 +112,21 @@ test("new auth-mode migration preserves API-key defaults and pins the binding ad
   assert.match(sql, /cloudflare_ai_binding/);
   assert.match(sql, /PROVIDER_AUTH_MODE_ADAPTER_MISMATCH/);
 });
+
+test("Cloudflare candidate migration seeds only a quarantined disabled candidate", async () => {
+  const sql = await readFile(
+    new URL("../migrations/0012_cloudflare_workers_ai_candidate.sql", import.meta.url),
+    "utf8",
+  );
+  assert.match(sql, /INSERT OR IGNORE INTO provider_controls/);
+  assert.match(sql, /INSERT OR IGNORE INTO provider_models/);
+  assert.match(sql, /'cloudflare-workers-ai',\s*'BILLING_RISK',\s*0,\s*0,\s*0,\s*NULL,\s*0,\s*0,\s*NULL,\s*0,\s*0,\s*0,\s*0,\s*0,\s*1,/);
+  assert.match(sql, /'@cf\/zai-org\/glm-4\.7-flash'/);
+  assert.match(sql, /'analysis,critique,alternative,answer'/);
+  assert.doesNotMatch(sql, /analysis,critique,alternative,answer,search/);
+  assert.match(sql, /'micro_neurons'/);
+  assert.match(sql, /5500,\s*36400/);
+  assert.match(sql, /'cloudflare_ai_binding'/);
+  assert.match(sql, /'standard'/);
+  assert.doesNotMatch(sql, /provider_quota_windows/i);
+});

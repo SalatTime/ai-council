@@ -23,6 +23,7 @@ test("composer includes Normal, DeepThink, local attachment, disabled Voice and 
   assert.match(html, /data-mode="normal"/);
   assert.match(html, /data-mode="deepthink"/);
   assert.match(html, /id="command-files"/);
+  assert.match(html, /id="command-attach-button"/);
   assert.match(html, /command-voice[^>]*disabled/);
   assert.match(html, /id="command-form"/);
 });

@@ -105,6 +105,28 @@ test("emergency search candidates require the explicit public-query exception fl
   ]);
 });
 
+test("Groq emergency privacy mode does not block its standard public reasoning roles", async () => {
+  const db = new FakeD1();
+  db.rows = [{
+    providerId: "groq",
+    adapterId: "groq-chat-completions",
+    authMode: "api_key",
+    modelId: "openai/gpt-oss-20b",
+    familyId: "openai-gpt-oss-20b",
+    privacyMode: "emergency_public_query_only",
+    windowId: "groq-free-quota-window",
+  }];
+  const repo = new D1ProviderRepository(db);
+  const candidates = await repo.selectCandidates({
+    role: "analysis",
+    dataClassification: "PUBLIC",
+    now: NOW,
+  });
+  assert.equal(candidates[0].providerId, "groq");
+  assert.equal(candidates[0].privacyMode, "emergency_public_query_only");
+  assert.match(db.last.sql, /\? = 'PUBLIC' AND m\.supports_public = 1/);
+});
+
 test("provider snapshot maps storage state into the free-only dispatch guard", async () => {
   const db = new FakeD1();
   db.row = {

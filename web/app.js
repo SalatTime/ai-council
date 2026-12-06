@@ -243,11 +243,36 @@ function updateCouncilAvailability() {
 
   if (councilRunning) return;
   if (!available) {
-    if (councilConnectionChip) councilConnectionChip.textContent = "بانتظار Auth0 وStaging";
-    if (councilConnectionTitle) councilConnectionTitle.textContent = "الاتصال مقفل افتراضيًا";
+    const endpointReady = Boolean(
+      window.AICouncilStream &&
+      typeof window.AICouncilStream.isConfigured === "function" &&
+      window.AICouncilStream.isConfigured()
+    );
+    const auth = window.AICouncilAuth;
+    const authReady = Boolean(auth && typeof auth.isConfigured === "function" && auth.isConfigured());
+    const authenticated = Boolean(authReady && typeof auth.isAuthenticated === "function" && auth.isAuthenticated());
+
+    if (councilConnectionChip) {
+      councilConnectionChip.textContent = !endpointReady
+        ? "بانتظار Staging"
+        : !authReady
+          ? "بانتظار Auth0"
+          : !authenticated
+            ? "سجّل الدخول"
+            : "التحقق من الجلسة";
+    }
+    if (councilConnectionTitle) {
+      councilConnectionTitle.textContent = !endpointReady
+        ? "عنوان الخادم التجريبي غير مهيأ"
+        : !authReady
+          ? "مصادقة Auth0 غير مهيأة"
+          : !authenticated
+            ? "سجّل الدخول قبل بدء المداولة"
+            : "جلسة الدخول لم تجتز فحص الصلاحية بعد";
+    }
     if (councilConnectionDescription) {
       councilConnectionDescription.textContent =
-        "يلزم إعداد Worker التجريبي ومصادقة Auth0 أولًا. لا يوجد إرسال قبل اكتمالهما.";
+        "لا يبدأ الإرسال إلا عند اكتمال إعداد HTTPS وAuth0 ووجود رمز دخول صالح لمدة كافية، مع تأكيد أن السؤال عام.";
     }
   } else {
     if (councilConnectionChip) councilConnectionChip.textContent = "المصادقة متاحة";
@@ -533,6 +558,12 @@ if (startCouncilButton) {
         councilStatus.textContent = "انتهى التدفق دون اكتمال";
       } else if (councilStatus && code !== "CANCELLED") {
         councilStatus.textContent = "فشل الاتصال";
+      }
+      if (code === "AUTH0_LOGIN_REQUIRED" || code === "AUTH0_TOKEN_UNAVAILABLE" || code === "AUTH_REQUIRED") {
+        if (window.AICouncilAuth) {
+          // The token is no longer safe for a complete multi-stage session.
+          await refreshAuthStatus();
+        }
       }
       if (councilFeedback && councilFeedback.dataset.kind !== "error") {
         setCouncilFeedback(councilErrorMessages[code] || ("لم تكتمل الجلسة: " + code), "error");

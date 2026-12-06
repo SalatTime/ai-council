@@ -13,18 +13,22 @@ const TABLES = {
 };
 
 function parseQuery(query) {
-  const match = query.match(/^([A-Za-z]+)\("([^"]+)"(?:,(.*))?\)$/);
-  if (!match) {
-    const order = query.match(/^orderAsc\("([^"]+)"\)$/);
-    if (order) return { type: "orderAsc", field: order[1] };
-    const limit = query.match(/^limit\((\d+)\)$/);
-    if (limit) return { type: "limit", value: Number(limit[1]) };
-    throw new Error("FAKE_QUERY_INVALID: " + query);
+  let parsed;
+  try {
+    parsed = JSON.parse(query);
+  } catch {
+    throw new Error("APPWRITE_JSON_QUERY_REQUIRED");
+  }
+  if (!parsed || typeof parsed !== "object" ||
+      typeof parsed.method !== "string" ||
+      (parsed.column !== undefined && typeof parsed.column !== "string") ||
+      (parsed.values !== undefined && !Array.isArray(parsed.values))) {
+    throw new Error("FAKE_APPWRITE_QUERY_INVALID");
   }
   return {
-    type: match[1],
-    field: match[2],
-    value: match[3] === undefined ? undefined : JSON.parse(match[3]),
+    type: parsed.method,
+    field: parsed.column,
+    value: parsed.values,
   };
 }
 
@@ -34,8 +38,8 @@ function matches(row, queries) {
     const value = row[query.field];
     if (query.type === "equal") return query.value.includes(value);
     if (query.type === "isNull") return value === null || value === undefined;
-    if (query.type === "lessThanEqual") return value <= query.value;
-    if (query.type === "greaterThan") return value > query.value;
+    if (query.type === "lessThanEqual") return value <= query.value[0];
+    if (query.type === "greaterThan") return value > query.value[0];
     if (query.type === "orderAsc" || query.type === "limit") return true;
     throw new Error("FAKE_QUERY_TYPE_UNSUPPORTED");
   });
@@ -515,4 +519,31 @@ test("dispatch-start and pre-dispatch release cannot both consume the same lock"
     assert.equal(quota.allocatedRequests, 1);
     assert.equal(quota.allocatedUnits, 10);
   }
+});
+
+
+test("emits Appwrite TablesDB JSON query strings with column and values fields", async () => {
+  const { store, db } = seededStore();
+  await store.reserve({
+    providerId: "provider-1",
+    windowId: "day-1",
+    quotaWindowId: "quota-day-1",
+    reservationId: "reservation-json-query",
+    estimatedTokens: 10,
+    modelId: "m",
+    familyId: "f",
+    now: NOW,
+  });
+  const providerUpdate = db.transactions.size;
+  assert.equal(providerUpdate, 0);
+  // Every query sent to the fake SDK must be valid JSON in Appwrite's
+  // { method, column?, values? } shape. The fake SDK rejects legacy syntax.
+  assert.equal(
+    db.table("provider_controls").get("provider-1").lastReservationCheckId,
+    "reservation-json-query",
+  );
+  assert.equal(
+    db.table("quota_windows").get("quota-day-1").lastReservationCheckId,
+    "reservation-json-query",
+  );
 });

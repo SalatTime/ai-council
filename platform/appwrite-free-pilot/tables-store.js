@@ -28,22 +28,32 @@ function isConflict(error) {
 }
 
 function appwriteQueries() {
-  const name = (value) => {
-    if (typeof value !== "string" || !/^\$?[A-Za-z][A-Za-z0-9_$]*$/.test(value)) {
-      throw new TypeError("APPWRITE_QUERY_ATTRIBUTE_INVALID");
+  const column = (value) => {
+    if (typeof value !== "string" || !/^\\$?[A-Za-z][A-Za-z0-9_$]*$/.test(value)) {
+      throw new TypeError("APPWRITE_QUERY_COLUMN_INVALID");
     }
-    return JSON.stringify(value);
+    return value;
   };
-  const values = (value) => JSON.stringify(Array.isArray(value) ? value : [value]);
+  const oneOrMany = (value) => Array.isArray(value) ? value : [value];
+  const encode = (method, values, field = undefined) => JSON.stringify({
+    method,
+    ...(field === undefined ? {} : { column: column(field) }),
+    ...(values === undefined ? {} : { values }),
+  });
   return Object.freeze({
-    equal: (attribute, value) => "equal(" + name(attribute) + "," + values(value) + ")",
-    lessThanEqual: (attribute, value) =>
-      "lessThanEqual(" + name(attribute) + "," + JSON.stringify(value) + ")",
-    greaterThan: (attribute, value) =>
-      "greaterThan(" + name(attribute) + "," + JSON.stringify(value) + ")",
-    isNull: (attribute) => "isNull(" + name(attribute) + ")",
-    limit: (value) => "limit(" + JSON.stringify(value) + ")",
-    orderAsc: (attribute) => "orderAsc(" + name(attribute) + ")",
+    // Appwrite TablesDB expects escaped JSON query strings, not the legacy
+    // function-call syntax used by older examples and unrelated SDKs.
+    equal: (field, value) => encode("equal", oneOrMany(value), field),
+    lessThanEqual: (field, value) => encode("lessThanEqual", [value], field),
+    greaterThan: (field, value) => encode("greaterThan", [value], field),
+    isNull: (field) => encode("isNull", undefined, field),
+    limit: (value) => {
+      if (!Number.isSafeInteger(value) || value < 1 || value > 5000) {
+        throw new TypeError("APPWRITE_QUERY_LIMIT_INVALID");
+      }
+      return encode("limit", [value]);
+    },
+    orderAsc: (field) => encode("orderAsc", undefined, field),
   });
 }
 

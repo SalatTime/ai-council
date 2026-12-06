@@ -7,6 +7,7 @@ import {
 } from "../src/d1-provider-repository.js";
 import { createAdapterRegistry, createDisabledAdapters } from "../src/provider-adapters.js";
 import { createCloudflareWorkersAIAdapter } from "../src/cloudflare-workers-ai-adapter.js";
+import { createGroqBrowserSearchAdapter } from "../src/groq-browser-search-adapter.js";
 
 export { createDisabledAdapters };
 
@@ -46,6 +47,8 @@ export async function handleWorkerRequest(request, env) {
     if (hasDatabase) {
       try {
         await env.DB.prepare("SELECT auth_mode FROM provider_models LIMIT 0").all();
+        await env.DB.prepare("SELECT privacy_exception_acknowledged FROM provider_controls LIMIT 0").all();
+        await env.DB.prepare("SELECT privacy_mode FROM provider_models LIMIT 0").all();
         await env.DB.prepare("SELECT reservation_id, status, created_at_ms, dispatch_started_at_ms FROM quota_reservations LIMIT 0").all();
         schemaReady = true;
       } catch {
@@ -102,12 +105,17 @@ export async function handleWorkerRequest(request, env) {
   const repository = new D1ProviderRepository(env.DB);
   const ledger = new D1QuotaLedger(env.DB);
 
-  const adapters = env.AI && typeof env.AI.run === "function"
-    ? createAdapterRegistry([{
+  const adapterEntries = [{
+    adapterId: "groq-browser-search",
+    adapter: createGroqBrowserSearchAdapter(),
+  }];
+  if (env.AI && typeof env.AI.run === "function") {
+    adapterEntries.push({
       adapterId: "cloudflare-workers-ai",
       adapter: createCloudflareWorkersAIAdapter(env.AI),
-    }])
-    : createAdapterRegistry([]);
+    });
+  }
+  const adapters = createAdapterRegistry(adapterEntries);
 
   const gateway = createCouncilGateway({
     authenticate,

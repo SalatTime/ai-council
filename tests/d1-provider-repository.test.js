@@ -64,7 +64,7 @@ test("candidate selection is server-filtered by role, verified free state and cu
   assert.match(db.last.sql, /q\.used_units \+ q\.reserved_units < q\.unit_limit/);
   assert.equal(candidates[0].quotaUnit, "tokens");
   assert.equal(candidates[0].inputUnitsPerToken, 1);
-  assert.deepEqual(db.last.values.slice(0, 5), ["analysis", NOW, NOW, NOW, NOW]);
+  assert.deepEqual(db.last.values.slice(0, 7), ["PUBLIC", "PUBLIC", "analysis", "analysis", NOW, NOW, NOW]);
 });
 
 test("candidate selection rejects non-public data and unknown roles", async () => {
@@ -77,6 +77,32 @@ test("candidate selection rejects non-public data and unknown roles", async () =
     repo.selectCandidates({ role: "analysis", dataClassification: "CONFIDENTIAL", now: NOW }),
     /Invalid candidate selection input/,
   );
+});
+
+test("emergency search candidates require the explicit public-query exception flag", async () => {
+  const db = new FakeD1();
+  db.rows = [{
+    providerId: "groq",
+    adapterId: "groq-browser-search",
+    authMode: "api_key",
+    modelId: "openai/gpt-oss-20b",
+    familyId: "openai-gpt-oss-20b",
+    privacyMode: "emergency_public_query_only",
+    windowId: "groq-free-quota-window",
+  }];
+  const repo = new D1ProviderRepository(db);
+  const candidates = await repo.selectCandidates({
+    role: "search",
+    dataClassification: "PUBLIC_SEARCH_QUERY",
+    now: NOW,
+  });
+  assert.equal(candidates[0].adapterId, "groq-browser-search");
+  assert.equal(candidates[0].privacyMode, "emergency_public_query_only");
+  assert.match(db.last.sql, /p\.privacy_exception_acknowledged = 1/);
+  assert.match(db.last.sql, /ORDER BY CASE WHEN m\.privacy_mode/);
+  assert.deepEqual(db.last.values.slice(0, 4), [
+    "PUBLIC_SEARCH_QUERY", "PUBLIC_SEARCH_QUERY", "search", "search",
+  ]);
 });
 
 test("provider snapshot maps storage state into the free-only dispatch guard", async () => {

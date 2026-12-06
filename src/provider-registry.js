@@ -105,6 +105,32 @@ export function validateProviderRegistry(registry, now = Date.now()) {
   }
 
   const policy = registry.policy;
+  const emergencyPrivacyFallback = policy?.emergencyPrivacyFallback;
+  if (emergencyPrivacyFallback !== undefined && (
+    emergencyPrivacyFallback.enabled !== true ||
+    emergencyPrivacyFallback.providerId !== "groq" ||
+    emergencyPrivacyFallback.searchSubprocessor !== "Exa" ||
+    emergencyPrivacyFallback.purpose !== "public_web_search_only" ||
+    emergencyPrivacyFallback.allowedDataClassification !== "PUBLIC_SEARCH_QUERY" ||
+    emergencyPrivacyFallback.maxQueryCharacters !== 512 ||
+    emergencyPrivacyFallback.allowPublicQueryDisclosureToSearchSubprocessor !== true ||
+    emergencyPrivacyFallback.allowPotentialRetentionOrProductImprovementUseIfApplicable !== true ||
+    emergencyPrivacyFallback.subprocessorDataUseTermsForGroqIntegration !== "not_independently_verified" ||
+    emergencyPrivacyFallback.sendFullPrompt !== false ||
+    emergencyPrivacyFallback.sendPersonalData !== false ||
+    emergencyPrivacyFallback.sendSensitiveData !== false ||
+    emergencyPrivacyFallback.sendConfidentialData !== false ||
+    emergencyPrivacyFallback.sendCredentialsOrSecrets !== false ||
+    emergencyPrivacyFallback.requireGroqZeroDataRetention !== true ||
+    emergencyPrivacyFallback.requireNoPaidPath !== true ||
+    emergencyPrivacyFallback.requireNoCard !== true ||
+    emergencyPrivacyFallback.requireFreshQuotaEvidence !== true ||
+    emergencyPrivacyFallback.requireHumanApproval !== true ||
+    emergencyPrivacyFallback.onlyWhenNoFullyCompliantSearchProviderExists !== true
+  )) {
+    errors.push("EMERGENCY_PRIVACY_FALLBACK_SCOPE_INVALID");
+  }
+
   if (
     !policy ||
     policy.freeOnly !== true ||

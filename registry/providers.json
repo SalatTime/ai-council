@@ -13,7 +13,29 @@
     "requireHumanApprovalForActivation": true,
     "activeProviderReviewDays": 7,
     "quotaMustBeFreshBeforeDispatch": true,
-    "failClosed": true
+    "failClosed": true,
+    "emergencyPrivacyFallback": {
+      "enabled": true,
+      "providerId": "groq",
+      "searchSubprocessor": "Exa",
+      "purpose": "public_web_search_only",
+      "allowedDataClassification": "PUBLIC_SEARCH_QUERY",
+      "maxQueryCharacters": 512,
+      "allowPublicQueryDisclosureToSearchSubprocessor": true,
+      "allowPotentialRetentionOrProductImprovementUseIfApplicable": true,
+      "subprocessorDataUseTermsForGroqIntegration": "not_independently_verified",
+      "sendFullPrompt": false,
+      "sendPersonalData": false,
+      "sendSensitiveData": false,
+      "sendConfidentialData": false,
+      "sendCredentialsOrSecrets": false,
+      "requireGroqZeroDataRetention": true,
+      "requireNoPaidPath": true,
+      "requireNoCard": true,
+      "requireFreshQuotaEvidence": true,
+      "requireHumanApproval": true,
+      "onlyWhenNoFullyCompliantSearchProviderExists": true
+    }
   },
   "allowedStatuses": [
     "VERIFIED_FREE",
@@ -29,17 +51,37 @@
       "providerId": "groq",
       "displayName": "Groq",
       "status": "BILLING_RISK",
-      "reason": "BILLING_RISK: Free tier exists, but published table shows Developer-tier base limits and exact organization limits are account-specific. Developer upgrade requires a valid payment method. Free quota and account signup/card conditions remain unverified.",
+      "reason": "BILLING_RISK / EMERGENCY SEARCH CANDIDATE: Groq documents a Free tier and requires a payment method to upgrade to Developer; GPT-OSS 20B supports built-in browser_search, which Groq says is powered by Exa. Groq's inference terms prohibit training on inputs/outputs, and all customers can enable Groq ZDR. However, exact Free-tier availability/rate limit for this model and browser-search billing behavior are account-specific and unverified. Exa's direct API privacy policy allows query use for product improvement/training, but it expressly excludes content processed as a business-customer processor; Groq's applicable Exa processor terms are not public/verified. Treat any Exa query disclosure and its possible retention/use as the one user-authorized emergency exception. Send ONLY a minimized PUBLIC_SEARCH_QUERY (max 512 chars); never full prompts, personal/sensitive/confidential data, code, credentials, or secrets. Keep quarantined until exact model/tool Free access, no-card/no-paid-path state, Groq ZDR, fresh quota, API key, staging, and human activation are verified.",
       "discoverySources": [
         {
-          "url": "https://console.groq.com/docs/rate-limits",
-          "discoveredAt": "2026-12-05",
-          "proofOfFreeAccess": false
+          "url": "https://console.groq.com/docs/billing-faqs",
+          "officialSource": true,
+          "checkedAt": "2026-12-06",
+          "proof": "Free tier exists; payment method is required to upgrade to Developer tier."
         },
         {
-          "url": "https://console.groq.com/docs/billing-faqs",
-          "discoveredAt": "2026-12-05",
-          "proofOfFreeAccess": false
+          "url": "https://console.groq.com/docs/your-data",
+          "officialSource": true,
+          "checkedAt": "2026-12-06",
+          "proof": "Groq inference does not retain customer data by default; all customers may enable ZDR."
+        },
+        {
+          "url": "https://console.groq.com/docs/tool-use/built-in-tools/browser-search",
+          "officialSource": true,
+          "checkedAt": "2026-12-06",
+          "proof": "GPT-OSS 20B supports browser_search; Groq says the tool is powered by Exa."
+        },
+        {
+          "url": "https://console.groq.com/docs/rate-limits",
+          "officialSource": true,
+          "checkedAt": "2026-12-06",
+          "proof": "Rate limits vary by plan and exact organization limits are shown in the account dashboard."
+        },
+        {
+          "url": "https://exa.ai/privacy-policy",
+          "officialSource": true,
+          "checkedAt": "2026-12-06",
+          "proof": "Direct Exa services may use Query Data for product improvement/training; the policy excludes processor data for business customers, so Groq's applicable terms are unverified."
         }
       ],
       "officialEvidence": []

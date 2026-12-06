@@ -51,6 +51,8 @@ test("runtime health is honest and diagnoses bindings and schema without provide
   assert.match(worker, /apiReady/);
   assert.match(worker, /disabled-until-configured/);
   assert.match(worker, /SELECT auth_mode FROM provider_models LIMIT 0/);
+  assert.match(worker, /SELECT privacy_exception_acknowledged FROM provider_controls LIMIT 0/);
+  assert.match(worker, /SELECT privacy_mode FROM provider_models LIMIT 0/);
   assert.match(worker, /quota-and-approval-gated/);
 });
 
@@ -65,4 +67,6 @@ test("staging deployment workflow is main-only and gated against paid paths", as
   assert.match(workflow, /staging-migrate\.yml/);
   assert.match(workflow, /wrangler\.staging-migrator\.toml/);
   assert.match(workflow, /wrangler\.staging\.toml/);
+  assert.match(workflow, /GROQ_API_KEY/);
+  assert.match(workflow, /secret put GROQ_API_KEY/);
 });

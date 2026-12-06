@@ -143,7 +143,7 @@ public final class CouncilAuthPlugin extends Plugin {
             boolean authenticated = manager.hasValidCredentials((long) MIN_TOKEN_TTL_SECONDS);
             notifyAuthenticationState(authenticated);
             return authenticated;
-        } catch (CredentialsManagerException | RuntimeException error) {
+        } catch (RuntimeException error) {
             loginInProgress = false;
             notifyAuthenticationState(false);
             return false;

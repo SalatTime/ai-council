@@ -80,7 +80,7 @@ export async function handleWorkerRequest(request, env) {
       adapterId: "cloudflare-workers-ai",
       adapter: createCloudflareWorkersAIAdapter(env.AI),
     }])
-    : createDisabledAdapters();
+    : createAdapterRegistry([]);
 
   const gateway = createCouncilGateway({
     authenticate,

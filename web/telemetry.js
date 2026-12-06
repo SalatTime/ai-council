@@ -140,7 +140,7 @@
     }
   }
 
-  function disableForQuotaMonth() {
+  function disableForCurrentMonth() {
     telemetryBlocked = true;
     try {
       window.localStorage.setItem(QUOTA_LOCK_KEY, currentBillingMonth());
@@ -184,7 +184,6 @@
         uuid: eventUuid,
         distinct_id: sessionId,
         timestamp,
-        session_id: sessionId,
         options: {
           process_person_profile: false
         },
@@ -216,11 +215,13 @@
       Promise.resolve(request)
         .then(async (response) => {
           if (!response || response.status === 402) {
-            disableForQuotaMonth();
+            disableForCurrentMonth();
             return;
           }
           if (!response.ok) {
-            telemetryBlocked = true;
+            // An unacknowledged request could have been accepted upstream.
+            // Persist a month lock so relaunching cannot replay it.
+            disableForCurrentMonth();
             return;
           }
 
@@ -228,7 +229,7 @@
           try {
             body = await response.json();
           } catch {
-            telemetryBlocked = true;
+            disableForCurrentMonth();
             return;
           }
 
@@ -238,12 +239,12 @@
           if (results.length !== 1 || results.some((result) => !result || result.result !== "ok" && result.result !== "warning")) {
             // A dropped/unknown result never triggers a retry. A drop may be
             // quota-related, so keep telemetry off for the rest of this month.
-            disableForQuotaMonth();
+            disableForCurrentMonth();
           }
         })
         .catch(() => {
-          // Network failures are not retried. Stop this session's telemetry.
-          telemetryBlocked = true;
+          // Delivery is ambiguous; lock telemetry across app restarts.
+          disableForCurrentMonth();
         })
         .finally(() => {
           requestInFlight = false;

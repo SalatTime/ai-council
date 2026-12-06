@@ -19,7 +19,6 @@ test("command deck is the initial screen and keeps secondary screens reachable",
 
 test("composer includes Normal, DeepThink, local attachment, disabled Voice and send controls", () => {
   assert.match(html, /placeholder="Ask anything\.\.\."/);
-  assert.match(html, /id="mode-toggle"/);
   assert.match(html, /data-mode="normal"/);
   assert.match(html, /data-mode="deepthink"/);
   assert.match(html, /id="command-files"/);

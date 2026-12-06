@@ -410,7 +410,8 @@ test("final staging schema requires auth_mode and both adapter-mismatch triggers
           }
           if (
             sql === "SELECT auth_mode FROM provider_models LIMIT 0" ||
-            sql === "SELECT privacy_exception_acknowledged FROM provider_controls LIMIT 0"
+            sql === "SELECT privacy_exception_acknowledged FROM provider_controls LIMIT 0" ||
+            sql === "SELECT privacy_mode FROM provider_models LIMIT 0"
           ) {
             return { success: true, results: [] };
           }
@@ -475,10 +476,13 @@ test("final staging schema fails closed when privacy exception migration is miss
                 name.startsWith("quota_reservations_") ? "trigger" : "table",
             })) };
           }
-          if (sql === "SELECT auth_mode FROM provider_models LIMIT 0") {
+          if (
+            sql === "SELECT auth_mode FROM provider_models LIMIT 0" ||
+            sql === "SELECT privacy_exception_acknowledged FROM provider_controls LIMIT 0"
+          ) {
             return { success: true, results: [] };
           }
-          throw new Error("no such column: privacy_exception_acknowledged");
+          throw new Error("no such column: privacy_mode");
         },
       };
     },
@@ -486,6 +490,43 @@ test("final staging schema fails closed when privacy exception migration is miss
   await assert.rejects(
     verifyFinalSchema(db),
     /STAGING_PROVIDER_PRIVACY_EXCEPTION_SCHEMA_MISSING/,
+  );
+});
+
+test("final staging schema fails closed when provider privacy mode is missing", async () => {
+  const names = [
+    "provider_controls", "provider_quota_windows", "quota_reservations",
+    "provider_models", "provider_audit_events", "d1_migrations",
+    "staging_migration_hashes", "provider_controls_free_only_insert",
+    "provider_controls_free_only_update", "quota_reservations_no_parallel_pending",
+    "quota_reservations_after_unknown_audit", "quota_reservations_validate_unit_settlement",
+    "quota_reservations_after_unit_overrun", "provider_models_auth_mode_insert",
+    "provider_models_auth_mode_update",
+  ];
+  const db = {
+    prepare(sql) {
+      return {
+        async all() {
+          if (sql.includes("sqlite_master")) {
+            return { success: true, results: names.map((name) => ({
+              name,
+              type: name.startsWith("provider_models_auth_mode") ||
+                name.startsWith("provider_controls_") ||
+                name.startsWith("quota_reservations_") ? "trigger" : "table",
+            })) };
+          }
+          if (
+            sql === "SELECT auth_mode FROM provider_models LIMIT 0" ||
+            sql === "SELECT privacy_exception_acknowledged FROM provider_controls LIMIT 0"
+          ) return { success: true, results: [] };
+          throw new Error("no such column: privacy_mode");
+        },
+      };
+    },
+  };
+  await assert.rejects(
+    verifyFinalSchema(db),
+    /STAGING_PROVIDER_PRIVACY_MODE_SCHEMA_MISSING/,
   );
 });
 

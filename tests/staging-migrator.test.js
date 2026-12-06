@@ -12,6 +12,7 @@ import {
   planMigrations,
   splitSqlStatements,
   validateMigrationSql,
+  verifyFinalSchema,
 } from "../worker/staging-migrator-migrations.js";
 import {
   createD1QueryBudget,
@@ -382,6 +383,70 @@ test("validates every committed project migration into D1 batch statements", asy
     assert.ok(statements.length > 0, name);
     assert.ok(statements.length <= 100, name);
   }
+});
+
+test("final staging schema requires auth_mode and both adapter-mismatch triggers", async () => {
+  const names = [
+    "provider_controls", "provider_quota_windows", "quota_reservations",
+    "provider_models", "provider_audit_events", "d1_migrations",
+    "staging_migration_hashes", "provider_controls_free_only_insert",
+    "provider_controls_free_only_update", "quota_reservations_no_parallel_pending",
+    "quota_reservations_after_unknown_audit", "quota_reservations_validate_unit_settlement",
+    "quota_reservations_after_unit_overrun", "provider_models_auth_mode_insert",
+    "provider_models_auth_mode_update",
+  ];
+  const db = {
+    prepare(sql) {
+      return {
+        async all() {
+          if (sql.includes("sqlite_master")) {
+            return { success: true, results: names.map((name) => ({
+              name,
+              type: name.startsWith("provider_models_auth_mode") ||
+                name.startsWith("provider_controls_") ||
+                name.startsWith("quota_reservations_") ? "trigger" : "table",
+            })) };
+          }
+          if (sql === "SELECT auth_mode FROM provider_models LIMIT 0") {
+            return { success: true, results: [] };
+          }
+          throw new Error("Unexpected schema verification query");
+        },
+      };
+    },
+  };
+  const result = await verifyFinalSchema(db);
+  assert.equal(result.providerAuthMode, "verified");
+});
+
+test("final staging schema fails closed when provider auth_mode is missing", async () => {
+  const names = [
+    "provider_controls", "provider_quota_windows", "quota_reservations",
+    "provider_models", "provider_audit_events", "d1_migrations",
+    "staging_migration_hashes", "provider_controls_free_only_insert",
+    "provider_controls_free_only_update", "quota_reservations_no_parallel_pending",
+    "quota_reservations_after_unknown_audit", "quota_reservations_validate_unit_settlement",
+    "quota_reservations_after_unit_overrun", "provider_models_auth_mode_insert",
+    "provider_models_auth_mode_update",
+  ];
+  const db = {
+    prepare(sql) {
+      return {
+        async all() {
+          if (sql.includes("sqlite_master")) {
+            return { success: true, results: names.map((name) => ({
+              name,
+              type: name.startsWith("provider_models_auth_mode") ||
+                name.startsWith("provider_controls_") ||
+                name.startsWith("quota_reservations_") ? "trigger" : "table",
+            })) };
+          }
+          throw new Error("no such column: auth_mode");
+        },
+      };
+    },
+  };
+  await assert.rejects(verifyFinalSchema(db), /STAGING_PROVIDER_AUTH_MODE_SCHEMA_MISSING/);
 });
 
 test("refuses migrations that alter migrator control tables or use transaction control", () => {

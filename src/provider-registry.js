@@ -114,6 +114,7 @@ export function validateProviderRegistry(registry, now = Date.now()) {
     emergencyPrivacyFallback.allowedDataClassification !== "PUBLIC_SEARCH_QUERY" ||
     emergencyPrivacyFallback.maxQueryCharacters !== 512 ||
     emergencyPrivacyFallback.allowQueryDataUseForProductImprovementAndTraining !== true ||
+    emergencyPrivacyFallback.allowExaQueryRetentionForPublicQueries !== true ||
     emergencyPrivacyFallback.sendFullPrompt !== false ||
     emergencyPrivacyFallback.sendPersonalData !== false ||
     emergencyPrivacyFallback.sendSensitiveData !== false ||

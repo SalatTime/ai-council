@@ -61,7 +61,7 @@
  
 ## ما لا يزال يمنع التشغيل الحي
 
-- لم تُضف بعد وحدة Auth0 Native/PKCE أو callback scheme إلى APK. يظل `window.AICouncilAuth` غير موجود، فيبقى زر البدء معطلًا.
+- أُضيفت وحدة Auth0 Native/PKCE وHTTPS callback إلى APK، لكن لم يُنشأ أو يُضبط Tenant/Native Application/API في حساب Auth0 بعد؛ تبقى متغيرات البناء فارغة، لذلك يظل `CouncilAuth` غير مهيأ ويبقى زر البدء معطلًا.
 - لم يُنشر Worker أو تطبّق Migration على D1؛ إعداد API runtime الافتراضي مطفأ.
 - لا توجد قراءة موثقة لحصة Cloudflare Free أو دليل موثوق على عدم وجود مسار دفع/auto-recharge في الحساب.
 - لذلك فإن وجود عميل SSE في الكود لا يعني أن الجلسات الحية متاحة. يلزم إنهاء Auth0 وStaging والتحقق من health قبل تفعيل متغيرات البناء.

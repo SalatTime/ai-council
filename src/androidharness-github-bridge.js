@@ -149,7 +149,8 @@ export function parseCommandComments(comments) {
 
 /**
  * Fetch the public Issue #45 inbox. This deliberately sends no Authorization
- * header. The caller owns durable cursor persistence and duplicate handling.
+ * header. The caller must durably process returned commands/rejections before
+ * persisting nextAfterCommentId as its new cursor.
  */
 export async function fetchInboxCommands({
   fetchImpl = globalThis.fetch,
@@ -199,11 +200,20 @@ export async function fetchInboxCommands({
     allComments.push(...comments);
     if (comments.length < PAGE_SIZE) {
       const parsed = parseCommandComments(allComments);
+      const lastSeenCommentId = allComments.reduce((latest, item) => {
+        const id = item?.id;
+        return Number.isSafeInteger(id) && id > latest ? id : latest;
+      }, afterCommentId ?? 0);
+
       return {
-        ...parsed,
         commands: parsed.commands.filter((item) =>
           afterCommentId === null || item.commentId > afterCommentId
         ),
+        rejected: parsed.rejected.filter((item) =>
+          item.commentId !== null &&
+          (afterCommentId === null || item.commentId > afterCommentId)
+        ),
+        nextAfterCommentId: lastSeenCommentId > 0 ? lastSeenCommentId : null,
       };
     }
   }

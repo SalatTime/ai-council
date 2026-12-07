@@ -144,3 +144,19 @@ test("frontend has getStatusText helper", () => {
 test("frontend stage number mapping covers all 4 stages", () => {
   assert.match(js, /\["analysis", "critique", "alternative", "answer"\]/);
 });
+
+test("frontend uses window.aiCouncilAuthTokenProvider for OIDC token", () => {
+  assert.match(js, /window\.aiCouncilAuthTokenProvider/);
+});
+
+test("frontend checks getToken function existence before calling", () => {
+  assert.match(js, /typeof window\.aiCouncilAuthTokenProvider\.getToken === "function"/);
+});
+
+test("frontend adds Authorization header when token is present", () => {
+  assert.match(js, /headers\.authorization = "Bearer " \+ token/);
+});
+
+test("frontend does not hardcode tokens in source", () => {
+  assert.doesNotMatch(js, /eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);
+});

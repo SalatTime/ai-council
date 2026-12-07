@@ -291,9 +291,12 @@ export function assessHourlyHeartbeatSequence(entries) {
     if (index > 0) {
       const previous = sorted[index - 1].heartbeat;
       const gap = Date.parse(current.scheduledFor) - Date.parse(previous.scheduledFor);
+      const actualStartGap = Date.parse(current.startedAt) - Date.parse(previous.startedAt);
       if (
         current.sequence !== previous.sequence + 1 ||
-        gap !== 60 * 60 * 1000
+        gap !== 60 * 60 * 1000 ||
+        actualStartGap < 45 * 60 * 1000 ||
+        actualStartGap > 75 * 60 * 1000
       ) {
         return { verified: false, reason: "NON_CONSECUTIVE_OR_NON_HOURLY_RUNS" };
       }

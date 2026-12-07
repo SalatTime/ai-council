@@ -162,7 +162,7 @@ test("Android activity delegates to the Capacitor bridge", async () => {
   assert.match(activity, /package com\.salattime\.aicouncil;/);
 });
 
-test("CI workflow builds a debug APK on a free GitHub-hosted runner without secrets", () => {
+test("CI workflow builds a debug APK ephemerally without artifact storage or secrets", () => {
   assert.match(workflow, /runs-on: ubuntu-latest/);
   assert.match(workflow, /pull_request:/);
   assert.match(workflow, /workflow_dispatch:/);
@@ -173,8 +173,9 @@ test("CI workflow builds a debug APK on a free GitHub-hosted runner without secr
   assert.match(workflow, /npm ci/);
   assert.match(workflow, /npm test/);
   assert.match(workflow, /assembleDebug/);
-  assert.match(workflow, /actions\/upload-artifact@/);
-  assert.match(workflow, /app-debug\.apk/);
+  assert.match(workflow, /sha256sum app\/build\/outputs\/apk\/debug\/app-debug\.apk/);
+  assert.doesNotMatch(workflow, /actions\/upload-artifact@/);
+  assert.match(workflow, /ephemeral runner/);
   assert.doesNotMatch(workflow, /secrets\./);
   assert.doesNotMatch(workflow, /cloudflare|wrangler|d1\b|migration|deploy/i);
 });

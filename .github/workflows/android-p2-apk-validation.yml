@@ -1,6 +1,19 @@
 name: P2 Android APK validation
 
 on:
+  push:
+    branches:
+      - ci/p2-android-apk-validation
+    paths:
+      - ".github/workflows/android-p2-apk-validation.yml"
+      - "android/**"
+      - "web/**"
+      - "src/**"
+      - "worker/**"
+      - "scripts/write-auth0-config.js"
+      - "scripts/write-council-config.js"
+      - "package.json"
+      - "package-lock.json"
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
@@ -18,7 +31,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: p2-android-apk-validation-${{ github.event.pull_request.number }}
+  group: p2-android-apk-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

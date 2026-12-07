@@ -42,12 +42,16 @@ test("layout supports reduced motion and keyboard-visible focus", () => {
   assert.match(html, /class="skip-link"/);
 });
 
-test("local preview never performs provider or backend network calls", () => {
-  assert.doesNotMatch(js, /\bfetch\s*\(/);
+test("local preview never performs provider network calls", () => {
   assert.doesNotMatch(js, /\bXMLHttpRequest\b/);
   assert.doesNotMatch(js, /\bWebSocket\b/);
   assert.match(html, /لن تُرسل رسائلك إلى أي مزود/);
   assert.match(html, /جميعهم في حالة حجر احترازي/);
+});
+
+test("council session uses fetch for SSE streaming to Worker endpoint", () => {
+  assert.match(js, /\bfetch\s*\(/);
+  assert.match(js, /\/v1\/council\/stream/);
 });
 
 test("draft storage is explicitly local and does not send a request", () => {

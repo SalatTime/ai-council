@@ -128,7 +128,7 @@
       </section>
 
       <section class="screen" data-screen-view="council" hidden>
-        <div class="page-heading"><div><p class="eyebrow">مساحة deliberation</p><h1>غرفة المجلس</h1><p class="page-subtitle">جهّز السؤال وشاهد كيف ستعمل مراحل المجلس عند اكتمال الربط.</p></div><span class="status-chip status-muted">غير متصل</span></div>
+        <div class="page-heading"><div><p class="eyebrow">مساحة deliberation</p><h1>غرفة المجلس</h1><p class="page-subtitle">جهّز السؤال وابدأ جلسة مداولة حقيقية عبر SSE.</p></div><span id="council-status-badge" class="status-chip status-muted">بانتظار الإدخال</span></div>
         <section class="cinematic-runway" aria-label="مراحل تنفيذ المجلس">
           <div class="runway-heading"><span>THE DELIBERATION SEQUENCE</span><span>لا توجد جلسة نشطة</span></div>
           <div class="runway-track">
@@ -138,25 +138,29 @@
             <article><span class="runway-index">04</span><b>تركيب القرار</b><small>بانتظار النتائج الحقيقية</small></article>
           </div>
         </section>
-        <div class="notice-banner"><span class="notice-icon">!</span><div><strong>إنشاء جلسة غير متاح بعد</strong><p>هذه الشاشة لا تستدعي نماذج ولا تنشئ جلسة خادمية. يمكنك حفظ مسودة السؤال محليًا على جهازك فقط.</p></div></div>
+        <div class="notice-banner"><span class="notice-icon">!</span><div><strong>يتطلب اتصالاً خلفيًا</strong><p>هذه الواجهة تتصل بـ <code>/v1/council/stream</code> على Worker الخادم. بدون Worker مُنشور ومفاتيح OIDC، ستفشل الجلسة. هذا متوقع في المعاينة المحلية.</p></div></div>
         <div class="council-layout">
           <section class="panel prompt-panel">
-            <div class="panel-heading"><div><p class="eyebrow">مسودة خاصة</p><h2>ما السؤال الذي تريد طرحه؟</h2></div><span class="local-only-tag">محلي فقط</span></div>
+            <div class="panel-heading"><div><p class="eyebrow">مسودة خاصة</p><h2>ما السؤال الذي تريد طرحه؟</h2></div><span class="local-only-tag">مسودة محلية</span></div>
             <label class="field-label" for="draft-prompt">السؤال أو المهمة</label>
-            <textarea id="draft-prompt" class="prompt-input" rows="8" maxlength="12000" placeholder="اكتب سؤالك هنا... لن يُرسل إلى أي محرك في هذه النسخة."></textarea>
-            <div class="field-footer"><span id="draft-count">0 / 12,000</span><span>المسودة لا تغادر متصفحك</span></div>
-            <div class="form-actions"><button class="primary-button" type="button" id="save-draft">حفظ المسودة محليًا</button><button class="secondary-button" type="button" id="clear-draft">مسح</button></div>
+            <textarea id="draft-prompt" class="prompt-input" rows="8" maxlength="12000" placeholder="اكتب سؤالك هنا... عند الضغط على بدء الجلسة، يُرسل إلى Worker الخادم."></textarea>
+            <div class="field-footer"><span id="draft-count">0 / 12,000</span><span>المسودة لا تغادر متصفحك إلا عند بدء الجلسة</span></div>
+            <div class="form-actions">
+              <button class="primary-button" type="button" id="save-draft">حفظ المسودة محليًا</button>
+              <button class="secondary-button" type="button" id="clear-draft">مسح</button>
+              <button class="primary-button" type="button" id="start-council" style="background: var(--green); border-color: var(--green);">بدء جلسة المجلس</button>
+              <button class="secondary-button" type="button" id="cancel-council" hidden>إلغاء الجلسة</button>
+            </div>
             <p class="inline-feedback" id="draft-feedback" role="status" aria-live="polite"></p>
           </section>
           <section class="panel">
-            <div class="panel-heading"><div><p class="eyebrow">تدفق المداولة</p><h2>كيف ستُدار الجلسة؟</h2></div></div>
-            <div class="stage-rail">
-              <div class="stage-item"><span>1</span><div><strong>آراء مستقلة</strong><small>كل عائلة تجيب أولًا بمفردها</small></div></div>
-              <div class="stage-item"><span>2</span><div><strong>نقد ومراجعة</strong><small>تبادل الاعتراضات دون محو الاختلاف</small></div></div>
-              <div class="stage-item"><span>3</span><div><strong>تحقق الأدلة</strong><small>مصادر وتواريخ ومستوى ثقة</small></div></div>
-              <div class="stage-item"><span>4</span><div><strong>قرار المجلس</strong><small>تصويت وتقرير نهائي مع المخالفات</small></div></div>
+            <div class="panel-heading"><div><p class="eyebrow">تدفق المداولة المباشر</p><h2>مراحل الجلسة</h2></div></div>
+            <div id="council-stages" class="council-stages-container"></div>
+            <div id="council-final-answer" class="panel" hidden style="margin-top: 16px;">
+              <div class="panel-heading"><div><p class="eyebrow">النتيجة</p><h2>إجابة المجلس النهائية</h2></div><span class="shield-mark">✓</span></div>
+              <div class="final-answer-text" style="white-space: pre-wrap; line-height: 1.8;"></div>
+              <p class="callout-muted" style="margin-top: 12px;">تم توليد هذه الإجابة عبر 4 مراحل متسلسلة مع حجز حصة مسبق لكل مرحلة. يتم الاحتفاظ بالاعتراضات والاختلافات.</p>
             </div>
-            <div class="callout-muted">لن تُعرض إجابة وهمية أو تصويت مصطنع. ستظهر نتائج كل محرك فقط بعد استدعائه واستلام رده فعليًا.</div>
           </section>
         </div>
       </section>

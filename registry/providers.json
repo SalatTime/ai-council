@@ -203,6 +203,62 @@
           "validUntil": "2026-12-13T01:35:00.000Z"
         }
       ]
+    },
+    {
+      "providerId": "tavily",
+      "displayName": "Tavily Researcher (Free)",
+      "status": "BILLING_RISK",
+      "reason": "BILLING_RISK / SEARCH CANDIDATE: Official Tavily pages say the Researcher plan is free with 1,000 API credits/month and no credit card, credits reset monthly, and exhausted credits stop requests until reset or upgrade. The Help Center says the account is not charged unless pay-as-you-go is turned on. Basic search costs 1 credit and advanced search 2. The privacy policy says Tavily may use portions of query data to improve future query responses and may share query data with third-party search index providers when its own index cannot retrieve. NOT VERIFIED: this account's plan, remaining credits, reset time, pay-as-you-go toggle, API key, spend lock, regional availability, and whether the current ledger can enforce a hard stop at 1,000 Tavily credits (the ledger supports only tokens/micro_neurons). Keep disabled and quarantined; no quota window; no network adapter wired. The owner's PUBLIC_SEARCH_QUERY exception permits only a generic public query of at most 512 characters; never send full prompts, personal/sensitive/confidential/internal research, source code, credentials, or secrets. Reject a suspicious query before dispatch and never log the raw query.",
+      "discoverySources": [
+        {
+          "url": "https://www.tavily.com/pricing",
+          "officialSource": true,
+          "checkedAt": "2026-12-07",
+          "proof": "Researcher: Free; 1,000 API credits/month; No credit card required. If monthly credits are exhausted, requests stop until credits reset or the account upgrades."
+        },
+        {
+          "url": "https://help.tavily.com/articles/8298987937-billing-credits-usage-limits",
+          "officialSource": true,
+          "checkedAt": "2026-12-07",
+          "proof": "Free Researcher plan includes 1,000 credits per month, needs no credit card, and will not charge unless pay-as-you-go is turned on; basic search uses 1 credit and advanced search uses 2."
+        },
+        {
+          "url": "https://docs.tavily.com/documentation/api-credits",
+          "officialSource": true,
+          "checkedAt": "2026-12-07",
+          "proof": "Basic Search costs 1 API credit per request; Advanced Search costs 2 API credits per request."
+        },
+        {
+          "url": "https://www.tavily.com/privacy",
+          "officialSource": true,
+          "checkedAt": "2026-12-07",
+          "proof": "Privacy Policy last updated November 24, 2025: Tavily may use portions of query data to improve responses to future queries and may share query data with third-party search index providers when its own index cannot retrieve."
+        }
+      ],
+      "officialEvidence": [],
+      "quarantine": {
+        "dispatchEnabled": false,
+        "networkAdapterEnabled": false,
+        "quotaWindowCreated": false,
+        "apiKeyStored": false,
+        "envSecretName": "TAVILY_API_KEY",
+        "allowedDataClassification": "PUBLIC_SEARCH_QUERY",
+        "maxQueryCharacters": 512,
+        "monthlyCreditAllowance": 1000,
+        "basicSearchCreditCost": 1,
+        "advancedSearchCreditCost": 2,
+        "hardStopAtMonthlyCreditsProven": false,
+        "payAsYouGoDisabledVerified": false,
+        "accountStateVerified": false,
+        "blockers": [
+          "LEDGER_QUOTA_UNIT_CREDITS_UNSUPPORTED",
+          "MONTHLY_1000_CREDIT_HARD_STOP_NOT_PROVEN",
+          "PAY_AS_YOU_GO_TOGGLE_AND_SPEND_LOCK_UNVERIFIED",
+          "ACCOUNT_PLAN_QUOTA_AND_RESET_UNVERIFIED",
+          "PRIVACY_QUERY_IMPROVEMENT_AND_THIRD_PARTY_INDEX_DISCLOSURE_UNRESOLVED",
+          "NO_QUOTA_WINDOW_OR_ACCOUNT_EVIDENCE"
+        ]
+      }
     }
   ]
 }

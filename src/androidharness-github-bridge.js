@@ -485,6 +485,7 @@ export async function fetchInboxCommands({
           item.commentId !== null &&
           (afterCommentId === null || item.commentId > afterCommentId)
         ),
+        hourlyAssessment: assessHourlyHeartbeatSequence(parsedHeartbeats.heartbeats),
         nextAfterCommentId: lastSeenCommentId > 0 ? lastSeenCommentId : null,
       };
     }

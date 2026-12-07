@@ -62,7 +62,7 @@ jobs:
           node-version: 24
           cache: npm
       - name: Set up JDK 21
-        uses: actions/setup-java@b6effb05e454b25005698d9161c4babbbce0c15c1 # v5.7.0
+        uses: actions/setup-java@b6effb05e454ff78f1a44aa3bb0819b8fc2bd8fd # v5.7.0
         with:
           distribution: temurin
           java-version: "21"
@@ -88,14 +88,11 @@ jobs:
           sha256sum "$apk"
           du -h "$apk"
           {
-            echo "### P2 Android debug APK validation"
-            echo "- Build: `BUILD SUCCESSFUL`"
-            echo "- Package: `com.salattime.aicouncil`"
-            echo "- Signature: verified by apksigner"
-            echo "- SHA-256:"
-            echo ""
-            echo "```"
+            printf '%s\n' '### P2 Android debug APK validation'
+            printf '%s\n' '- Build: SUCCESS' '- Package: com.salattime.aicouncil'
+            printf '%s\n' '- Signature: verified by apksigner' '- SHA-256:' ''
+            printf '%s\n' '```text'
             sha256sum "$apk"
-            echo "```"
-            echo "- Built on a temporary runner; not uploaded as an Actions artifact because account artifact-storage headroom is unverified."
+            printf '%s\n' '```'
+            printf '%s\n' '- Built on a temporary runner; not uploaded as an Actions artifact because account artifact-storage headroom is unverified.'
           } >> "$GITHUB_STEP_SUMMARY"

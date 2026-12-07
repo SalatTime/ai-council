@@ -15,6 +15,10 @@ const moreMenu = document.getElementById("mobile-more-menu");
 const moreToggle = document.getElementById("mobile-more-toggle");
 const toastRegion = document.getElementById("toast-region");
 
+// Council SSE state
+let councilEventSource = null;
+let councilSessionActive = false;
+
 function showToast(message) {
   if (!toastRegion) return;
   toastRegion.replaceChildren();
@@ -187,3 +191,240 @@ providerFilterButtons.forEach((button) => {
 
 const initialScreen = window.location.hash.replace("#", "");
 setActiveScreen(Object.prototype.hasOwnProperty.call(pageTitles, initialScreen) ? initialScreen : "home");
+
+// Initialize council UI when council screen is shown
+document.addEventListener("DOMContentLoaded", initCouncilUI);
+
+function initCouncilUI() {
+  const startButton = document.getElementById("start-council");
+  const cancelButton = document.getElementById("cancel-council");
+  const draftInput = document.getElementById("draft-prompt");
+
+  if (startButton) {
+    startButton.addEventListener("click", startCouncilSession);
+  }
+  if (cancelButton) {
+    cancelButton.addEventListener("click", cancelCouncilSession);
+  }
+}
+
+async function startCouncilSession() {
+  const draftInput = document.getElementById("draft-prompt");
+  const prompt = draftInput?.value?.trim();
+  if (!prompt) {
+    showToast("اكتب سؤالك أولاً قبل بدء الجلسة.");
+    return;
+  }
+
+  const startButton = document.getElementById("start-council");
+  const cancelButton = document.getElementById("cancel-council");
+  const statusBadge = document.getElementById("council-status-badge");
+  const stagesContainer = document.getElementById("council-stages");
+  const finalAnswer = document.getElementById("council-final-answer");
+
+  // Reset UI
+  if (stagesContainer) stagesContainer.innerHTML = "";
+  if (finalAnswer) finalAnswer.hidden = true;
+  if (finalAnswer) {
+    const textEl = finalAnswer.querySelector(".final-answer-text");
+    if (textEl) textEl.textContent = "";
+  }
+  if (statusBadge) {
+    statusBadge.textContent = "جاري الاتصال...";
+    statusBadge.className = "status-chip status-warning";
+  }
+  if (startButton) startButton.disabled = true;
+  if (cancelButton) cancelButton.hidden = false;
+
+  councilSessionActive = true;
+
+  try {
+    // Use relative URL for same-origin; in production this would be the Worker URL
+    const url = "/v1/council/stream";
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        // In production, add Authorization header from OIDC token
+      },
+      body: JSON.stringify({
+        prompt,
+        dataClassification: "PUBLIC",
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: "REQUEST_FAILED" }));
+      throw new Error(error.error || `HTTP ${response.status}`);
+    }
+
+    if (statusBadge) {
+      statusBadge.textContent = "الجلسة نشطة";
+      statusBadge.className = "status-chip";
+      statusBadge.style.background = "var(--green-soft)";
+      statusBadge.style.color = "var(--green)";
+    }
+
+    // Process SSE stream
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n\n");
+      buffer = lines.pop() || "";
+
+      for (const frame of lines) {
+        if (!frame.trim()) continue;
+        handleSSEFrame(frame, stagesContainer, finalAnswer);
+      }
+    }
+
+    // Process any remaining buffer
+    if (buffer.trim()) {
+      handleSSEFrame(buffer, stagesContainer, finalAnswer);
+    }
+
+  } catch (error) {
+    showToast("فشل بدء الجلسة: " + error.message);
+    if (statusBadge) {
+      statusBadge.textContent = "خطأ في الاتصال";
+      statusBadge.className = "status-chip status-risk";
+    }
+  } finally {
+    if (startButton) startButton.disabled = false;
+    if (cancelButton) cancelButton.hidden = true;
+    councilSessionActive = false;
+  }
+}
+
+function handleSSEFrame(frame, stagesContainer, finalAnswer) {
+  const eventMatch = frame.match(/^event: (.+)$/m);
+  const dataMatch = frame.match(/^data: (.+)$/m);
+
+  const event = eventMatch?.[1];
+  const data = dataMatch ? JSON.parse(dataMatch[1]) : null;
+
+  if (!event) return;
+
+  switch (event) {
+    case "session":
+      console.log("Council session started:", data);
+      break;
+
+    case "stage":
+      if (data.status === "started") {
+        addStageToUI(stagesContainer, data.id, data.label, "started");
+      } else if (data.status === "completed") {
+        updateStageInUI(stagesContainer, data.id, data);
+      }
+      break;
+
+    case "done":
+      if (finalAnswer) {
+        finalAnswer.hidden = false;
+        const textEl = finalAnswer.querySelector(".final-answer-text");
+        if (textEl) textEl.textContent = data.answer || "";
+      }
+      break;
+
+    case "error":
+      console.error("Council error:", data);
+      showToast("خطأ في المرحلة " + (data.failedStage || "غير معروفة") + ": " + data.code);
+      if (stagesContainer) {
+        const errorDiv = document.createElement("div");
+        errorDiv.className = "stage-error";
+        errorDiv.textContent = "⚠ " + data.code + (data.failedStage ? " (المرحلة: " + data.failedStage + ")" : "");
+        errorDiv.style.color = "var(--red)";
+        errorDiv.style.padding = "8px";
+        errorDiv.style.borderRadius = "8px";
+        errorDiv.style.background = "var(--red-soft)";
+        stagesContainer.appendChild(errorDiv);
+      }
+      break;
+  }
+}
+
+function addStageToUI(container, stageId, label, status) {
+  if (!container) return;
+
+  const stageDiv = document.createElement("div");
+  stageDiv.className = "council-stage-item";
+  stageDiv.dataset.stageId = stageId;
+  stageDiv.innerHTML = `
+    <div class="stage-header">
+      <span class="stage-badge">${getStageNumber(stageId)}</span>
+      <span class="stage-label">${label}</span>
+      <span class="stage-status status-${status}">${getStatusText(status)}</span>
+    </div>
+    <div class="stage-content" hidden></div>
+  `;
+  container.appendChild(stageDiv);
+}
+
+function updateStageInUI(container, stageId, data) {
+  if (!container) return;
+
+  const stageDiv = container.querySelector(`[data-stage-id="${stageId}"]`);
+  if (!stageDiv) return;
+
+  const statusEl = stageDiv.querySelector(".stage-status");
+  const contentEl = stageDiv.querySelector(".stage-content");
+
+  if (statusEl) {
+    statusEl.textContent = "مكتمل";
+    statusEl.className = "stage-status status-completed";
+  }
+  if (contentEl) {
+    contentEl.hidden = false;
+    contentEl.innerHTML = `
+      <div class="stage-engine">
+        <span class="engine-label">المحرك:</span>
+        <span class="engine-value">${data.engine?.providerId || "غير معروف"} / ${data.engine?.modelId || "غير معروف"}</span>
+      </div>
+      <div class="stage-usage">
+        <span class="usage-label">الاستخدام:</span>
+        <span class="usage-value">${data.usage?.inputTokens || 0} في / ${data.usage?.outputTokens || 0} خرج</span>
+      </div>
+      <div class="stage-answer">${data.answer || ""}</div>
+    `;
+  }
+}
+
+function getStageNumber(stageId) {
+  const stages = ["analysis", "critique", "alternative", "answer"];
+  const index = stages.indexOf(stageId);
+  return index >= 0 ? String(index + 1).padStart(2, "0") : "??";
+}
+
+function getStatusText(status) {
+  const texts = {
+    started: "جاري...",
+    completed: "مكتمل",
+  };
+  return texts[status] || status;
+}
+
+function cancelCouncilSession() {
+  if (councilEventSource) {
+    councilEventSource.close();
+    councilEventSource = null;
+  }
+  councilSessionActive = false;
+
+  const startButton = document.getElementById("start-council");
+  const cancelButton = document.getElementById("cancel-council");
+  const statusBadge = document.getElementById("council-status-badge");
+
+  if (startButton) startButton.disabled = false;
+  if (cancelButton) cancelButton.hidden = true;
+  if (statusBadge) {
+    statusBadge.textContent = "ملغاة";
+    statusBadge.className = "status-chip status-muted";
+  }
+  showToast("تم إلغاء الجلسة.");
+}

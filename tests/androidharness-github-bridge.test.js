@@ -451,3 +451,22 @@ test("heartbeat CLI rejects an invalid payload before any network request", asyn
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /heartbeat contains missing or unsupported fields/);
 });
+
+
+test("does not verify hourly cadence when actual execution starts drift beyond the allowed window", () => {
+  requireFunction(assessHourlyHeartbeatSequence, "assessHourlyHeartbeatSequence");
+  const firstPayload = heartbeatPayload(1, "2026-12-08T08:00:00.000Z");
+  const secondPayload = heartbeatPayload(2, "2026-12-08T09:00:00.000Z");
+  secondPayload.startedAt = "2026-12-08T09:20:15.000Z";
+  secondPayload.completedAt = "2026-12-08T09:21:00.000Z";
+  const first = parseHeartbeatComment(comment(
+    40, "SalatTime", heartbeatPrefix + JSON.stringify(firstPayload),
+  ));
+  const second = parseHeartbeatComment(comment(
+    41, "SalatTime", heartbeatPrefix + JSON.stringify(secondPayload),
+  ));
+  assert.deepEqual(
+    assessHourlyHeartbeatSequence([first, second]),
+    { verified: false, reason: "NON_CONSECUTIVE_OR_NON_HOURLY_RUNS" },
+  );
+});

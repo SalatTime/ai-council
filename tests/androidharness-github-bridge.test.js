@@ -246,9 +246,10 @@ test("bridge CLI requires exactly three ACK arguments and does not accept arbitr
     cwd: root,
     encoding: "utf8",
     timeout: 5_000,
-    env: { ...process.env, GITHUB_TOKEN: "" },
+    env: { ...process.env, GITHUB_TOKEN: "test-only-not-a-real-token" },
   });
   assert.equal(result.error, undefined);
   assert.notEqual(result.status, 0);
-  assert.doesNotMatch(result.stderr, /GITHUB_TOKEN=.*|token.*gh[pousr]_/i);
+  assert.match(result.stderr, /summary code is not allowlisted/);
+  assert.doesNotMatch(result.stderr, /test-only-not-a-real-token/);
 });

@@ -331,3 +331,63 @@ test("uses a bounded read-only parallelism limit", () => {
     item.taskId === "review-a" && item.reason === "READ_ONLY_CAPACITY_REACHED"
   ));
 });
+
+
+test("reports writer lease path overlap on path-segment boundaries", () => {
+  const overlapping = plan(snapshot({
+    tasks: [task("writer-child", "implementation", { ownedPaths: ["src/module/file.js"] })],
+    activeLeases: [{
+      taskId: "active-writer",
+      epoch: 7,
+      ownedPaths: ["src/module"],
+      expiresAt: "2026-12-07T14:01:00.000Z",
+    }],
+  }));
+  assert.equal(overlapping.blocked[0].reason, "WRITER_LEASE_ACTIVE");
+  assert.equal(overlapping.blocked[0].overlapsActiveLease, true);
+
+  const samePrefixButDifferentPath = plan(snapshot({
+    tasks: [task("writer-sibling", "implementation", { ownedPaths: ["src/module-old/file.js"] })],
+    activeLeases: [{
+      taskId: "active-writer",
+      epoch: 7,
+      ownedPaths: ["src/module"],
+      expiresAt: "2026-12-07T14:01:00.000Z",
+    }],
+  }));
+  assert.equal(samePrefixButDifferentPath.blocked[0].reason, "WRITER_LEASE_ACTIVE");
+  assert.equal(samePrefixButDifferentPath.blocked[0].overlapsActiveLease, false);
+});
+
+test("ignores expired writer leases when planning a new writer", () => {
+  const result = plan(snapshot({
+    tasks: [task("writer-after-expiry", "implementation")],
+    activeLeases: [{
+      taskId: "expired-writer",
+      epoch: 6,
+      ownedPaths: ["src/old.js"],
+      expiresAt: "2026-12-07T13:59:59.999Z",
+    }],
+  }));
+
+  assert.deepEqual(result.actions.map((action) => action.taskId), ["writer-after-expiry"]);
+});
+
+test("accounts for estimated units when planning tasks against one engine", () => {
+  const result = plan(snapshot({
+    engines: {
+      "engine-free": eligibleEngine({
+        quota: { ...eligibleEngine().quota, remainingUnits: 150 },
+      }),
+    },
+    tasks: [
+      task("analysis-a", "analysis", { estimatedUnits: 100 }),
+      task("review-a", "review", { estimatedUnits: 100 }),
+    ],
+  }));
+
+  assert.deepEqual(result.actions.map((action) => action.taskId), ["analysis-a"]);
+  assert.ok(result.blocked.some((item) =>
+    item.taskId === "review-a" && item.reason === "QUOTA_EXHAUSTED"
+  ));
+});

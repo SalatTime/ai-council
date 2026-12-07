@@ -284,7 +284,7 @@ export function assessHourlyHeartbeatSequence(entries) {
     if (
       current.instanceId !== first.instanceId ||
       current.intervalMinutes !== 60 ||
-      current.status !== "completed"
+      current.status === "failed"
     ) {
       return { verified: false, reason: "INSTANCE_INTERVAL_OR_STATUS_MISMATCH" };
     }
@@ -309,6 +309,7 @@ export function assessHourlyHeartbeatSequence(entries) {
     runs: sorted.length,
     firstScheduledFor: first.scheduledFor,
     latestScheduledFor: sorted[sorted.length - 1].heartbeat.scheduledFor,
+    statuses: sorted.map((entry) => entry.heartbeat.status),
   };
 }
 

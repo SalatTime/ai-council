@@ -101,11 +101,10 @@
 
 - TDD test-only commit: `0acd159a4ce93db19f31dd2059e4d6fe36c32724`; CI showed assertion-level failures for missing exports on Node 22 and 24, not syntax/import errors.
 - Bridge implementation, CLI, tests, package scripts, CI poll step, and Arabic integration guide are committed on the isolated feature branch.
-- Verified CI run before the final documentation cursor example update: [47846174054](https://github.com/SalatTime/ai-council/actions/runs/47846174054).
+- Latest CI run on the final plan/documentation commit: [47846463804](https://github.com/SalatTime/ai-council/actions/runs/47846463804).
 - Node 22: 252 tests passed, 0 failed; syntax check passed; local supervisor dry-run passed; public GitHub inbox polling passed; 47 SQLite quota tests passed; concurrency test passed.
 - Node 24: 252 tests passed, 0 failed; syntax check passed; local supervisor dry-run passed; public GitHub inbox polling passed; 47 SQLite quota tests passed; concurrency test passed.
-- The CI poll output retrieved owner command comment `7485679031` with action `status` and no rejected commands.
-- A second status command, comment `7485742339`, was posted after the documented Harness handoff instructions. A subsequent run is expected to pick it up.
+- The CI poll output retrieved both owner command comments `7485679031` and `7485742339`, each with action `status`, and reported no rejected commands.
 - Issue #45 still has no receipt authored by AndroidHarness. GitHub polling was performed by GitHub Actions, not by the Android device.
 - No local Harness source code was available to install the bridge into; no Android device connection, WorkManager schedule, model invocation, provider call, or agent dispatch was performed.
 - No credential, secret, billing setting, Cloudflare resource, production data, deployment, migration, merge, or main-branch change occurred.

@@ -112,6 +112,10 @@ test("fetches public inbox pages and applies the after-comment cursor", async ()
   assert.deepEqual(result.rejected.map((item) => item.commentId), [102]);
   assert.equal(result.rejected.some((item) => item.commentId === 99), false);
   assert.equal(result.nextAfterCommentId, 103);
+  assert.deepEqual(result.hourlyAssessment, {
+    verified: false,
+    reason: "TWO_OR_MORE_HEARTBEATS_REQUIRED",
+  });
   assert.equal(urls.length, 2);
   assert.ok(urls.every((item) => item.options.method === "GET"));
   assert.ok(urls.every((item) => !("authorization" in item.options.headers)));

@@ -24,6 +24,7 @@ https://github.com/SalatTime/ai-council/issues/45
 - rejected: أوامر غير صالحة.
 - heartbeats: نبضات دورية صالحة.
 - rejectedHeartbeats: نبضات غير صالحة.
+- hourlyAssessment: حالة التحقق من التسلسل. تبقى false حتى تتوفر نبضتان صالحتان على الأقل.
 - nextAfterCommentId: أكبر تعليق تمت رؤيته.
 
 على Harness أن يحفظ نتائج الأوامر والرفض والنبضات محليًا بصورة دائمة أولًا، ثم يحفظ nextAfterCommentId كآخر خطوة. لا يتقدم بالمؤشر قبل الحفظ.

@@ -241,12 +241,19 @@ async function startCouncilSession() {
   try {
     // Use relative URL for same-origin; in production this would be the Worker URL
     const url = "/v1/council/stream";
+    // Obtain OIDC token via secure auth token provider (never hardcoded)
+    const token = (window.aiCouncilAuthTokenProvider && typeof window.aiCouncilAuthTokenProvider.getToken === "function")
+      ? await window.aiCouncilAuthTokenProvider.getToken()
+      : null;
+    const headers = {
+      "content-type": "application/json",
+    };
+    if (token) {
+      headers.authorization = "Bearer " + token;
+    }
     const response = await fetch(url, {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        // In production, add Authorization header from OIDC token
-      },
+      headers,
       body: JSON.stringify({
         prompt,
         dataClassification: "PUBLIC",

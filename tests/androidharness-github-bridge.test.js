@@ -470,3 +470,23 @@ test("does not verify hourly cadence when actual execution starts drift beyond t
     { verified: false, reason: "NON_CONSECUTIVE_OR_NON_HOURLY_RUNS" },
   );
 });
+
+
+test("accepts a safely blocked cycle as evidence that the hourly scheduler ran", () => {
+  requireFunction(assessHourlyHeartbeatSequence, "assessHourlyHeartbeatSequence");
+  const firstPayload = heartbeatPayload(1, "2026-12-08T08:00:00.000Z");
+  firstPayload.status = "blocked";
+  firstPayload.summaryCode = "QUOTA_EXHAUSTED";
+  const secondPayload = heartbeatPayload(2, "2026-12-08T09:00:00.000Z");
+  secondPayload.status = "blocked";
+  secondPayload.summaryCode = "QUOTA_EXHAUSTED";
+  const first = parseHeartbeatComment(comment(
+    50, "SalatTime", heartbeatPrefix + JSON.stringify(firstPayload),
+  ));
+  const second = parseHeartbeatComment(comment(
+    51, "SalatTime", heartbeatPrefix + JSON.stringify(secondPayload),
+  ));
+  const result = assessHourlyHeartbeatSequence([first, second]);
+  assert.equal(result.verified, true);
+  assert.deepEqual(result.statuses, ["blocked", "blocked"]);
+});

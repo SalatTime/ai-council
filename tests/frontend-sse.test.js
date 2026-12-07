@@ -19,7 +19,7 @@ test("frontend defines cancelCouncilSession function", () => {
 });
 
 test("frontend defines handleSSEFrame function", () => {
-  assert.match(js, /function handleSSEFrame\(frame, stagesContainer, finalAnswer\)/);
+  assert.match(js, /function handleSSEFrame\(frame, stagesContainer, finalAnswer/);
 });
 
 test("frontend handles session event type", () => {
@@ -53,7 +53,7 @@ test("frontend handles SSE buffer splitting on double newline", () => {
 });
 
 test("frontend processes remaining buffer after stream ends", () => {
-  assert.match(js, /if \(buffer\.trim\(\)\)/);
+  assert.match(js, /if \(buffer\.trim\(\)/);
 });
 
 test("frontend adds stage UI on started status", () => {

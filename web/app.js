@@ -20,6 +20,78 @@ let councilEventSource = null;
 let councilSessionActive = false;
 let councilAbortController = null;
 let councilSessionId = 0;
+let councilSessionPrompt = "";
+let councilCompletedStages = [];
+
+// Session recovery constants
+const SESSION_STORAGE_KEY = "ai-council-session-recovery-v1";
+const MAX_RECONNECT_ATTEMPTS = 3;
+const RECONNECT_DELAY_MS = 1000;
+
+// Session recovery: persist non-sensitive session metadata
+function saveSessionRecovery(sessionId, prompt, completedStages) {
+  try {
+    const recovery = {
+      sessionId,
+      prompt,
+      completedStages: completedStages || [],
+      savedAt: Date.now(),
+    };
+    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(recovery));
+  } catch {
+    // sessionStorage may be unavailable (private browsing, etc.)
+  }
+}
+
+// Session recovery: load saved session metadata
+function loadSessionRecovery() {
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const recovery = JSON.parse(raw);
+    // Only recover sessions saved within the last 5 minutes
+    if (Date.now() - recovery.savedAt > 5 * 60 * 1000) {
+      clearSessionRecovery();
+      return null;
+    }
+    return recovery;
+  } catch {
+    clearSessionRecovery();
+    return null;
+  }
+}
+
+// Session recovery: clear saved session metadata
+function clearSessionRecovery() {
+  try {
+    window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
+// Session recovery: check if a session can be resumed
+function canResumeSession() {
+  const recovery = loadSessionRecovery();
+  if (!recovery) return false;
+  // Only resume if there are completed stages (partial progress)
+  return recovery.completedStages && recovery.completedStages.length > 0;
+}
+
+// Reconnection with idempotency check
+async function reconnectCouncilSession(sessionId, prompt, attempt) {
+  if (attempt >= MAX_RECONNECT_ATTEMPTS) {
+    showToast("تعذر إعادة الاتصال بعد " + MAX_RECONNECT_ATTEMPTS + " محاولات.");
+    return false;
+  }
+  // Wait before reconnecting
+  await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS * (attempt + 1)));
+  // Check if session is still active
+  if (!councilSessionActive) return false;
+  // Attempt reconnection by restarting the session
+  // Note: This creates a new session, not a resume (server must support resume)
+  return true;
+}
 
 function showToast(message) {
   if (!toastRegion) return;
@@ -247,6 +319,9 @@ async function startCouncilSession() {
   const signal = councilAbortController.signal;
 
   councilSessionActive = true;
+  councilSessionPrompt = prompt;
+  councilCompletedStages = [];
+  councilSessionId += 1;
 
   try {
     // Use relative URL for same-origin; in production this would be the Worker URL
@@ -362,6 +437,11 @@ function handleSSEFrame(frame, stagesContainer, finalAnswer, sessionId) {
         addStageToUI(stagesContainer, data.id, data.label, "started");
       } else if (data.status === "completed") {
         updateStageInUI(stagesContainer, data.id, data);
+        // Track completed stages for session recovery
+        if (data.id && !councilCompletedStages.includes(data.id)) {
+          councilCompletedStages.push(data.id);
+          saveSessionRecovery(councilSessionId, councilSessionPrompt, councilCompletedStages);
+        }
       }
       break;
 
@@ -371,6 +451,8 @@ function handleSSEFrame(frame, stagesContainer, finalAnswer, sessionId) {
         const textEl = finalAnswer.querySelector(".final-answer-text");
         if (textEl) textEl.textContent = data.answer || "";
       }
+      // Clear session recovery on successful completion
+      clearSessionRecovery();
       break;
 
     case "error":

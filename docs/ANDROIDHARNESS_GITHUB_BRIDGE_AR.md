@@ -19,7 +19,7 @@ npm run androidharness:poll
 أو بعد آخر تعليق عالجه Harness:
 
 ```sh
-node scripts/androidharness-github-bridge.mjs poll --after 7485679031
+node scripts/androidharness-github-bridge.mjs poll --after 7485371995
 ```
 
 يستخدم الاستطلاع GitHub REST API العام لقراءة تعليقات Issue #45، ولا يحتاج رمز GitHub. يجب على Harness حفظ أكبر comment ID تمت معالجته في تخزينه المحلي الدائم، ثم تمريره في --after لمنع إعادة تنفيذ الأوامر بعد إعادة التشغيل.

@@ -1,12 +1,14 @@
 import {
   fetchInboxCommands,
   postReceipt,
+  postHeartbeat,
 } from "../src/androidharness-github-bridge.js";
 
 const USAGE = [
   "Usage:",
   "  node scripts/androidharness-github-bridge.mjs poll [--after COMMENT_ID]",
   "  GITHUB_TOKEN=<local-token> node scripts/androidharness-github-bridge.mjs ack COMMENT_ID STATUS SUMMARY_CODE",
+  "  GITHUB_TOKEN=<local-token> node scripts/androidharness-github-bridge.mjs heartbeat '<JSON_PAYLOAD>'",
 ].join("\n");
 
 function fail(message, status = 1) {
@@ -61,6 +63,25 @@ if (args[0] === "poll") {
       }) + "\n");
     } catch (error) {
       fail(error instanceof Error ? error.message : "Receipt posting failed.");
+    }
+  }
+} else if (args[0] === "heartbeat") {
+  if (args.length !== 2) {
+    fail(USAGE, 2);
+  } else {
+    try {
+      const heartbeat = JSON.parse(args[1]);
+      const posted = await postHeartbeat({
+        token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN,
+        heartbeat,
+      });
+      process.stdout.write(JSON.stringify({
+        protocol: "androidharness-heartbeat-v1",
+        heartbeatPosted: true,
+        ...posted,
+      }) + "\n");
+    } catch (error) {
+      fail(error instanceof Error ? error.message : "Heartbeat posting failed.");
     }
   }
 } else {

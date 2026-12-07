@@ -38,17 +38,19 @@ if (args[0] === "poll") {
     }
   }
 } else if (args[0] === "ack") {
+  const commandId = Number(args[1]);
   if (
     args.length !== 4 ||
     !/^\d+$/.test(args[1]) ||
-    args[1].length > 15
+    !Number.isSafeInteger(commandId) ||
+    commandId <= 0
   ) {
     fail(USAGE, 2);
   } else {
     try {
       const receipt = await postReceipt({
         token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN,
-        commandId: Number(args[1]),
+        commandId,
         status: args[2],
         summaryCode: args[3],
       });

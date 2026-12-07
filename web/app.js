@@ -18,6 +18,8 @@ const toastRegion = document.getElementById("toast-region");
 // Council SSE state
 let councilEventSource = null;
 let councilSessionActive = false;
+let councilAbortController = null;
+let councilSessionId = 0;
 
 function showToast(message) {
   if (!toastRegion) return;
@@ -236,21 +238,37 @@ async function startCouncilSession() {
   if (startButton) startButton.disabled = true;
   if (cancelButton) cancelButton.hidden = false;
 
+  // Increment session ID for stale session guard
+  councilSessionId += 1;
+  const currentSessionId = councilSessionId;
+
+  // Create AbortController for fetch cancellation
+  councilAbortController = new AbortController();
+  const signal = councilAbortController.signal;
+
   councilSessionActive = true;
 
   try {
     // Use relative URL for same-origin; in production this would be the Worker URL
     const url = "/v1/council/stream";
+    // Obtain OIDC token via secure auth token provider (never hardcoded)
+    const token = (window.aiCouncilAuthTokenProvider && typeof window.aiCouncilAuthTokenProvider.getToken === "function")
+      ? await window.aiCouncilAuthTokenProvider.getToken()
+      : null;
+    const headers = {
+      "content-type": "application/json",
+    };
+    if (token) {
+      headers.authorization = "Bearer " + token;
+    }
     const response = await fetch(url, {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        // In production, add Authorization header from OIDC token
-      },
+      headers,
       body: JSON.stringify({
         prompt,
         dataClassification: "PUBLIC",
       }),
+      signal,
     });
 
     if (!response.ok) {
@@ -271,6 +289,11 @@ async function startCouncilSession() {
     let buffer = "";
 
     while (true) {
+      // Check for abort signal before reading
+      if (signal.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+
       const { done, value } = await reader.read();
       if (done) break;
 
@@ -280,29 +303,47 @@ async function startCouncilSession() {
 
       for (const frame of lines) {
         if (!frame.trim()) continue;
-        handleSSEFrame(frame, stagesContainer, finalAnswer);
+        // Stale session guard: ignore frames from previous sessions
+        if (currentSessionId !== councilSessionId) {
+          return;
+        }
+        handleSSEFrame(frame, stagesContainer, finalAnswer, currentSessionId);
       }
     }
 
     // Process any remaining buffer
-    if (buffer.trim()) {
-      handleSSEFrame(buffer, stagesContainer, finalAnswer);
+    if (buffer.trim() && currentSessionId === councilSessionId) {
+      handleSSEFrame(buffer, stagesContainer, finalAnswer, currentSessionId);
     }
 
   } catch (error) {
-    showToast("فشل بدء الجلسة: " + error.message);
-    if (statusBadge) {
-      statusBadge.textContent = "خطأ في الاتصال";
-      statusBadge.className = "status-chip status-risk";
+    // Ignore AbortError - it's expected when user cancels
+    if (error.name === "AbortError" || error.name === "DOMException") {
+      if (statusBadge) {
+        statusBadge.textContent = "ملغاة";
+        statusBadge.className = "status-chip status-muted";
+      }
+    } else {
+      showToast("فشل بدء الجلسة: " + error.message);
+      if (statusBadge) {
+        statusBadge.textContent = "خطأ في الاتصال";
+        statusBadge.className = "status-chip status-risk";
+      }
     }
   } finally {
     if (startButton) startButton.disabled = false;
     if (cancelButton) cancelButton.hidden = true;
     councilSessionActive = false;
+    councilAbortController = null;
   }
 }
 
-function handleSSEFrame(frame, stagesContainer, finalAnswer) {
+function handleSSEFrame(frame, stagesContainer, finalAnswer, sessionId) {
+  // Stale session guard
+  if (sessionId !== councilSessionId) {
+    return;
+  }
+
   const eventMatch = frame.match(/^event: (.+)$/m);
   const dataMatch = frame.match(/^data: (.+)$/m);
 
@@ -355,14 +396,32 @@ function addStageToUI(container, stageId, label, status) {
   const stageDiv = document.createElement("div");
   stageDiv.className = "council-stage-item";
   stageDiv.dataset.stageId = stageId;
-  stageDiv.innerHTML = `
-    <div class="stage-header">
-      <span class="stage-badge">${getStageNumber(stageId)}</span>
-      <span class="stage-label">${label}</span>
-      <span class="stage-status status-${status}">${getStatusText(status)}</span>
-    </div>
-    <div class="stage-content" hidden></div>
-  `;
+
+  const headerDiv = document.createElement("div");
+  headerDiv.className = "stage-header";
+
+  const badgeSpan = document.createElement("span");
+  badgeSpan.className = "stage-badge";
+  badgeSpan.textContent = getStageNumber(stageId);
+
+  const labelSpan = document.createElement("span");
+  labelSpan.className = "stage-label";
+  labelSpan.textContent = label;
+
+  const statusSpan = document.createElement("span");
+  statusSpan.className = "stage-status status-" + status;
+  statusSpan.textContent = getStatusText(status);
+
+  headerDiv.appendChild(badgeSpan);
+  headerDiv.appendChild(labelSpan);
+  headerDiv.appendChild(statusSpan);
+
+  const contentDiv = document.createElement("div");
+  contentDiv.className = "stage-content";
+  contentDiv.hidden = true;
+
+  stageDiv.appendChild(headerDiv);
+  stageDiv.appendChild(contentDiv);
   container.appendChild(stageDiv);
 }
 
@@ -381,17 +440,47 @@ function updateStageInUI(container, stageId, data) {
   }
   if (contentEl) {
     contentEl.hidden = false;
-    contentEl.innerHTML = `
-      <div class="stage-engine">
-        <span class="engine-label">المحرك:</span>
-        <span class="engine-value">${data.engine?.providerId || "غير معروف"} / ${data.engine?.modelId || "غير معروف"}</span>
-      </div>
-      <div class="stage-usage">
-        <span class="usage-label">الاستخدام:</span>
-        <span class="usage-value">${data.usage?.inputTokens || 0} في / ${data.usage?.outputTokens || 0} خرج</span>
-      </div>
-      <div class="stage-answer">${data.answer || ""}</div>
-    `;
+    contentEl.replaceChildren();
+
+    const engineDiv = document.createElement("div");
+    engineDiv.className = "stage-engine";
+
+    const engineLabel = document.createElement("span");
+    engineLabel.className = "engine-label";
+    engineLabel.textContent = "المحرك:";
+
+    const engineValue = document.createElement("span");
+    engineValue.className = "engine-value";
+    const providerId = data.engine?.providerId || "غير معروف";
+    const modelId = data.engine?.modelId || "غير معروف";
+    engineValue.textContent = providerId + " / " + modelId;
+
+    engineDiv.appendChild(engineLabel);
+    engineDiv.appendChild(engineValue);
+
+    const usageDiv = document.createElement("div");
+    usageDiv.className = "stage-usage";
+
+    const usageLabel = document.createElement("span");
+    usageLabel.className = "usage-label";
+    usageLabel.textContent = "الاستخدام:";
+
+    const usageValue = document.createElement("span");
+    usageValue.className = "usage-value";
+    const inputTokens = data.usage?.inputTokens || 0;
+    const outputTokens = data.usage?.outputTokens || 0;
+    usageValue.textContent = inputTokens + " في / " + outputTokens + " خرج";
+
+    usageDiv.appendChild(usageLabel);
+    usageDiv.appendChild(usageValue);
+
+    const answerDiv = document.createElement("div");
+    answerDiv.className = "stage-answer";
+    answerDiv.textContent = data.answer || "";
+
+    contentEl.appendChild(engineDiv);
+    contentEl.appendChild(usageDiv);
+    contentEl.appendChild(answerDiv);
   }
 }
 
@@ -410,6 +499,10 @@ function getStatusText(status) {
 }
 
 function cancelCouncilSession() {
+  if (councilAbortController) {
+    councilAbortController.abort();
+    councilAbortController = null;
+  }
   if (councilEventSource) {
     councilEventSource.close();
     councilEventSource = null;

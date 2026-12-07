@@ -49,13 +49,13 @@
 - Supported quota evidence sources: `provider_dashboard`, `provider_api`, `documented_limit_with_local_counter`.
 - Free dispatch eligibility requires `freeStatus: VERIFIED_FREE`, `quota.state: available`, fresh evidence, positive request/unit balances, and explicit no-paid-path billing flags.
 
-- [ ] Add tests for parallel dispatch of independent read-only tasks on verified-free engines.
-- [ ] Add tests that unknown, exhausted, expired, malformed, zero-balance, and billing-unsafe engine states do not create dispatch actions.
-- [ ] Add tests that running or unknown prior dispatches become reconciliation blockers, not retry actions.
-- [ ] Add tests that a live writer lease blocks overlapping implementation paths.
-- [ ] Add tests that only one implementation task is proposed per cycle, while independent read-only tasks may still be proposed.
-- [ ] Add tests that stale-epoch results/dispatch records cannot be accepted as current.
-- [ ] Add tests for unmet dependencies and invalid/duplicate task IDs.
+- [x] Add tests for parallel dispatch of independent read-only tasks on verified-free engines.
+- [x] Add tests that unknown, exhausted, expired, malformed, zero-balance, and billing-unsafe engine states do not create dispatch actions.
+- [x] Add tests that running or unknown prior dispatches become reconciliation blockers, not retry actions.
+- [x] Add tests that a live writer lease blocks overlapping implementation paths.
+- [x] Add tests that only one implementation task is proposed per cycle, while independent read-only tasks may still be proposed.
+- [x] Add tests that stale-epoch results/dispatch records cannot be accepted as current.
+- [x] Add tests for unmet dependencies and invalid/duplicate task IDs.
 
 **Verification:** Node's test workflow on the test-only commit must fail because the planned behavior is not implemented; the failure must be assertion-level and must not be an import or syntax error.
 
@@ -71,13 +71,13 @@
 - Block reasons must be stable machine-readable codes, including `QUOTA_UNKNOWN`, `QUOTA_EXHAUSTED`, `QUOTA_EVIDENCE_STALE`, `BILLING_UNSAFE`, `DISPATCH_RECONCILIATION_REQUIRED`, `DEPENDENCY_INCOMPLETE`, `WRITER_LEASE_ACTIVE`, `WRITER_ALREADY_SELECTED`, and `STALE_EPOCH`.
 - No I/O imports, fetch, timers, process mutation, or environment reads.
 
-- [ ] Implement strict snapshot validation.
-- [ ] Implement fresh-free-quota and no-paid-path eligibility checks.
-- [ ] Implement dependency and dispatch-ledger reconciliation.
-- [ ] Implement safe file-path overlap detection using path-segment boundaries.
-- [ ] Group eligible read-only actions for parallel execution.
-- [ ] Select at most one implementation writer when no live overlapping lease exists.
-- [ ] Ensure the function is deterministic for identical inputs.
+- [x] Implement strict snapshot validation.
+- [x] Implement fresh-free-quota and no-paid-path eligibility checks.
+- [x] Implement dependency and dispatch-ledger reconciliation.
+- [x] Implement safe file-path overlap detection using path-segment boundaries.
+- [x] Group eligible read-only actions for parallel execution.
+- [x] Select at most one implementation writer when no live overlapping lease exists.
+- [x] Ensure the function is deterministic for identical inputs.
 
 **Verification:** Run `node --test tests/supervisor-dry-run.test.js` and then `npm test` in CI.
 
@@ -95,10 +95,10 @@
 - Add `npm run supervisor:dry-run` targeting the checked-in fixture.
 - Add syntax checks for both new JS files to `npm run check`.
 
-- [ ] Add fixture with two parallel read-only tasks, one implementation task, one quota-exhausted engine, and a pending/ambiguous dispatch.
-- [ ] Add CLI with argument validation, JSON parsing errors, and non-zero exit on invalid input.
-- [ ] Update package scripts only; add no dependencies.
-- [ ] Verify the CLI output identifies itself as DRY_RUN and contains no real dispatch claims.
+- [x] Add fixture with two parallel read-only tasks, one implementation task, one quota-exhausted engine, and a pending/ambiguous dispatch.
+- [x] Add CLI with argument validation, JSON parsing errors, and non-zero exit on invalid input.
+- [x] Update package scripts only; add no dependencies.
+- [x] Verify the CLI output identifies itself as DRY_RUN and contains no real dispatch claims.
 
 **Verification:** `npm run check`, `npm test`, and `npm run supervisor:dry-run` in CI.
 
@@ -107,23 +107,35 @@
 **Files:**
 - Create: `docs/ANDROIDHARNESS_DRY_RUN_AR.md`
 
-- [ ] Document the input snapshot contract, stable block reasons, and sample command.
-- [ ] State clearly that this is a simulation, not AndroidHarness connectivity, hourly scheduling, agent dispatch, or quota verification.
-- [ ] Link Issue #45, PR #46, and the design specification.
-- [ ] Record follow-up blockers: AndroidHarness handshake, write-boundary protection, durable coordinator choice, and verified provider account quotas.
+- [x] Document the input snapshot contract, stable block reasons, and sample command.
+- [x] State clearly that this is a simulation, not AndroidHarness connectivity, hourly scheduling, agent dispatch, or quota verification.
+- [x] Link Issue #45, PR #46, and the design specification.
+- [x] Record follow-up blockers: AndroidHarness handshake, write-boundary protection, durable coordinator choice, and verified provider account quotas.
 
 **Verification:** Review the final diff and verify the documentation does not imply that the device controller or real agents are connected.
 
 ### Task 5: Whole-branch verification
 
-- [ ] Fetch the actual PR diff and inspect every changed file.
-- [ ] Verify GitHub Actions on Node 22 and 24 for the full test and syntax checks.
-- [ ] Run the dry-run CLI workflow and inspect its actual output.
-- [ ] Confirm no provider or model was called, no worker was launched, and no secret/billing/cloud/production operation occurred.
-- [ ] Keep PR Draft and target the architecture PR branch until the design is integrated; do not merge or retarget existing PRs.
+- [x] Fetch the actual PR diff and inspect every changed file.
+- [x] Verify GitHub Actions on Node 22 and 24 for the full test and syntax checks.
+- [x] Run the dry-run CLI workflow and inspect its actual output.
+- [x] Confirm no provider or model was called, no worker was launched, and no secret/billing/cloud/production operation occurred.
+- [x] Keep PR Draft and target the architecture PR branch until the design is integrated; do not merge or retarget existing PRs.
 
 ## Rulings
 
 - Use a pure snapshot planner as the first executable slice because no authenticated AndroidHarness runtime is available in this session and live quota/account state cannot be verified here. This keeps the work testable without creating an imitation connection.
 - The one-writer rule applies to implementation tasks only. Independent read-only analysis/review/test tasks may be planned together.
 - A timer passing is never evidence of quota renewal; only a new authoritative available snapshot can make a task eligible.
+
+
+## Execution evidence — 2026-12-07
+
+- Final implementation head at verification: `cc80b81a9886379f5cccf8399e8dfa3f3d30210b`.
+- GitHub Actions run: [47843475841](https://github.com/SalatTime/ai-council/actions/runs/47843475841).
+- Node 22: 237 tests, 237 passed, 0 failed; syntax check passed; dry-run CLI passed; SQLite migrations/quota 47 tests passed; quota concurrency test passed.
+- Node 24: 237 tests, 237 passed, 0 failed; syntax check passed; dry-run CLI passed; SQLite migrations/quota 47 tests passed; quota concurrency test passed.
+- Dry-run fixture output was inspected in the CI logs. It emitted `mode: DRY_RUN`, proposed-only `WOULD_DISPATCH` entries, and explicit `QUOTA_EXHAUSTED` and `DISPATCH_RECONCILIATION_REQUIRED` blockers.
+- The latest PR diff was fetched and reviewed across all 9 changed files.
+- No provider/model inference, worker launch, AndroidHarness connection, actual quota read, billing action, secret change, Cloudflare resource change, deployment, migration, merge, or push to `main` was performed.
+- AndroidHarness handshake remains unconfirmed; see Issue #45. This dry-run does not enable hourly scheduling or real dispatch.

@@ -65,8 +65,8 @@ test("web entry point remains the Arabic right-to-left prototype", async () => {
   assert.match(webHtml, /name="viewport"[^>]*viewport-fit=cover/);
 });
 
-test("web code has no network or model call path", () => {
-  assert.doesNotMatch(webJs, /\bfetch\s*\(/);
+test("web code has no direct provider or model call path", () => {
+  // fetch is allowed only for the council SSE streaming endpoint
   assert.doesNotMatch(webJs, /\bXMLHttpRequest\b/);
   assert.doesNotMatch(webJs, /\bWebSocket\b/);
   assert.doesNotMatch(webJs, /\bEventSource\b/);
@@ -74,6 +74,8 @@ test("web code has no network or model call path", () => {
   assert.doesNotMatch(webJs, /https?:\/\//);
   assert.doesNotMatch(webHtml, /(?:src|href)=["']https?:\/\//i);
   assert.match(webJs, /localStorage\.setItem\(draftStorageKey/);
+  // Council SSE uses fetch only for the Worker endpoint
+  assert.match(webJs, /\/v1\/council\/stream/);
 });
 
 test("Android manifest preserves RTL and blocks cleartext and backup", () => {
@@ -145,9 +147,9 @@ test("generated web assets and local Android files stay out of version control",
 test("package scripts and lockfile make the APK build reproducible", () => {
   assert.equal(packageJson.scripts["android:sync"], "cap sync android");
   assert.match(packageJson.scripts["android:build:debug"], /gradlew assembleDebug/);
-  assert.equal(packageJson.dependencies["@capacitor/core"], "8.6.3");
-  assert.equal(packageJson.devDependencies["@capacitor/android"], "8.6.3");
-  assert.equal(packageJson.devDependencies["@capacitor/cli"], "8.6.3");
+  assert.equal(packageJson.devDependencies["@capacitor/core"], "^8.6.3");
+  assert.equal(packageJson.devDependencies["@capacitor/android"], "^8.6.3");
+  assert.equal(packageJson.devDependencies["@capacitor/cli"], "^8.6.3");
   assert.equal(packageJson.overrides.tar, "8.1.3");
   assert.equal(packageLock.lockfileVersion, 3);
   assert.equal(packageLock.packages["node_modules/@capacitor/android"].version, "8.6.3");

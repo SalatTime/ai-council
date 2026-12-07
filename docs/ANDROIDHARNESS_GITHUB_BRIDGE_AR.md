@@ -19,7 +19,7 @@ npm run androidharness:poll
 أو بعد آخر تعليق عالجه Harness:
 
 ```sh
-node scripts/androidharness-github-bridge.mjs poll --after 7485000000
+node scripts/androidharness-github-bridge.mjs poll --after 7485679031
 ```
 
 يستخدم الاستطلاع GitHub REST API العام لقراءة تعليقات Issue #45، ولا يحتاج رمز GitHub. يجب على Harness حفظ أكبر comment ID تمت معالجته في تخزينه المحلي الدائم، ثم تمريره في --after لمنع إعادة تنفيذ الأوامر بعد إعادة التشغيل.
@@ -65,7 +65,7 @@ GITHUB_TOKEN=<token-in-local-environment> node scripts/androidharness-github-bri
 - ANDROIDHARNESS_UNAVAILABLE
 - LOCAL_ERROR
 
-لا يقرأ الجسر الرمز من ملف داخل المستودع، ولا يطبعه، ولا يحفظه. يجب أن يأتي من مخزن أسرار محلي آمن في بيئة Harness أو من حقن متغير بيئي وقت التشغيل. يحتاج الرمز صلاحية كتابة تعليقات Issues فقط. إن لم يتوفر الرمز، يظل الاستطلاع العام متاحًا لكن لا يمكن إرسال الإيصال.
+لا يقرأ الجسر الرمز من ملف داخل المستودع، ولا يطبعه، ولا يحفظه. يجب أن يأتي من مخزن أسرار محلي آمن في بيئة Harness أو من حقن متغير بيئي وقت التشغيل. يقبل CLI المتغير GITHUB_TOKEN أو GH_TOKEN. يحتاج الرمز صلاحية كتابة تعليقات Issues فقط. إن لم يتوفر الرمز، يظل الاستطلاع العام متاحًا لكن لا يمكن إرسال الإيصال.
 
 يظهر الإيصال في Issue #45 بهذا الشكل:
 

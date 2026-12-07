@@ -265,6 +265,9 @@ export function assessHourlyHeartbeatSequence(entries) {
   if (!Array.isArray(entries) || entries.length < 2) {
     return { verified: false, reason: "TWO_OR_MORE_HEARTBEATS_REQUIRED" };
   }
+  if (entries.some((entry) => !isRecord(entry) || !isRecord(entry.heartbeat))) {
+    return { verified: false, reason: "INVALID_HEARTBEAT_SEQUENCE" };
+  }
 
   const sorted = [...entries].sort((a, b) =>
     Date.parse(a.heartbeat.scheduledFor) - Date.parse(b.heartbeat.scheduledFor)

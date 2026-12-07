@@ -45,6 +45,8 @@ jobs:
           exit "$summary_status"
       - name: Run supervisor dry-run (no external calls)
         run: npm run supervisor:dry-run
+      - name: Poll public AndroidHarness inbox (read-only)
+        run: npm run androidharness:poll
       - name: Run all SQLite migrations and quota tests
         run: python3 tests/test_quota_migration.py
       - name: Run concurrent quota reservation stress test

@@ -218,3 +218,37 @@ test("sanitizes ACK HTTP failures", async () => {
     },
   );
 });
+
+
+test("bridge CLI validates poll syntax without making an HTTP call", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { resolve, dirname } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const script = resolve(root, "scripts/androidharness-github-bridge.mjs");
+  const result = spawnSync(process.execPath, [script, "poll", "--bad-flag"], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 5_000,
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /Usage:/);
+});
+
+test("bridge CLI requires exactly three ACK arguments and does not accept arbitrary text", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { resolve, dirname } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const script = resolve(root, "scripts/androidharness-github-bridge.mjs");
+  const result = spawnSync(process.execPath, [script, "ack", "123", "completed", "anything-user-wants"], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 5_000,
+    env: { ...process.env, GITHUB_TOKEN: "" },
+  });
+  assert.equal(result.error, undefined);
+  assert.notEqual(result.status, 0);
+  assert.doesNotMatch(result.stderr, /GITHUB_TOKEN=.*|token.*gh[pousr]_/i);
+});

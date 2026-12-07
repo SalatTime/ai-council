@@ -1,100 +1,112 @@
 # جسر AndroidHarness عبر GitHub — Issue #45
 
-**الحالة:** واجهة GitHub فعلية قابلة للاستطلاع من AndroidHarness؛ لم يُثبت بعد أن تطبيق AndroidHarness على الجهاز استطلعها أو أرسل إيصالًا.
+**الحالة الحالية:** جرى التحقق من تعليقي الأمر والإيصالين الخاصين باختبار status وdry_run على Issue #45. هذا يثبت وجود الإيصالات في GitHub، لكنه لا يقدم تصديقًا تشفيريًا على أن الجهاز نفسه هو من نشرها. تمت إضافة بروتوكول heartbeat إلى هذا الفرع؛ لم يثبت بعد أن تطبيق AndroidHarness وجدولته يستعملانه.
 
 ## لماذا هذا الجسر؟
 
-لا يحتوي مستودع AI Council على مصدر AndroidHarness نفسه، ولا تتوفر في جلسة ChatGPT أداة اتصال مباشرة بجهاز Android. لذلك يستخدم هذا الجسر GitHub كصندوق بريد مشترك، ويتيح لأي Harness قادر على تشغيل Node.js قراءة الأوامر المحددة والرد عليها.
+لا يحتوي مستودع AI Council على مصدر تطبيق AndroidHarness نفسه، ولا تتوفر في جلسة ChatGPT قناة تحكم مباشرة بجهاز Android. يستخدم الجسر GitHub كصندوق بريد عام محدود، ولا ينفذ أوامر shell أو نماذج أو مهام وكلاء.
 
-صندوق البريد الوحيد هو [Issue #45](https://github.com/SalatTime/ai-council/issues/45).
+صندوق البريد الوحيد هو:
+https://github.com/SalatTime/ai-council/issues/45
 
-## الاستطلاع
+## الاستطلاع والأوامر
 
 من جذر المستودع:
 
-```sh
-npm run androidharness:poll
-```
+    npm run androidharness:poll
 
 أو بعد آخر تعليق عالجه Harness:
 
-```sh
-node scripts/androidharness-github-bridge.mjs poll --after 7485371995
-```
+    node scripts/androidharness-github-bridge.mjs poll --after COMMENT_ID
 
-يستخدم الاستطلاع GitHub REST API العام لقراءة تعليقات Issue #45، ولا يحتاج رمز GitHub. يعيد الناتج الحقل `nextAfterCommentId` وهو أكبر معرّف تعليق تمت رؤيته، حتى لو كان التعليق نقاشًا عاديًا أو أمرًا مرفوضًا. على Harness أن يحفظ الأوامر والرفض في تخزينه المحلي الدائم أولًا، ثم يثبت هذا المؤشر كآخر خطوة؛ لا يتقدم بالمؤشر قبل حفظ المعالجة، حتى لا يفقد أمرًا عند تعطل التطبيق.
+يقوم الاستطلاع بقراءة Issue #45 دون Authorization header. يعيد:
+- commands: أوامر المالك المقبولة.
+- rejected: أوامر غير صالحة.
+- heartbeats: نبضات دورية صالحة.
+- rejectedHeartbeats: نبضات غير صالحة.
+- hourlyAssessment: حالة التحقق من التسلسل. تبقى false حتى تتوفر نبضتان صالحتان على الأقل.
+- nextAfterCommentId: أكبر تعليق تمت رؤيته.
 
-يقبل الجسر فقط التعليقات التي:
-- كاتبها GitHub login هو SalatTime.
-- يبدأ نصها حرفيًا بالبادئة /ah-v1.
-- تحتوي كائن JSON من سطر واحد وبحقل واحد فقط هو action.
+على Harness أن يحفظ نتائج الأوامر والرفض والنبضات محليًا بصورة دائمة أولًا، ثم يحفظ nextAfterCommentId كآخر خطوة. لا يتقدم بالمؤشر قبل الحفظ.
 
-## صيغ الأوامر المسموح بها
+الأوامر الواردة المسموحة ما زالت اثنين فقط:
+- /ah-v1 {"action":"status"}
+- /ah-v1 {"action":"dry_run"}
 
-اطلب حالة Harness:
+أي إجراء آخر، أو shell command أو prompt أو dispatch أو deploy مرفوض.
 
-```text
-/ah-v1 {"action":"status"}
-```
+## بروتوكول heartbeat الساعي
 
-اطلب تنفيذ محاكاة التخطيط المحلي فقط:
+أضاف هذا الفرع صيغة ثابتة للنبضات الصادرة من Harness بعد تشغيل دورة محلية مجدولة. لا تضف heartbeat يدويًا لمجرد اختبار الجسر؛ يجب أن يصدر مرة واحدة فقط بعد أن ينفذ المجدول دورة status ثم dry_run ويحفظ نتيجتها.
 
-```text
-/ah-v1 {"action":"dry_run"}
-```
+بادئة التعليق:
 
-أي حقول أخرى أو نصوص shell أو prompts أو إجراءات نشر أو إرسال نماذج تُرفض. التعليقات العادية لا تُعامل كأوامر.
+    /ah-heartbeat-v1 
 
-## إيصال الاستلام والنتيجة
+الحمولة المطلوبة، دون أي حقول إضافية:
 
-يمكن لـ Harness إرسال إيصال ثابت الصيغة عبر GitHub باستخدام رمز لديه بالفعل:
+    {
+      "instanceId": "UUID عشوائي ثابت لهذا التثبيت، لا معرّف عتاد",
+      "runId": "UUID جديد لكل دورة",
+      "sequence": 1,
+      "scheduler": "work_manager",
+      "intervalMinutes": 60,
+      "scheduledFor": "2026-12-08T08:00:00.000Z",
+      "startedAt": "2026-12-08T08:00:15.000Z",
+      "completedAt": "2026-12-08T08:01:00.000Z",
+      "nextScheduledAt": "2026-12-08T09:00:00.000Z",
+      "status": "completed",
+      "summaryCode": "DRY_RUN_READY",
+      "checks": ["status", "dry_run"]
+    }
 
-```sh
-GITHUB_TOKEN=<token-in-local-environment> node scripts/androidharness-github-bridge.mjs ack 123456 received DRY_RUN_READY
-```
+القيم المقيدة:
+- scheduler: work_manager أو alarm_manager فقط.
+- intervalMinutes: الرقم 60 بالضبط.
+- status: completed أو blocked أو failed.
+- summaryCode: أحد الرموز الثابتة المعتمدة في جسر الإيصالات.
+- checks: بالترتيب status ثم dry_run.
+- جميع الأوقات ISO-8601 UTC. nextScheduledAt يجب أن يبعد ساعة بالضبط عن scheduledFor وأن يكون بعد completedAt.
+- instanceId: UUID عشوائي يُنشأ مرة واحدة ويُحفظ محليًا. لا ترسل Android ID أو serial أو IMEI أو أي معرّف عتاد.
+- runId: UUID جديد لكل تشغيل، وsequence رقم دائم متزايد لا يعاد استخدامه.
 
-البدائل المسموحة للحالة: received أو completed أو blocked أو failed.
+بعد تنفيذ الدورة وحفظ سجلها محليًا، يمرر Harness الحمولة إلى CLI:
 
-رموز الملخص المسموحة:
-- STATUS_READY
-- DRY_RUN_READY
-- NO_SAFE_TASK
-- QUOTA_UNKNOWN
-- QUOTA_EXHAUSTED
-- DISPATCH_RECONCILIATION_REQUIRED
-- ANDROIDHARNESS_UNAVAILABLE
-- LOCAL_ERROR
+    GITHUB_TOKEN="$TOKEN_FROM_ENCRYPTED_LOCAL_STORE" node scripts/androidharness-github-bridge.mjs heartbeat "$HEARTBEAT_JSON"
 
-لا يقرأ الجسر الرمز من ملف داخل المستودع، ولا يطبعه، ولا يحفظه. يجب أن يأتي من مخزن أسرار محلي آمن في بيئة Harness أو من حقن متغير بيئي وقت التشغيل. يقبل CLI المتغير GITHUB_TOKEN أو GH_TOKEN. يحتاج الرمز صلاحية كتابة تعليقات Issues فقط. إن لم يتوفر الرمز، يظل الاستطلاع العام متاحًا لكن لا يمكن إرسال الإيصال.
+يجب أن يأتي TOKEN من مخزن الأسرار المشفر الموجود في Harness فقط. لا يُنشأ Token جديد ولا يُطبع ولا يُحفظ في المستودع أو الحمولة.
 
-يظهر الإيصال في Issue #45 بهذا الشكل:
+## متى نقول إن التشغيل الساعي مثبت؟
 
-```text
-/ah-receipt-v1 {"commandCommentId":123456,"status":"received","summaryCode":"DRY_RUN_READY"}
-```
+دالة assessHourlyHeartbeatSequence في هذا الفرع لا تعتبر نبضة واحدة إثباتًا. تتطلب نبضتين صالحتين على الأقل، من instanceId واحد، بتسلسل متتالٍ، ومواعيد مجدولة تفصل بينها ساعة بالضبط، وبدءين فعليين يفصل بينهما من 45 إلى 75 دقيقة. التشغيل المحجوب بأمان يمكن أن يثبت أن المجدول استيقظ وسجل نتيجة؛ التشغيل الفاشل لا يحتسب دورة سليمة.
 
-## دورة AndroidHarness المقترحة
+هذا التحقق يقيس بيانات أبلغ عنها التطبيق ولا يقدم hardware attestation أو تصديقًا مستقلاً على سلامة الجهاز. ظهور التعليقات تحت حساب GitHub نفسه لا يثبت وحده أي تطبيق أنشأها. لا تكتب بيانات حساسة أو logs أو paths أو نصوص مهام في heartbeat.
 
-1. كل ساعة، يستطلع Harness Issue #45 مع after-comment-id المحفوظ.
-2. يتحقق من هوية الكاتب والبنية، ثم يتحقق من عدم معالجة comment ID سابقًا.
-3. ينفذ فقط status أو dry_run محليًا.
-4. يحفظ النتيجة ومعرف الأمر محليًا بصورة دائمة.
-5. يرسل إيصالًا من الرموز المعتمدة.
-6. يتوقف عند أي حالة صلاحية أو حصة غير مؤكدة؛ لا يطلق محركات النماذج أو OpenHands أو Copilot من خلال هذه النسخة.
+## إيصالات الاختبار السابقة
 
-## ما الذي لم ينجز؟
+على Issue #45 توجد أوامر status وdry_run بالتعليقين:
+- 7497481084
+- 7497481761
 
-- لم يتم تثبيت هذا السكربت داخل تطبيق AndroidHarness؛ يجب أن يستدعيه Harness من بيئته.
-- لم يتم إعداد WorkManager أو مؤقت ساعة داخل تطبيق Harness.
-- لم يتم التحقق من رمز GitHub محلي على الهاتف.
-- لم يصل حتى الآن إيصال من هوية AndroidHarness الفعلية.
-- لا ينفذ الجسر المهام أو الأوامر بنفسه، ولا يرسل طلبات إلى المحركات.
+وتوجد إيصالات مكتملة بالتعليقين:
+- 7497580220
+- 7497581897
 
-لذلك، هذا **جسر GitHub حقيقي من جهة المستودع**، لكنه لا يصبح اتصال جهاز مكتملًا حتى يستطلع Harness التعليق ويرسل إيصالًا.
+تم التحقق من نصوص هذه التعليقات وارتباط كل إيصال بمعرّف الأمر الصحيح. لا تعتبر هذه الإيصالات وحدها إثباتًا للجدولة الساعية أو لاستمرارية التطبيق.
 
-## روابط المشروع
+## ما الذي لا يزال يتطلب AndroidHarness نفسه؟
 
-- طلب مصافحة المتحكم: [Issue #45](https://github.com/SalatTime/ai-council/issues/45)
-- تصميم المتحكم: [PR #46](https://github.com/SalatTime/ai-council/pull/46)
-- محرك Dry-run: [PR #47](https://github.com/SalatTime/ai-council/pull/47)
-- جسر GitHub: [PR #48](https://github.com/SalatTime/ai-council/pull/48)
+- دمج استدعاء poller/heartbeat في مصدر تطبيق AndroidHarness.
+- إعداد periodic scheduler داخل التطبيق وتحديد ما إذا كان WorkManager أو AlarmManager هو المنفذ الحقيقي.
+- حفظ instanceId وsequence وسجل الدورة محليًا بصورة ذرية.
+- تشغيل أول heartbeat آلي، ثم انتظار heartbeat لاحق من دون تدخل يدوي.
+- اختبار إعادة تشغيل الهاتف/التطبيق وقيود البطارية والتأكد من عدم تكرار الدورة أو فقدان المؤشر.
+
+لا توجد في مستودع AI Council ملفات مصدر AndroidHarness أو إعداد WorkManager الخاص به. لذلك لا يمكن لهذا الفرع وحده تثبيت المجدول على الهاتف أو تشغيله. يبقى كل PR جديد Draft، ولا توجد عمليات merge أو نشر أو provider inference أو dispatch.
+
+## روابط
+
+- Issue #45 — صندوق المصافحة والنبضات:
+  https://github.com/SalatTime/ai-council/issues/45
+- PR #49 — جسر الأوامر ومؤشر التعليقات الدائم:
+  https://github.com/SalatTime/ai-council/pull/49

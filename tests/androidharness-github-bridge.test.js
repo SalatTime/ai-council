@@ -8,6 +8,12 @@ const {
   fetchInboxCommands,
   buildReceipt,
   postReceipt,
+  validateHeartbeat,
+  parseHeartbeatComment,
+  parseHeartbeatComments,
+  assessHourlyHeartbeatSequence,
+  buildHeartbeatComment,
+  postHeartbeat,
 } = imported;
 
 function requireFunction(fn, name) {
@@ -106,6 +112,10 @@ test("fetches public inbox pages and applies the after-comment cursor", async ()
   assert.deepEqual(result.rejected.map((item) => item.commentId), [102]);
   assert.equal(result.rejected.some((item) => item.commentId === 99), false);
   assert.equal(result.nextAfterCommentId, 103);
+  assert.deepEqual(result.hourlyAssessment, {
+    verified: false,
+    reason: "TWO_OR_MORE_HEARTBEATS_REQUIRED",
+  });
   assert.equal(urls.length, 2);
   assert.ok(urls.every((item) => item.options.method === "GET"));
   assert.ok(urls.every((item) => !("authorization" in item.options.headers)));
@@ -258,4 +268,229 @@ test("bridge CLI requires exactly three ACK arguments and does not accept arbitr
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /summary code is not allowlisted/);
   assert.doesNotMatch(result.stderr, /test-only-not-a-real-token/);
+});
+
+
+const heartbeatPrefix = "/ah-heartbeat-v1 ";
+const fixedInstanceId = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
+function heartbeatPayload(sequence, scheduledFor) {
+  const scheduled = Date.parse(scheduledFor);
+  return {
+    instanceId: fixedInstanceId,
+    runId: sequence === 1
+      ? "6ba7b811-9dad-41d1-80b4-00c04fd430c8"
+      : "6ba7b812-9dad-41d1-80b4-00c04fd430c8",
+    sequence,
+    scheduler: "work_manager",
+    intervalMinutes: 60,
+    scheduledFor,
+    startedAt: new Date(scheduled + 15_000).toISOString(),
+    completedAt: new Date(scheduled + 45_000).toISOString(),
+    nextScheduledAt: new Date(scheduled + 60 * 60 * 1000).toISOString(),
+    status: "completed",
+    summaryCode: "DRY_RUN_READY",
+    checks: ["status", "dry_run"],
+  };
+}
+
+test("validates and serializes a bounded hourly heartbeat", () => {
+  requireFunction(validateHeartbeat, "validateHeartbeat");
+  requireFunction(buildHeartbeatComment, "buildHeartbeatComment");
+  const heartbeat = heartbeatPayload(1, "2026-12-08T08:00:00.000Z");
+  assert.deepEqual(validateHeartbeat(heartbeat), heartbeat);
+  assert.equal(
+    buildHeartbeatComment(heartbeat),
+    heartbeatPrefix + JSON.stringify(heartbeat),
+  );
+});
+
+test("rejects heartbeats with unsupported fields, cadence, timestamps, or checks", () => {
+  requireFunction(validateHeartbeat, "validateHeartbeat");
+  const valid = heartbeatPayload(1, "2026-12-08T08:00:00.000Z");
+
+  assert.throws(() => validateHeartbeat({ ...valid, rawLog: "not allowed" }));
+  assert.throws(() => validateHeartbeat({ ...valid, intervalMinutes: 15 }));
+  assert.throws(() => validateHeartbeat({
+    ...valid,
+    nextScheduledAt: "2026-12-08T08:59:00.000Z",
+  }));
+  assert.throws(() => validateHeartbeat({
+    ...valid,
+    checks: ["status", "shell"],
+  }));
+  assert.throws(() => validateHeartbeat({
+    ...valid,
+    completedAt: "2026-12-08T07:59:00.000Z",
+  }));
+});
+
+test("parses owner heartbeat comments and rejects malformed heartbeat comments", () => {
+  requireFunction(parseHeartbeatComment, "parseHeartbeatComment");
+  requireFunction(parseHeartbeatComments, "parseHeartbeatComments");
+  const valid = heartbeatPayload(1, "2026-12-08T08:00:00.000Z");
+  const result = parseHeartbeatComments([
+    comment(10, "other-user", heartbeatPrefix + JSON.stringify(valid)),
+    comment(11, "SalatTime", heartbeatPrefix + "{invalid"),
+    comment(12, "SalatTime", heartbeatPrefix + JSON.stringify(valid)),
+  ]);
+  assert.deepEqual(result.heartbeats.map((entry) => entry.commentId), [12]);
+  assert.deepEqual(result.rejected.map((entry) => entry.commentId), [11]);
+  assert.equal(
+    parseHeartbeatComment(comment(13, "SalatTime", "/ah-v1 {\"action\":\"status\"}")),
+    null,
+  );
+});
+
+test("assesses two consecutive hourly heartbeats from one installation", () => {
+  requireFunction(assessHourlyHeartbeatSequence, "assessHourlyHeartbeatSequence");
+  const first = parseHeartbeatComment(comment(
+    20,
+    "SalatTime",
+    heartbeatPrefix + JSON.stringify(heartbeatPayload(1, "2026-12-08T08:00:00.000Z")),
+  ));
+  const second = parseHeartbeatComment(comment(
+    21,
+    "SalatTime",
+    heartbeatPrefix + JSON.stringify(heartbeatPayload(2, "2026-12-08T09:00:00.000Z")),
+  ));
+  const result = assessHourlyHeartbeatSequence([second, first]);
+  assert.equal(result.verified, true);
+  assert.equal(result.runs, 2);
+  assert.equal(result.instanceId, fixedInstanceId);
+});
+
+test("does not verify hourly cadence when a sequence is skipped or a run is two hours late", () => {
+  requireFunction(assessHourlyHeartbeatSequence, "assessHourlyHeartbeatSequence");
+  const first = parseHeartbeatComment(comment(
+    30,
+    "SalatTime",
+    heartbeatPrefix + JSON.stringify(heartbeatPayload(1, "2026-12-08T08:00:00.000Z")),
+  ));
+  const skipped = parseHeartbeatComment(comment(
+    31,
+    "SalatTime",
+    heartbeatPrefix + JSON.stringify(heartbeatPayload(3, "2026-12-08T09:00:00.000Z")),
+  ));
+  const late = parseHeartbeatComment(comment(
+    32,
+    "SalatTime",
+    heartbeatPrefix + JSON.stringify(heartbeatPayload(2, "2026-12-08T10:00:00.000Z")),
+  ));
+  assert.deepEqual(
+    assessHourlyHeartbeatSequence([first, skipped]),
+    { verified: false, reason: "NON_CONSECUTIVE_OR_NON_HOURLY_RUNS" },
+  );
+  assert.deepEqual(
+    assessHourlyHeartbeatSequence([first, late]),
+    { verified: false, reason: "NON_CONSECUTIVE_OR_NON_HOURLY_RUNS" },
+  );
+});
+
+test("posts a heartbeat only with the supplied token and never returns it", async () => {
+  requireFunction(postHeartbeat, "postHeartbeat");
+  const token = "ghp_HEARTBEAT_TEST_SECRET_MUST_NOT_LEAK";
+  let request;
+  const heartbeat = heartbeatPayload(1, "2026-12-08T08:00:00.000Z");
+  const result = await postHeartbeat({
+    fetchImpl: async (url, options) => {
+      request = { url: String(url), options };
+      return new Response(JSON.stringify({ id: 1987 }), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      });
+    },
+    token,
+    heartbeat,
+  });
+  assert.deepEqual(result, { commentId: 1987 });
+  assert.equal(
+    JSON.parse(request.options.body).body,
+    heartbeatPrefix + JSON.stringify(heartbeat),
+  );
+  assert.equal(request.options.headers.authorization, "Bearer " + token);
+  assert.doesNotMatch(JSON.stringify(result), /HEARTBEAT_TEST_SECRET/);
+});
+
+test("requires a token before posting a heartbeat", async () => {
+  requireFunction(postHeartbeat, "postHeartbeat");
+  let called = false;
+  await assert.rejects(
+    () => postHeartbeat({
+      fetchImpl: async () => { called = true; },
+      token: "",
+      heartbeat: heartbeatPayload(1, "2026-12-08T08:00:00.000Z"),
+    }),
+    /GITHUB_TOKEN is required/,
+  );
+  assert.equal(called, false);
+});
+
+test("inbox polling returns validated heartbeat events without consuming them as commands", async () => {
+  requireFunction(fetchInboxCommands, "fetchInboxCommands");
+  const heartbeat = heartbeatPayload(1, "2026-12-08T08:00:00.000Z");
+  const result = await fetchInboxCommands({
+    afterCommentId: 40,
+    fetchImpl: async () => new Response(JSON.stringify([
+      comment(41, "SalatTime", heartbeatPrefix + JSON.stringify(heartbeat)),
+    ]), { status: 200 }),
+  });
+  assert.equal(result.commands.length, 0);
+  assert.deepEqual(result.heartbeats.map((entry) => entry.commentId), [41]);
+  assert.equal(result.nextAfterCommentId, 41);
+});
+
+test("heartbeat CLI rejects an invalid payload before any network request", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { resolve, dirname } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const script = resolve(root, "scripts/androidharness-github-bridge.mjs");
+  const result = spawnSync(process.execPath, [script, "heartbeat", '{"not":"a heartbeat"}'], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 5_000,
+    env: { ...process.env, GITHUB_TOKEN: "" , GH_TOKEN: "" },
+  });
+  assert.equal(result.error, undefined);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /heartbeat contains missing or unsupported fields/);
+});
+
+
+test("does not verify hourly cadence when actual execution starts drift beyond the allowed window", () => {
+  requireFunction(assessHourlyHeartbeatSequence, "assessHourlyHeartbeatSequence");
+  const firstPayload = heartbeatPayload(1, "2026-12-08T08:00:00.000Z");
+  const secondPayload = heartbeatPayload(2, "2026-12-08T09:00:00.000Z");
+  secondPayload.startedAt = "2026-12-08T09:20:15.000Z";
+  secondPayload.completedAt = "2026-12-08T09:21:00.000Z";
+  const first = parseHeartbeatComment(comment(
+    40, "SalatTime", heartbeatPrefix + JSON.stringify(firstPayload),
+  ));
+  const second = parseHeartbeatComment(comment(
+    41, "SalatTime", heartbeatPrefix + JSON.stringify(secondPayload),
+  ));
+  assert.deepEqual(
+    assessHourlyHeartbeatSequence([first, second]),
+    { verified: false, reason: "NON_CONSECUTIVE_OR_NON_HOURLY_RUNS" },
+  );
+});
+
+
+test("accepts a safely blocked cycle as evidence that the hourly scheduler ran", () => {
+  requireFunction(assessHourlyHeartbeatSequence, "assessHourlyHeartbeatSequence");
+  const firstPayload = heartbeatPayload(1, "2026-12-08T08:00:00.000Z");
+  firstPayload.status = "blocked";
+  firstPayload.summaryCode = "QUOTA_EXHAUSTED";
+  const secondPayload = heartbeatPayload(2, "2026-12-08T09:00:00.000Z");
+  secondPayload.status = "blocked";
+  secondPayload.summaryCode = "QUOTA_EXHAUSTED";
+  const first = parseHeartbeatComment(comment(
+    50, "SalatTime", heartbeatPrefix + JSON.stringify(firstPayload),
+  ));
+  const second = parseHeartbeatComment(comment(
+    51, "SalatTime", heartbeatPrefix + JSON.stringify(secondPayload),
+  ));
+  const result = assessHourlyHeartbeatSequence([first, second]);
+  assert.equal(result.verified, true);
+  assert.deepEqual(result.statuses, ["blocked", "blocked"]);
 });

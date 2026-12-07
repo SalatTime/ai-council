@@ -48,3 +48,54 @@ jobs:
         run: python3 tests/test_quota_migration.py
       - name: Run concurrent quota reservation stress test
         run: python3 tests/test_quota_concurrency.py
+
+  android-debug-apk:
+    name: Build and inspect P2 Android debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d9161c4babbbce0c15c1 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - name: Install dependencies
+        run: npm ci
+      - name: Sync Capacitor assets
+        run: npm run android:sync
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Verify APK package and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.salattime.aicouncil'"
+          sha256sum "$apk"
+          du -h "$apk"
+          {
+            echo "### P2 Android debug APK validation"
+            echo "- Build: `BUILD SUCCESSFUL`"
+            echo "- Package: `com.salattime.aicouncil`"
+            echo "- Signature: verified by apksigner"
+            echo "- SHA-256:"
+            echo ""
+            echo "```"
+            sha256sum "$apk"
+            echo "```"
+            echo "- Built on a temporary runner; not uploaded as an Actions artifact because account artifact-storage headroom is unverified."
+          } >> "$GITHUB_STEP_SUMMARY"

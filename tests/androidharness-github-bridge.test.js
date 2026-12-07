@@ -86,11 +86,14 @@ test("fetches public inbox pages and applies the after-comment cursor", async ()
     const page = Number(new URL(String(url)).searchParams.get("page"));
     const values = page === 1
       ? Array.from({ length: 100 }, (_, index) =>
-          comment(index + 1, "SalatTime", ownerCommand("status"))
+          index === 98
+            ? comment(index + 1, "SalatTime", "/ah-v1 {broken")
+            : comment(index + 1, "SalatTime", ownerCommand("status"))
         )
       : [
           comment(101, "SalatTime", ownerCommand("dry_run")),
-          comment(102, "someone-else", ownerCommand("status")),
+          comment(102, "SalatTime", "/ah-v1 {still-broken"),
+          comment(103, "someone-else", ownerCommand("status")),
         ];
     return new Response(JSON.stringify(values), {
       status: 200,
@@ -100,6 +103,9 @@ test("fetches public inbox pages and applies the after-comment cursor", async ()
 
   const result = await fetchInboxCommands({ fetchImpl, afterCommentId: 100 });
   assert.deepEqual(result.commands.map((item) => item.commentId), [101]);
+  assert.deepEqual(result.rejected.map((item) => item.commentId), [102]);
+  assert.equal(result.rejected.some((item) => item.commentId === 99), false);
+  assert.equal(result.nextAfterCommentId, 103);
   assert.equal(urls.length, 2);
   assert.ok(urls.every((item) => item.options.method === "GET"));
   assert.ok(urls.every((item) => !("authorization" in item.options.headers)));

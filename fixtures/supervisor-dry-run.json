@@ -1,0 +1,103 @@
+{
+  "now": "2026-12-07T14:00:00.000Z",
+  "currentEpoch": 7,
+  "engines": {
+    "verified-free-review": {
+      "freeStatus": "VERIFIED_FREE",
+      "quota": {
+        "state": "available",
+        "evidenceSource": "provider_dashboard",
+        "checkedAt": "2026-12-07T13:55:00.000Z",
+        "validUntil": "2026-12-07T14:05:00.000Z",
+        "remainingRequests": 8,
+        "remainingUnits": 4000
+      },
+      "billing": {
+        "verification": "no_paid_path_confirmed",
+        "paidPathEnabled": false,
+        "overageEnabled": false,
+        "autoRechargeEnabled": false,
+        "cardRequired": false,
+        "cardPresent": false
+      }
+    },
+    "quota-exhausted-engine": {
+      "freeStatus": "VERIFIED_FREE",
+      "quota": {
+        "state": "exhausted",
+        "evidenceSource": "provider_dashboard",
+        "checkedAt": "2026-12-07T13:55:00.000Z",
+        "validUntil": "2026-12-07T14:05:00.000Z",
+        "remainingRequests": 0,
+        "remainingUnits": 0
+      },
+      "billing": {
+        "verification": "no_paid_path_confirmed",
+        "paidPathEnabled": false,
+        "overageEnabled": false,
+        "autoRechargeEnabled": false,
+        "cardRequired": false,
+        "cardPresent": false
+      }
+    }
+  },
+  "tasks": [
+    {
+      "id": "inspect-project-health",
+      "kind": "analysis",
+      "engineId": "verified-free-review",
+      "dependsOn": [],
+      "ownedPaths": [],
+      "estimatedUnits": 700
+    },
+    {
+      "id": "independent-security-review",
+      "kind": "review",
+      "engineId": "verified-free-review",
+      "dependsOn": [],
+      "ownedPaths": [],
+      "estimatedUnits": 900
+    },
+    {
+      "id": "run-read-only-checks",
+      "kind": "test",
+      "engineId": "verified-free-review",
+      "dependsOn": [],
+      "ownedPaths": [],
+      "estimatedUnits": 600
+    },
+    {
+      "id": "prepare-next-code-change",
+      "kind": "implementation",
+      "engineId": "verified-free-review",
+      "dependsOn": [],
+      "ownedPaths": ["src/supervisor-dry-run.js"],
+      "estimatedUnits": 1200
+    },
+    {
+      "id": "quota-limited-research",
+      "kind": "analysis",
+      "engineId": "quota-exhausted-engine",
+      "dependsOn": [],
+      "ownedPaths": [],
+      "estimatedUnits": 500
+    },
+    {
+      "id": "reconcile-uncertain-worker",
+      "kind": "review",
+      "engineId": "verified-free-review",
+      "dependsOn": [],
+      "ownedPaths": [],
+      "estimatedUnits": 400
+    }
+  ],
+  "completedTaskIds": [],
+  "dispatchLedger": [
+    {
+      "taskId": "reconcile-uncertain-worker",
+      "status": "unknown",
+      "epoch": 7
+    }
+  ],
+  "activeLeases": []
+}

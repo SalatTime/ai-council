@@ -233,16 +233,29 @@ function buildStageMessages(stage, prompt, completed) {
 export async function runCouncilStages({
   client,
   model,
+  models,
   prompt,
   mode = "normal",
   signal,
   onStage,
 } = {}) {
   if (!client || typeof client.complete !== "function") throw new Error("LOCAL_ENGINE_CLIENT_REQUIRED");
-  if (typeof model !== "string" || !model.trim()) throw new Error("LOCAL_ENGINE_MODEL_REQUIRED");
   if (typeof prompt !== "string" || !prompt.trim()) throw new Error("PROMPT_REQUIRED");
   if (prompt.length > MAX_PROMPT_CHARS) throw new Error("PROMPT_TOO_LARGE");
   if (!["normal", "deepthink"].includes(mode)) throw new Error("LOCAL_ENGINE_MODE_INVALID");
+
+  const selectedModels = Object.fromEntries(
+    COUNCIL_STAGES.map((stage) => {
+      const selected = models?.[stage.id] || model;
+      if (typeof selected !== "string" || !selected.trim()) {
+        throw new Error("LOCAL_ENGINE_MODEL_REQUIRED");
+      }
+      if (isCloudModel({ id: selected })) {
+        throw new Error("LOCAL_ENGINE_CLOUD_MODEL_BLOCKED");
+      }
+      return [stage.id, selected.trim()];
+    }),
+  );
 
   const completed = [];
   for (let index = 0; index < COUNCIL_STAGES.length; index += 1) {
@@ -256,7 +269,7 @@ export async function runCouncilStages({
     await onStage?.({ id: stage.id, label: stage.label, index, total: COUNCIL_STAGES.length, status: "running" });
 
     const answer = await client.complete({
-      model,
+      model: selectedModels[stage.id],
       messages: buildStageMessages(stage, prompt.trim(), completed),
       mode,
       signal,
@@ -273,7 +286,7 @@ export async function runCouncilStages({
       id: stage.id,
       label: stage.label,
       answer: answer.trim().slice(0, MAX_MODEL_OUTPUT_CHARS),
-      model,
+      model: selectedModels[stage.id],
     };
     completed.push(result);
     await onStage?.({ ...result, index, total: COUNCIL_STAGES.length, status: "completed" });

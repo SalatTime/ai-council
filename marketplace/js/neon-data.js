@@ -74,6 +74,7 @@ export function isNeonDataConfigured(dataApiUrl) {
 
 export function createNeonDataClient({
   dataApiUrl,
+  schema = "matchbrief",
   getToken = async () => null,
   fetchImpl = globalThis.fetch,
 } = {}) {
@@ -82,14 +83,20 @@ export function createNeonDataClient({
     throw new NeonDataConfigurationError("NEON_DATA_API_URL must be the public https Data API REST URL.");
   }
   if (typeof fetchImpl !== "function") throw new NeonDataConfigurationError("A fetch implementation is required.");
+  if (!/^[a-z][a-z0-9_]*$/i.test(String(schema))) {
+    throw new NeonDataConfigurationError("The Data API schema name is invalid.");
+  }
 
   async function request(path, { method = "GET", body, headers = {}, auth = true, prefer = null } = {}) {
     const token = auth ? await getToken() : null;
     if (auth && !token) {
       throw new NeonDataError("Sign in to continue.", { status: 401, code: "AUTH_REQUIRED" });
     }
+    const verb = String(method).toUpperCase();
+    const profileHeader = verb === "GET" || verb === "HEAD" ? "Accept-Profile" : "Content-Profile";
     const requestHeaders = {
       Accept: "application/json",
+      [profileHeader]: schema,
       ...headers,
     };
     if (body !== undefined) requestHeaders["Content-Type"] = "application/json";

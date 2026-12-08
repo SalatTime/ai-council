@@ -1,9 +1,13 @@
 /*
- * These are the public endpoints for the isolated matchbrief-staging child branch.
- * The trusted origin is https://matchbrief-pilot.onrender.com. Never use the
- * default AIVendorMap branch or include server-side secrets.
+ * Public endpoints for the dedicated MatchBrief staging child branch
+ * `matchbrief-staging` (`br-broad-dream-bhmo7ajm`), endpoint
+ * `ep-lucky-shape-bhptx11e`, in project `aivendormap-cloud`
+ * (`curly-mode-97320160`), database `aivendormap`.
  *
- * Do not use the default AIVendorMap branch Auth URL or Data API URL here.
+ * The trusted origin is https://matchbrief-pilot.onrender.com. Never use the
+ * legacy AIVendorMap parent/default branch (`br-rapid-cell-bhjsgto7` /
+ * `ep-winter-pond-bhi21lol`) or include server-side secrets.
+ *
  * Only public browser values belong in this file. Never put DATABASE_URL, a
  * Neon API key, a service-role token, PGPASSWORD or any other secret here.
  */

@@ -7,13 +7,19 @@ MatchBrief must stay inside the free tier. No paid upgrade, paid add-on, overage
 ## Current staging: Neon Free
 
 The pilot uses the existing Neon Free project `aivendormap-cloud`
-(`curly-mode-97320160`), default branch `br-rapid-cell-bhjsgto7`, database
-`aivendormap`. It adds one schema, `matchbrief`, and does not create a new
-project, branch or paid add-on.
+(`curly-mode-97320160`) and database `aivendormap`, on the dedicated child
+branch `matchbrief-staging` (`br-broad-dream-bhmo7ajm`), endpoint
+`ep-lucky-shape-bhptx11e` (min and max compute each 0.25 CU). The legacy
+AIVendorMap default branch is `br-rapid-cell-bhjsgto7` / `ep-winter-pond-bhi21lol`
+and must not receive MatchBrief writes. The pilot adds one schema, `matchbrief`,
+and does not create a new project, branch or paid add-on.
 
-Neon Managed Auth and the Neon Data API are part of the existing project. The
-pilot uses Neon's shared sender for verification and password-reset OTPs. No
-paid email provider is connected.
+Neon Auth and the Neon Data API are part of the existing project, enabled on the
+child branch. The pilot uses Neon's shared sender for verification and
+password-reset OTPs. No paid email provider is connected.
+
+Free usage was still within the project quota at the last check. Do not claim
+that the quota renews on an hourly timer; renewal timing was not verified.
 
 Verify these values in the Neon console before inviting real pilot users:
 

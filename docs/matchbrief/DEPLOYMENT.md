@@ -7,6 +7,13 @@ Neon settings, deploy a production service, enable billing or write production
 data. The exact Neon runbook, public configuration and the trusted-origin update
 are in [NEON_STAGING.md](NEON_STAGING.md).
 
+MatchBrief staging is the child branch `matchbrief-staging`
+(`br-broad-dream-bhmo7ajm`, endpoint `ep-lucky-shape-bhptx11e`), not the legacy
+AIVendorMap default branch `br-rapid-cell-bhjsgto7` / `ep-winter-pond-bhi21lol`.
+Remote Auth, the Data API and the `matchbrief` schema are present on the child
+branch. The static Render preview still serves parent commit `52a44d1`, so PR
+#61 is not deployed.
+
 The following remain intentionally untouched:
 
 - no remote Neon project, branch, role, trusted origin or Data API setting was changed
@@ -33,27 +40,42 @@ support messages through the normal data controls.
 
 ## Neon staging path (current)
 
-Use the owner-confirmed staging branch `br-rapid-cell-bhjsgto7`. Never run a
-destructive statement on a branch you have not confirmed with the owner.
+MatchBrief staging is the dedicated **child** branch `matchbrief-staging`
+(`br-broad-dream-bhmo7ajm`), endpoint `ep-lucky-shape-bhptx11e`, in project
+`aivendormap-cloud` (`curly-mode-97320160`), database `aivendormap`. Its parent
+is `br-rapid-cell-bhjsgto7`.
 
-1. Apply `marketplace/neon/migrations/0001_matchbrief_schema.sql` with a
-   server-side connection string from the staging branch and
-   `psql -v ON_ERROR_STOP=1`. The migration is idempotent and only adds the
-   `matchbrief` schema. This repository has not run it remotely.
-2. Confirm Managed Auth is configured on the staging branch and the Data API
-   exposes only the `matchbrief` schema. Do not expose `neon_auth` or `public`.
-3. Confirm `marketplace/runtime-config.js` contains the public staging Auth and
-   Data API URLs and `PAYMENT_ENABLED: false`.
-4. If the Auth console still lists only `https://aivendormap-preview.onrender.com`,
-   add exactly `https://matchbrief-pilot.onrender.com`. If it already lists the
-   pilot origin, no change is needed. Do not use a wildcard.
+`br-rapid-cell-bhjsgto7` / `ep-winter-pond-bhi21lol` is the legacy AIVendorMap
+parent/default branch. Never run the `matchbrief` migration there, never point
+MatchBrief Auth or Data API traffic at it, and never write MatchBrief rows
+there. Never run a destructive statement on a branch you have not confirmed
+with the owner.
+
+Read-only checks on 2026-12-08 show the child branch already has the
+`matchbrief` schema, Neon Auth and the Data API with only `matchbrief` exposed.
+The static Render preview still serves parent commit `52a44d1`; PR #61 is not
+deployed. This repository did not change any remote setting.
+
+1. If the migration must be re-applied, use a server-side connection string from
+   the child branch (`br-broad-dream-bhmo7ajm`, endpoint
+   `ep-lucky-shape-bhptx11e`) and `psql -v ON_ERROR_STOP=1`. The migration is
+   idempotent and only adds the `matchbrief` schema.
+2. Confirm Neon Auth is configured on the child branch and the Data API exposes
+   only the `matchbrief` schema. Do not expose `neon_auth`, `auth` or `public`.
+3. Confirm `marketplace/runtime-config.js` contains the public child-branch Auth
+   and Data API URLs and `PAYMENT_ENABLED: false`.
+4. The child branch already lists exactly one trusted origin,
+   `https://matchbrief-pilot.onrender.com`, with localhost disabled. No origin
+   change is needed. Do not add `https://aivendormap-preview.onrender.com` or
+   use a wildcard.
 5. Serve `marketplace/` from the existing `matchbrief-pilot` Render Free Static
    Site. Keep auto-deploy off and trigger the preview manually after the PR is
    integrated. Use `npm run marketplace:check && npm run marketplace:test`; the
    runner self-installs the locked PGlite dependency when it is missing. Do not
-   create a second Render service, and do not repoint or disrupt
-   `aivendormap-preview`.
-6. Run the smoke test in [NEON_STAGING.md](NEON_STAGING.md).
+   create a second Render service, do not change the service branch from this
+   task, and do not repoint or disrupt `aivendormap-preview`.
+6. Run the smoke test in [NEON_STAGING.md](NEON_STAGING.md) after a preview
+   deploy.
 
 Public browser configuration:
 

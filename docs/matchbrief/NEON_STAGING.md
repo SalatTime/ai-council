@@ -1,40 +1,145 @@
 # Neon staging runbook
 
-Status: **staging configuration prepared, remote Neon settings not changed.**
+Status: **MatchBrief child branch provisioned on Neon; PR #61 is not deployed.**
 
 This document describes the Neon path for MatchBrief. It does not authorise a
 production launch, a paid resource, a billing change or a destructive database
 operation.
 
-Owner-confirmed staging state: the existing `matchbrief-pilot` Render service
-serves this preview, Neon Managed Auth exists on the branch that serves the
-pilot, and the public Auth/Data API origins must match the exact preview origin.
-The staging-branch verification steps below are an owner runbook; this repository
-has not changed any remote Neon setting. If the console already lists the exact
-pilot origin, no trusted-origin change is needed.
-
-## Staging resources
+## Branch identity (verified 2026-12-08)
 
 | Item | Value |
 | --- | --- |
 | Neon project | `aivendormap-cloud` (`curly-mode-97320160`) |
-| Staging branch | `br-rapid-cell-bhjsgto7` (owner-confirmed for this pilot) |
 | Database | `aivendormap` |
-| Business schema | `matchbrief` (created by the migration, isolated from `neon_auth`) |
-| Neon Auth on the staging branch | Configured by the owner; not changed by this branch |
-| Data API on the staging branch | Configured by the owner; expose only `matchbrief` |
-| Compute on the staging branch | Owner-managed Free plan; do not add paid compute |
+| MatchBrief staging branch | `matchbrief-staging` (`br-broad-dream-bhmo7ajm`) |
+| MatchBrief branch parent | `br-rapid-cell-bhjsgto7` |
+| MatchBrief branch endpoint | `ep-lucky-shape-bhptx11e` |
+| Endpoint state | `active`; min and max compute each `0.25` CU |
+| Legacy AIVendorMap parent/default | `br-rapid-cell-bhjsgto7` / `ep-winter-pond-bhi21lol` |
+| Business schema | `matchbrief` (isolated from `neon_auth` and `public`) |
 | Static preview | `https://matchbrief-pilot.onrender.com` |
 
-The public staging Auth URL is
-`https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth`
-and the JWKS URL is the same base plus `/.well-known/jwks.json`. These are
-public values, not secrets. Never substitute a database connection string.
+The dedicated MatchBrief staging branch is the **child** branch
+`matchbrief-staging` (`br-broad-dream-bhmo7ajm`). Its parent is
+`br-rapid-cell-bhjsgto7`. Earlier revisions of this document named
+`br-rapid-cell-bhjsgto7` as the MatchBrief staging branch; that was wrong, and
+the owner has not confirmed it as MatchBrief staging.
 
-The owner-confirmed staging branch is the only branch this pilot may write to.
-The repository does not assert that the business migration has already been
-applied remotely; verify the `matchbrief` schema in the console before enabling
-live features. This branch does not apply it.
+`br-rapid-cell-bhjsgto7` with endpoint `ep-winter-pond-bhi21lol` is the legacy
+AIVendorMap parent/default branch. Do not run the `matchbrief` migration there,
+do not point MatchBrief Auth or Data API traffic at it, and do not write
+MatchBrief rows there. Every MatchBrief write belongs on
+`br-broad-dream-bhmo7ajm` / `ep-lucky-shape-bhptx11e`.
+
+## Remote state versus this repository
+
+Read-only Neon control-plane checks on 2026-12-08 show that the child branch
+already has the `matchbrief` schema (13 base tables) next to the 9 `neon_auth`
+tables, Neon Auth enabled, and the Data API enabled with only `matchbrief`
+exposed.
+
+The static Render preview at `https://matchbrief-pilot.onrender.com` still
+serves the **parent** commit `52a44d1`. PR #61 is **not** deployed and this
+branch does not deploy it. Treat the remote staging configuration as separate
+from the repository: the values below were observed, not changed here.
+
+This branch does **not** change the remote Neon configuration, the trusted
+origins, the Data API settings or any database row. It documents what exists so
+the next owner action is unambiguous.
+
+## Neon Auth on the child branch
+
+Neon Auth (Better Auth) is enabled on `br-broad-dream-bhmo7ajm`.
+
+| Setting | Verified value |
+| --- | --- |
+| Public auth URL | `https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth` |
+| JWKS URL | `https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth/.well-known/jwks.json` |
+| Email/password signup | enabled, with required OTP email verification |
+| Localhost origin | `false` |
+| Trusted origins | exactly `https://matchbrief-pilot.onrender.com` |
+| Organization plugin | disabled |
+| Email delivery | Neon shared sender |
+
+These are public values, not secrets. Never substitute a database connection
+string for either URL.
+
+## Neon Data API on the child branch
+
+| Setting | Verified value |
+| --- | --- |
+| Public Data API URL | `https://ep-lucky-shape-bhptx11e.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1` |
+| Exposed schemas (`db_schemas`) | `[matchbrief]` |
+| Anonymous role | `anon` |
+| Max rows | `100` |
+| OpenAPI mode | disabled |
+| CORS allowed origin | exactly `https://matchbrief-pilot.onrender.com` |
+| JWT role claim key | `.role` |
+| Aggregates | disabled |
+| `db_extra_search_path` | `matchbrief, public` (review below) |
+
+The schema metadata endpoint also lists the built-in `auth`, `neon_auth` and
+`public` schemas. That listing is not exposure: the configured `db_schemas`
+value is only `matchbrief`. Do not add `neon_auth`, `auth` or `public` to
+`db_schemas`.
+
+## Verification note (read-only checks, 2026-12-08)
+
+These checks were performed read-only against the child branch. No row content
+was read, exported or exposed, and no write was performed.
+
+- Schema separation: 13 MatchBrief base tables live in `matchbrief`; 9
+  `neon_auth` tables remain in `neon_auth`. No MatchBrief table is in `public`.
+- RLS: enabled on all 13 MatchBrief tables. Only `SELECT` policies exist, for
+  owner or participant rows.
+- `anon`: cannot `SELECT` `buyer_requests` and cannot execute
+  `create_buyer_request`.
+- `authenticated`: can execute `create_buyer_request`, but has no direct
+  `INSERT` privilege on `buyer_requests`.
+- Contact tables: no direct write grants for client roles.
+- Functions: every `SECURITY DEFINER` function pins
+  `search_path = matchbrief, pg_temp`.
+- Required functions present: `auth.user_id()`, `create_buyer_request`,
+  `provider_opportunities_feed`, `approve_intro`, `delete_my_data`,
+  `admin_contact_messages`, `admin_resolve_contact_message`.
+- Anonymisation: `generate_matches` no longer copies `projectTitle` or
+  `projectSummary` into provider-readable data.
+- Deletion: `delete_my_data` removes the `profiles` row.
+- Row-count metadata only: `profiles` 1, `buyer_requests` 1,
+  `request_contacts` 1, `audit_log` 1.
+
+The row counts are metadata only. Do not inspect, export or publish the row
+contents, and do not assume those rows are synthetic. Treat them as real pilot
+data.
+
+Free usage was still within the project quota at the last check. Do not claim
+that the quota renews on an hourly timer; renewal timing was not verified.
+
+## Review `db_extra_search_path` (hardening recommendation)
+
+The child branch currently sets `db_extra_search_path` to `matchbrief, public`.
+`public` is not required by the repository migration:
+
+- No function body references a `public.`-qualified object.
+- Every function pins `search_path = matchbrief, pg_temp`.
+- Identity is `auth.user_id()` (schema-qualified) and `gen_random_uuid()` is in
+  `pg_catalog` on the Neon PostgreSQL version, so neither needs `public`.
+
+Before narrowing, confirm that no manually created function in `matchbrief`
+depends on an unqualified object in `public`:
+
+```sql
+select p.proname
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'matchbrief'
+  and pg_get_functiondef(p.oid) ~* '\mpublic\.';
+```
+
+If that returns no rows, set `db_extra_search_path` to `matchbrief` only in the
+Neon Data API settings. This task does not change the remote setting; it is an
+owner action in the Neon console.
 
 ## What the migration creates
 
@@ -61,41 +166,13 @@ creates:
 It does not drop, truncate or alter `neon_auth`. It does not create a role,
 extension or secret.
 
-## Verify Auth + Data API on the staging branch (owner-only)
+## Apply the migration to the child branch (owner-only)
 
-The owner has already provisioned Managed Auth on the staging branch. These
-steps are verification/recovery guidance; this repository has not changed the
-remote Neon configuration. Do not add paid compute, a paid email provider or a
-paid add-on.
-
-1. Open the Neon Console for project `aivendormap-cloud` and confirm the
-   selected branch is `br-rapid-cell-bhjsgto7`.
-2. Confirm the Free-plan compute is active. Do not add a paid compute size,
-   read replica or paid add-on.
-3. Apply or verify the migration on this branch (see below) before enabling
-   live features.
-4. Confirm the **Data API** exposes only the `matchbrief` schema. Do not expose
-   `neon_auth`, `public` or any other schema. The public URL must end in
-   `/aivendormap/rest/v1`.
-5. Confirm the **Auth** settings:
-   - email/password enabled;
-   - required email verification;
-   - OTP delivery through Neon's shared sender (no paid email provider);
-   - the organization plugin enabled;
-   - trusted origins containing exactly
-     `https://matchbrief-pilot.onrender.com` (plus a localhost origin only if
-     local browser testing needs it).
-6. Confirm the public Auth base URL and JWKS URL are the values above.
-7. Confirm `marketplace/runtime-config.js` contains only public Auth and Data
-   API URLs. Never put a database connection string there.
-8. Re-run the smoke test after any origin update.
-
-## Apply the migration to the staging branch (owner-only)
-
-Use a server-side connection string copied from the owner-confirmed staging
-branch (`br-rapid-cell-bhjsgto7`).
-Never put this value in browser code, the repository or a static site
-environment variable. Use a direct (non-pooled) connection for DDL.
+Use a server-side connection string copied from the MatchBrief staging child
+branch (`br-broad-dream-bhmo7ajm`, endpoint `ep-lucky-shape-bhptx11e`). Never use
+the legacy parent `br-rapid-cell-bhjsgto7` / `ep-winter-pond-bhi21lol`, and never
+put this value in browser code, the repository or a static site environment
+variable. Use a direct (non-pooled) connection for DDL.
 
 ```sh
 export MATCHBRIEF_STAGING_DATABASE_URL="postgresql://..."
@@ -103,8 +180,9 @@ psql "$MATCHBRIEF_STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f marketplace/neon/migrations/0001_matchbrief_schema.sql
 ```
 
-Before running it, confirm the connection is for the staging branch. After
-running it, confirm the `matchbrief` schema exists and `neon_auth` is unchanged.
+Before running it, confirm the connection targets the child branch endpoint.
+After running it, confirm the `matchbrief` schema exists and `neon_auth` is
+unchanged.
 
 The migration is safe to run more than once. Re-running it updates functions,
 policies and grants but does not delete business rows.
@@ -149,9 +227,15 @@ window.MATCHBRIEF_CONFIG = {
 };
 ```
 
-Both URLs must come from the owner-confirmed staging branch. Copy the exact
+Both URLs must come from the MatchBrief staging child branch
+(`br-broad-dream-bhmo7ajm`, endpoint `ep-lucky-shape-bhptx11e`). Copy the exact
 `https://...apirest.../<database>/rest/v1` URL shown in the Data API settings.
 Do not guess it and do not substitute a database connection string.
+
+The live `marketplace/runtime-config.js` holds only these public values,
+`PAYMENT_ENABLED: false` and no secret. Keep live configuration separate from
+any local override; do not create a `runtime-config.js` that embeds secrets or a
+private database URL.
 
 `DATABASE_URL`, `MATCHBRIEF_STAGING_DATABASE_URL`, `NEON_API_KEY`,
 `PGPASSWORD` and any service-role token are server-only. They must never appear
@@ -176,32 +260,30 @@ bundles `createClient({ auth: { url }, dataApi: { url } })` from
 build that output, and run the same tests. Do not change the publish path to a
 source tree that contains bare package imports.
 
-## Exact trusted-origin update required later
+## Trusted origin
 
-If the Neon Auth console still lists only the old preview origin:
-
-```
-https://aivendormap-preview.onrender.com
-```
-
-add exactly this origin for the MatchBrief preview:
+The child branch already lists exactly one trusted origin:
 
 ```
 https://matchbrief-pilot.onrender.com
 ```
 
-If the console already lists the exact pilot origin, no change is needed. The
-owner must verify this in the console; this branch does not update it. Do not
-add `https://aivendormap-preview.onrender.com` to a branch that does not serve
-that old preview.
+Localhost is disabled (`false`). No origin change is needed for the pilot
+preview.
 
-If local browser testing needs it, also add the exact localhost origin used by
-the local static server (for example `http://localhost:8000`). Do not use a wildcard. Do not use `https://*.onrender.com`. Do not use `http://` for the
-Render preview.
+If local browser testing is required later, the owner may add the exact
+localhost origin used by the local static server (for example
+`http://localhost:8000`). Do not use a wildcard. Do not use
+`https://*.onrender.com`. Do not use `http://` for the Render preview.
 
-If the Neon Data API enforces an allowed-origin list, add the same exact origin
-there. The static site CSP already allows `https://*.neon.tech` in
-`connect-src`; it does not allow arbitrary origins.
+Do not add `https://aivendormap-preview.onrender.com` to this branch. That old
+preview belongs to the legacy AIVendorMap parent and is not served by the
+MatchBrief staging branch.
+
+If the Neon Data API enforces an allowed-origin list, it must contain the same
+exact origin. It currently contains exactly
+`https://matchbrief-pilot.onrender.com`. The static site CSP already allows
+`https://*.neon.tech` in `connect-src`; it does not allow arbitrary origins.
 
 This branch does **not** change the remote Neon configuration. Staging-branch
 Auth/Data API verification and any origin update are owner actions performed
@@ -221,14 +303,16 @@ The existing Render Free Static Site is named `matchbrief-pilot`:
 - Do **not** create a second Render service. Do not repoint or disrupt the old
   `aivendormap-preview` service attached to the AIVendorMap branch.
 
+Because auto-deploy is off and the service still builds the parent branch, the
+preview currently serves parent commit `52a44d1`. PR #61 is not deployed. Do
+not change the Render service branch from this task; the owner decides when to
+build the integrated branch.
+
 The preview is a pilot staging surface, not production. The site is labelled
 **Pilot preview** and, when no backend is configured, **Demo data**. It does not
 claim production status.
 
-The site is labelled **Pilot preview** and, when no backend is configured,
-**Demo data**. It does not claim production status.
-
-## Smoke test after the origin update
+## Smoke test after a preview deploy
 
 Use fictitious accounts only. Do not use real buyer contact data.
 
@@ -259,8 +343,12 @@ Use fictitious accounts only. Do not use real buyer contact data.
 
 ## What is not done here
 
-- No remote Neon setting was changed.
-- No Render service was created, repointed or restarted.
+- No remote Neon setting was changed: not Auth, not the Data API, not
+  `db_extra_search_path`, not compute, not a branch.
+- No Render service was created, repointed or restarted; the preview still
+  serves parent commit `52a44d1` and PR #61 is not deployed.
+- No database row was read, written or migrated by this task.
+- No branch was merged.
 - No Appwrite resource was created or modified.
 - No payment method, paid tier, paid AI provider or billing setting was enabled.
 - No Cloudflare change was made.

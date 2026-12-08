@@ -44,9 +44,12 @@ Tie-break is deterministic: higher score first, then provider ID ascending. The 
 The current staging path uses Neon Managed Auth plus the Neon Data API
 (PostgREST-compatible) against a separate `matchbrief` PostgreSQL schema. It
 uses the child branch `matchbrief-staging` (`br-broad-dream-bhmo7ajm`), not the
-default AIVendorMap branch. The browser receives only public URLs and
-`PAYMENT_ENABLED: false`. It never receives `DATABASE_URL`, a Neon API key or a
-service-role token.
+default AIVendorMap branch `br-rapid-cell-bhjsgto7` / `ep-winter-pond-bhi21lol`.
+The child branch endpoint is `ep-lucky-shape-bhptx11e`. Remote Auth, the Data
+API and the `matchbrief` schema are present there, but the static Render preview
+still serves parent commit `52a44d1`, so PR #61 is not deployed. The browser
+receives only public URLs and `PAYMENT_ENABLED: false`. It never receives
+`DATABASE_URL`, a Neon API key or a service-role token.
 
 All writes go through `SECURITY DEFINER` RPCs that use `auth.user_id()` as the
 only identity source. RLS is default deny. Provider opportunities are

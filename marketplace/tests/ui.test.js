@@ -143,7 +143,7 @@ test("provider onboarding covers profile, capabilities, commercial fit, coverage
 test("dashboards expose privacy controls and never publish contact details", async () => {
   const buyer = contents.get("buyer-dashboard.html");
   assert.match(buyer, /Approve contact sharing|approve/i);
-  assert.match(buyer, /Delete my data/);
+  assert.match(buyer, /Delete marketplace data/);
   assert.match(buyer, /Export JSON/);
   assert.match(buyer, /Print \/ save as PDF/);
   const provider = contents.get("provider-dashboard.html");
@@ -151,7 +151,7 @@ test("dashboards expose privacy controls and never publish contact details", asy
   assert.match(providerJs, /Buyer contact is locked/);
   assert.match(provider, /Billing is disabled/);
   assert.match(provider, /No card is requested/);
-  assert.match(provider, /Delete my data/);
+  assert.match(provider, /Delete marketplace data/);
 });
 
 test("admin foundations are role-gated and exclude contact data", () => {

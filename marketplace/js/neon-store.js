@@ -436,9 +436,24 @@ export function createNeonStore({ config, fetchImpl = globalThis.fetch, auth = n
 
     async getAdminData() {
       try {
-        return await dataClient.rpc("admin_dashboard");
+        const [dashboard, contactMessages] = await Promise.all([
+          dataClient.rpc("admin_dashboard"),
+          dataClient.rpc("admin_contact_messages"),
+        ]);
+        return { ...dashboard, contactMessages: Array.isArray(contactMessages) ? contactMessages : [] };
       } catch (error) {
         throw mapNeonError(error);
+      }
+    },
+
+    async adminResolveContactMessage(messageId, status) {
+      try {
+        return await dataClient.rpc("admin_resolve_contact_message", {
+          p_message_id: messageId,
+          p_status: status,
+        });
+      } catch (error) {
+        return mapNeonError(error);
       }
     },
 

@@ -189,7 +189,7 @@ const initialScreen = window.location.hash.replace("#", "");
 setActiveScreen(Object.prototype.hasOwnProperty.call(pageTitles, initialScreen) ? initialScreen : "home");
 
 
-// The public site checks only its same-origin health endpoint. It never
+// The public site reads only its static deployment-status snapshot. It never
 // dispatches model requests from page load or treats a healthy shell as a
 // ready Council backend.
 const serviceLiveStatus = document.getElementById("service-live-status");
@@ -199,7 +199,7 @@ const serviceLiveDetail = document.getElementById("service-live-detail");
 async function refreshServiceHealth() {
   if (!serviceLiveStatus || !serviceLiveLabel || !serviceLiveDetail) return;
   try {
-    const response = await fetch("/health", {
+    const response = await fetch("/site-status.json", {
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "no-store",

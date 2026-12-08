@@ -207,9 +207,9 @@ test("site status doc records the public URL, scope, and safe redeploy command",
   assert.match(siteDoc, /OIDC/);
   assert.match(siteDoc, /D1/);
   assert.match(siteDoc, /غير منشور/);
-  assert.match(siteDoc, /الإصدار النشط:\s*\*\*4\*\*/);
-  assert.match(siteDoc, /1c82bff1-5e21-4423-a61c-f2159eefd2f2/);
-  assert.match(siteDoc, /59d5a252-b355-4ee3-90b8-fd682920c1c9/);
+  assert.match(siteDoc, /الإصدار النشط:\s*\*\*5\*\*/);
+  assert.match(siteDoc, /a4ae77d9-dd89-4be8-b4c3-070d0f445bd5/);
+  assert.match(siteDoc, /91ba8914-ffa9-4fe0-9934-178d12545eaf/);
   assert.match(siteDoc, /100% من الحركة/);
   assert.match(siteDoc, /web\/_headers/);
   assert.match(siteDoc, /application\/manifest\+json/);

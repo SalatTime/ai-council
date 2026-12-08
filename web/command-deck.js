@@ -1,4 +1,3 @@
-
 (() => {
   "use strict";
 
@@ -14,6 +13,16 @@
   const reportPanels = Array.from(document.querySelectorAll("[data-report-panel]"));
   const commandStorageKey = "ai-council-command-draft-v1";
   let selectedMode = "normal";
+
+  // Load the local-only runtime module. It performs no request until the user
+  // explicitly clicks "اختبر الاتصال".
+  if (!document.querySelector('script[data-local-engine-module]')) {
+    const localEngineScript = document.createElement("script");
+    localEngineScript.type = "module";
+    localEngineScript.src = "./local-engine-ui.js";
+    localEngineScript.dataset.localEngineModule = "true";
+    document.head.append(localEngineScript);
+  }
 
   modeButtons.forEach((button) => {
     button.addEventListener("click", () => {
@@ -36,7 +45,7 @@
       }
 
       const note = document.createElement("div");
-      note.textContent = "ملفات مختارة على هذا الجهاز فقط — لم يتم رفعها أو إرسالها.";
+      note.textContent = "الملفات المختارة تبقى على هذا الجهاز — لا يتم رفعها أو تحليل محتواها في هذه النسخة.";
       note.style.marginBottom = "7px";
       const list = document.createElement("div");
       list.className = "command-file-list";
@@ -83,7 +92,7 @@
       event.preventDefault();
       const value = promptInput.value.trim();
       if (!value) {
-        if (reportStatus) reportStatus.textContent = "اكتب سؤالك أولًا. لن يتم إرسال أي طلب.";
+        if (reportStatus) reportStatus.textContent = "اكتب سؤالك أولًا. لم يتم إرسال أي طلب.";
         promptInput.focus();
         return;
       }
@@ -97,18 +106,31 @@
       }
 
       if (reportQuery) {
-        reportQuery.textContent = "الأمر المحفوظ: " + value + " · النمط: " + (selectedMode === "deepthink" ? "DeepThink" : "Normal");
+        reportQuery.textContent = "الأمر: " + value + " · النمط: " + (selectedMode === "deepthink" ? "DeepThink" : "Normal");
         reportQuery.hidden = false;
       }
-      if (reportStatus) {
-        reportStatus.textContent = saved
-          ? "تم حفظ الأمر محليًا فقط. لم يبدأ البحث الفعلي لأن اتصال الخادم ومحركات البحث غير مفعّل."
-          : "تعذّر حفظ الأمر في التخزين المحلي. لم يبدأ البحث الفعلي لأن الاتصال غير مفعّل.";
+
+      const localEngine = window.aiCouncilLocalEngine;
+      if (localEngine && typeof localEngine.isConnected === "function" && localEngine.isConnected()) {
+        if (reportStatus) reportStatus.textContent = "جارٍ إرسال السؤال إلى المحرك المحلي الذي اخترته. لن يتم الاتصال بخادم AI Council أو بمزوّد سحابي.";
+        void localEngine.run({
+          prompt: value,
+          mode: selectedMode,
+          attachmentCount: fileInput?.files?.length || 0,
+        });
+        const overviewTab = reportTabs.find((tab) => tab.dataset.reportTab === "summary");
+        if (overviewTab) overviewTab.click();
+        document.getElementById("report-canvas")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
       }
 
-      const overviewTab = reportTabs.find((tab) => tab.dataset.reportTab === "summary");
-      if (overviewTab) overviewTab.click();
-      document.getElementById("report-canvas")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (reportStatus) {
+        reportStatus.textContent = saved
+          ? "حُفظ السؤال محليًا فقط. لم يبدأ البحث الفعلي أو الاستدلال لأن المحرك المحلي لم يُربط بعد. افتح إعداد الاتصال واختبر نموذجًا محليًا."
+          : "تعذّر حفظ المسودة محليًا. لم يبدأ البحث الفعلي لأن المحرك المحلي غير متصل.";
+      }
+      document.getElementById("local-engine-settings")?.removeAttribute("hidden");
+      document.getElementById("local-engine-toggle")?.setAttribute("aria-expanded", "true");
     });
   }
 })();

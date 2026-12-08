@@ -45,11 +45,14 @@ test("command deck is self-contained, dark, responsive and respects reduced moti
   assert.match(html, /dir="rtl"/);
 });
 
-test("command actions are local-only and never call a network API", () => {
+test("Command Deck only dispatches after the local engine has been explicitly connected", () => {
   assert.doesNotMatch(js, /\bfetch\s*\(/);
   assert.doesNotMatch(js, /\bXMLHttpRequest\b/);
   assert.doesNotMatch(js, /\bWebSocket\b/);
+  assert.match(js, /window\.aiCouncilLocalEngine/);
+  assert.match(js, /localEngine\.isConnected/);
   assert.match(js, /ai-council-command-draft-v1/);
   assert.match(js, /لم يبدأ البحث الفعلي/);
-  assert.match(js, /لم يتم رفعها أو إرسالها/);
+  assert.match(js, /لا يتم رفعها أو تحليل محتواها/);
 });
+

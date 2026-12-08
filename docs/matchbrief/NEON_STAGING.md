@@ -293,14 +293,28 @@ This branch does **not** change the remote Neon configuration. Staging-branch
 Auth/Data API verification and any origin update are owner actions performed
 after CI is green and the preview URL is confirmed.
 
-## Render static site
+## Hosting: Render static site, no keep-warm
 
-The existing Render Free Static Site is named `matchbrief-pilot`:
+Verified from the Render control plane on 2026-12-08: the service
+`srv-dcbvj1m8bjmc73ag8n3g` is a **static site**, not a Free web service.
+
+- Static sites are served from a global CDN and do **not** spin down.
+- The 15-minute idle shutdown and ~1-minute cold start that people quote for
+  Render apply to **Free web services** only. They do not apply here.
+- Do **not** add UptimeRobot or any other keep-warm monitor. It would add
+  third-party traffic and a false sense of reliability for a problem the static
+  site does not have.
+- Neon **database compute** is a separate mechanism: it auto-suspends after
+  5 minutes idle and resumes in a few hundred milliseconds. That is expected,
+  and the app already fails closed with a clear banner if a request arrives
+  during the resume.
+
+Deployment facts:
 
 - Publish path: `marketplace`
 - Preview URL: `https://matchbrief-pilot.onrender.com`
 - Branch: `product/global-demand-marketplace` (the parent feature branch)
-- Auto-deploy: off. Trigger the preview manually after the PR is integrated.
+- Auto-deploy: **off**. Trigger the preview manually after the PR is integrated.
 - Build command: `npm run marketplace:check && npm run marketplace:test`.
   The test runner installs the locked dev dependency once when
   `@electric-sql/pglite` is missing, so no separate install step is required.
@@ -308,13 +322,39 @@ The existing Render Free Static Site is named `matchbrief-pilot`:
   `aivendormap-preview` service attached to the AIVendorMap branch.
 
 Because auto-deploy is off and the service still builds the parent branch, the
-preview currently serves parent commit `52a44d1`. PR #61 is not deployed. Do
-not change the Render service branch from this task; the owner decides when to
-build the integrated branch.
+preview serves parent commit `52a44d16ea884a06f3a407e077193130ada3dfe2`.
+PR #61 and this branch are not deployed. Do not change the Render service branch
+from this task; the owner decides when to build the integrated branch.
 
 The preview is a pilot staging surface, not production. The site is labelled
 **Pilot preview** and, when no backend is configured, **Demo data**. It does not
 claim production status.
+
+## Neon Free usage measured on the child branch
+
+Read-only metadata on 2026-12-08 for `br-broad-dream-bhmo7ajm`:
+
+| Metric | Measured | Neon Free published limit |
+| --- | --- | --- |
+| `logical_size` | 33,267,712 bytes (~31.7 MiB) | 1 GB Postgres storage per project |
+| `data_transfer_bytes` | 819,514 bytes (~0.78 MiB) | 5 GB public egress per project per month |
+| Compute | auto-suspend after 5 min idle, resume in a few hundred ms | 100 CU-hours per project per month |
+| Branches | child branch in use | 10 branches per project |
+
+These are current published limits and a point-in-time measurement. Do **not**
+state a remaining monthly quota or an account plan here: the control-plane usage
+shown above is not enough to compute it, and an invented number is worse than no
+number.
+
+## Three environments, three different truths
+
+| Environment | What a visitor gets | What must not be claimed |
+| --- | --- | --- |
+| (a) Deployed preview today, commit `52a44d1` | Demo sandbox: fictitious data in `localStorage`, no backend | That accounts are real, or that data is stored in Neon |
+| (b) Neon staging backend on `matchbrief-staging` | Provisioned schema, Auth and Data API; reachable only from the trusted origin | That the deployed preview uses it, or that an end-to-end live signup test has passed |
+| (c) Integrated build of this branch | Not deployed yet | Anything about production readiness or a launch |
+
+See [SECURITY.md](SECURITY.md) for the security consequences of each.
 
 ## Smoke test after a preview deploy
 
@@ -333,6 +373,134 @@ Use fictitious accounts only. Do not use real buyer contact data.
 9. Confirm a second provider cannot open the same opportunity or intro.
 10. Confirm the contact form and brief submission rate limits reject a flood.
 11. Confirm no payment, checkout, card or billing network request is made.
+
+## Client integration: startup validation and status banner
+
+The browser modules validate the public configuration before any request is
+made. `marketplace/js/config.js` rejects:
+
+- a `MATCHBRIEF_MODE` other than `auto`, `demo`, `neon` or `appwrite`;
+- any key whose name looks like a credential (`apiKey`, `serviceKey`,
+  `databaseUrl`, `password`, `token`, `connectionString`, `pgpassword`,
+  `privateKey`, `credential`) or any value shaped like a `postgres://` URL, a
+  private key block or a `service_role` string. Only the key path is reported,
+  never the value;
+- a missing `NEON_AUTH_URL` or `NEON_DATA_API_URL` when Neon is selected or any
+  Neon URL is present;
+- a Neon URL that is not a clean `https` URL, or that carries credentials, a
+  query string or a fragment;
+- two Neon URLs from different endpoints (for example the staging child branch
+  `ep-lucky-shape-bhptx11e` mixed with the legacy parent
+  `ep-winter-pond-bhi21lol`);
+- `PAYMENT_ENABLED` set to anything other than `false`.
+
+Startup resolves to exactly one environment state, and the header banner states
+it:
+
+| State | When | Banner |
+| --- | --- | --- |
+| `demo` | No backend configured and the demo sandbox is enabled | **Demo data** — fictitious providers, nothing saved remotely |
+| `live` | Neon or legacy backend configured and the session call succeeded | **Neon connected** — accounts and briefs stored in the database |
+| `unreachable` | A backend is configured but the session call failed | **Backend unavailable** — nothing saved, demo data not shown |
+| `misconfigured` | Validation failed | **Configuration blocked** — the page stops before connecting |
+
+`misconfigured` and `unreachable` never fall back to demo data. The page renders
+the blocking panel and stops instead of continuing with a null store, so a
+visitor is never told a database is connected when it is not.
+
+`npm run marketplace:check` also runs
+`scripts/check-marketplace-public-config.mjs`. It fails the build if a
+credential shape or an unexpected key appears in `marketplace/runtime-config.js`,
+`marketplace/neon/runtime-config.example.js` or any browser module. It reports
+the file and the rule only and never prints a matched value.
+
+## Client verification without a live database
+
+`marketplace/tests/neon-e2e.test.js` drives the real browser modules
+(`neon-auth.js`, `neon-data.js`, `neon-store.js`) against the real migration in
+PGlite through a PostgREST-compatible `/rpc` shim. The stub Auth surface follows
+the documented Better Auth routes and issues short-lived JWTs. The suite covers:
+
+- anonymous directory read through the anonymous token, and rejection of
+  anonymous buyer reads;
+- sign-up with required email verification, a wrong OTP, a correct OTP, and the
+  profile write that follows verification only;
+- buyer brief creation with a browser-supplied `buyerUserId` that never reaches
+  the RPC body;
+- owned request visibility, and a second buyer seeing nothing;
+- provider opportunity listing that contains no title, company, website, notes
+  or contact data;
+- interest, buyer approval, contact release only to that provider, and a second
+  provider receiving `FORBIDDEN`;
+- duplicate-brief and cross-buyer approval errors;
+- a provider submission that tries to set its own owner id or verification
+  status: the extra fields never reach the RPC and the profile stays `pending`
+  and absent from the public directory.
+
+`marketplace/tests/client-config.test.js` covers the startup validation, the
+four environment states, the public-config guard and the match summary line.
+
+## Manual staging verification (owner only, after a preview deploy)
+
+These steps are not performed by this branch. They require the owner to deploy
+the integrated branch and to use fictitious accounts only.
+
+1. Open the preview and confirm the **Pilot preview** banner and the
+   **Neon connected** banner. A **Backend unavailable** banner means the browser
+   cannot reach Auth or the Data API; stop and check the trusted origin.
+2. In the browser devtools Network tab, confirm the Auth requests go to
+   `https://ep-lucky-shape-bhptx11e.neonauth...` and the Data API requests go to
+   `https://ep-lucky-shape-bhptx11e.apirest.../rest/v1` with an
+   `Authorization: Bearer` header that is a short-lived JWT.
+3. Confirm no request contains a database URL, a Neon API key, a service-role
+   key or a password, and that no payment or checkout request is made.
+4. Create a buyer account with a fictitious address, receive the OTP from
+   Neon's shared sender, verify it and sign in.
+5. Submit a brief. Confirm the matches render and that the result summary shows
+   a numeric eligible count, not `undefined`.
+6. Reload the dashboard and confirm the brief and its matches are still listed.
+7. Sign out, then request the dashboard URL directly and confirm the redirect to
+   sign-in.
+8. Create and verify a provider account, submit a provider profile, and confirm
+   it stays private until an admin verifies it.
+9. Confirm the provider feed shows the structured brief only: no title,
+   summary, company name, website, notes or contact details.
+10. Express interest, approve the intro as the buyer, and confirm only that
+    provider sees the contact record. A second provider must see nothing.
+11. Confirm the contact form and brief submission rate limits reject a flood.
+12. Clear browser storage and confirm a signed-out visitor sees the public
+    directory but no buyer data.
+
+13. Session cookie attributes — **NOT YET VERIFIED**. With a signed-in
+    fictitious account, open devtools → Application → Cookies for the
+    `neonauth` origin and record `Secure`, `HttpOnly` and `SameSite`. Expect
+    `Secure` and `HttpOnly`; cross-site requests need `SameSite=None`. Also
+    confirm no JWT or password appears in `localStorage`, `sessionStorage` or
+    the URL. Record the observed values; do not describe them as verified until
+    they are observed.
+16. Cross-origin auth transport — **NOT YET VERIFIED**. In the Network panel,
+    open the `/get-session` response headers and record whether it carries
+    `Access-Control-Expose-Headers: set-auth-jwt` and
+    `Access-Control-Allow-Credentials: true`, and whether the request shows a
+    session cookie being sent. Without the expose header the client falls back
+    to a second `/get-session` round trip, so an extra request is a signal, not
+    a failure.
+17. Reload and third-party-cookie behaviour — **NOT YET VERIFIED**. After
+    sign-in, reload the page and confirm the session is rehydrated from the
+    provider cookie. Repeat in Safari (ITP) and in a browser profile with
+    third-party cookies blocked. Record the result per browser; do not claim
+    cross-browser persistence before observing it.
+14. Trusted-origin rejection — **NOT YET VERIFIED**. From a different origin
+    (for example a local static server, without enabling localhost in Neon),
+    confirm the Auth request is rejected by CORS. Do not add that origin to the
+    allowlist to make the test pass.
+15. Response headers — **NOT YET VERIFIED**. Record the deploy-time
+    `Content-Security-Policy`, `Strict-Transport-Security`,
+    `X-Content-Type-Options` and `Referrer-Policy` for the integrated build. Do
+    not claim header hardening before it is observed.
+
+Record the exact commit tested, the preview URL and the date. Do not create real
+buyer or provider accounts, and do not inspect or export existing staging rows.
 
 ## Failure behaviour
 

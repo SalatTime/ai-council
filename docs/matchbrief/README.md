@@ -57,8 +57,10 @@ anonymised and contain structured fields only; the buyer-written title and
 summary stay private. Contact details are released only after the buyer
 approves a specific intro.
 
-See [NEON_STAGING.md](NEON_STAGING.md) for the runbook and the exact
-trusted-origin update.
+See [NEON_STAGING.md](NEON_STAGING.md) for the runbook, the startup
+configuration validation, the environment status banner and the manual staging
+verification steps. The Arabic counterpart is
+[NEON_STAGING_AR.md](NEON_STAGING_AR.md).
 
 ## Pages
 
@@ -83,7 +85,7 @@ trusted-origin update.
 - `marketplace/js/validation.js` — runtime validators, normalizers, rate limiter, spam and duplicate detection.
 - `marketplace/js/matching.js` — deterministic scoring, explanations and public provider projection.
 - `marketplace/js/permissions.js` — permission helpers, contact stripping, anonymised brief projection and ownership checks.
-- `marketplace/js/config.js` — public runtime config and fail-closed mode resolution.
+- `marketplace/js/config.js` — public runtime config, startup validation, fail-closed mode resolution and the environment status used by the banner.
 - `marketplace/js/neon-auth.js` — Neon Managed Auth client. Keeps the JWT in memory; no browser secret.
 - `marketplace/js/neon-data.js` — Neon Data API / PostgREST-compatible client.
 - `marketplace/js/neon-store.js` — Neon repository adapter. Fails closed; no demo fallback.
@@ -95,6 +97,11 @@ trusted-origin update.
 - `marketplace/neon/migrations/0001_matchbrief_schema.sql` — idempotent `matchbrief` schema, RLS, grants and RPCs.
 - `marketplace/neon/runtime-config.example.js` — public browser config example; no secrets.
 - `marketplace/tests/neon-*.test.js` — adapter, config and PGlite RLS tests.
+- `marketplace/tests/neon-e2e.test.js` — real client modules against the real RPCs in PGlite, from anonymous access to contact release.
+- `marketplace/tests/client-config.test.js` — startup validation, environment states and the public-config guard.
+- `marketplace/tests/neon-security.test.js` — search_path, grants, RLS policies, hostile RPC arguments and self-service escalation checks against the real migration.
+- `marketplace/tests/neon-query-guard.test.js` — operator, identifier and value allowlists in the Data API adapter.
+- `scripts/check-marketplace-public-config.mjs` — CI guard that rejects credential shapes in the public bundle.
 - `marketplace/appwrite/schema.json` — legacy separate MatchBrief database schema.
 - `marketplace/functions/matchbrief-api/` — legacy protected function for matching, intro approval and moderation.
 - `scripts/build-marketplace-functions.mjs` — copies the pure core into the legacy function bundle.
@@ -118,9 +125,12 @@ See:
 
 - [Architecture](ARCHITECTURE.md)
 - [Security](SECURITY.md)
+- [الأمان (العربية)](SECURITY_AR.md)
 - [Deployment](DEPLOYMENT.md)
 - [Free-tier quotas](FREE_TIER_QUOTAS.md)
 - [Payments blocker](PAYMENTS_BLOCKER.md)
 - [Testing](TESTING.md)
+- [Neon staging runbook](NEON_STAGING.md)
+- [دليل تكامل الواجهة مع Neon](NEON_STAGING_AR.md)
 - [Appwrite schema](APPWRITE_SCHEMA.md)
 - [Arabic overview](README_AR.md)

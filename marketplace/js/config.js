@@ -91,6 +91,100 @@ function isHttpsUrl(value) {
   return /^https:\/\/[^\s]+$/i.test(String(value || "").trim());
 }
 
+/**
+ * Public browser configuration must never carry a credential. The Data API and
+ * Auth URLs are public, but a pasted database URL, API key or service token in
+ * the injected object would ship to every visitor, so it is rejected by key
+ * name and by value shape. Only the key path is reported, never the value.
+ */
+const PUBLIC_CONFIG_SECRET_KEY = /(secret|password|passwd|token|api[_-]?key|apikey|service[_-]?(?:role|key)|database[_-]?url|connection[_-]?string|pgpassword|private[_-]?key|credential)/i;
+const PUBLIC_CONFIG_SECRET_VALUE = /(postgres(?:ql)?:\/\/|-----BEGIN [A-Z ]*PRIVATE KEY-----|service_role)/i;
+
+export function findPublicConfigSecrets(value, path = "MATCHBRIEF_CONFIG", found = []) {
+  if (!value || typeof value !== "object") return found;
+  for (const [key, child] of Object.entries(value)) {
+    const childPath = `${path}.${key}`;
+    if (PUBLIC_CONFIG_SECRET_KEY.test(key)) {
+      found.push(childPath);
+      continue;
+    }
+    if (typeof child === "string" && PUBLIC_CONFIG_SECRET_VALUE.test(child)) {
+      found.push(childPath);
+      continue;
+    }
+    if (child && typeof child === "object") findPublicConfigSecrets(child, childPath, found);
+  }
+  return found;
+}
+
+function neonEndpointId(value) {
+  try {
+    const host = new URL(String(value)).hostname;
+    const match = host.match(/^(ep-[a-z0-9-]+)\.(?:neonauth|apirest)\./i);
+    return match ? match[1].toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+function isCleanPublicUrl(value) {
+  const text = String(value || "").trim();
+  if (!isHttpsUrl(text)) return false;
+  if (/[@?#\s]/.test(text.replace(/^https:\/\//i, ""))) return false;
+  return true;
+}
+
+/**
+ * Startup validation for the public-only runtime configuration. It returns
+ * problems instead of throwing so the UI can show one honest status message.
+ * A partial, mixed-branch or credential-bearing configuration is never treated
+ * as demo mode: it blocks startup (fail closed).
+ */
+export function validatePublicConfig(raw = {}) {
+  const problems = [];
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, problems: ["MATCHBRIEF_CONFIG must be a plain object."] };
+  }
+
+  for (const path of findPublicConfigSecrets(raw)) {
+    problems.push(`${path} looks like a server-side credential. Public browser configuration must only contain public URLs and flags.`);
+  }
+
+  const mode = raw.mode;
+  if (mode !== undefined && !["auto", "demo", "neon", "appwrite"].includes(mode)) {
+    problems.push("MATCHBRIEF_MODE must be one of auto, demo, neon or appwrite.");
+  }
+
+  if (raw.flags?.PAYMENT_ENABLED !== undefined && raw.flags.PAYMENT_ENABLED !== false) {
+    problems.push("PAYMENT_ENABLED must remain false until billing is approved.");
+  }
+
+  const neon = raw.neon && typeof raw.neon === "object" ? raw.neon : {};
+  const authUrl = String(neon.authUrl || "").trim();
+  const dataApiUrl = String(neon.dataApiUrl || "").trim();
+  const wantsNeon = mode === "neon" || Boolean(authUrl) || Boolean(dataApiUrl);
+
+  if (wantsNeon) {
+    if (!authUrl) problems.push("NEON_AUTH_URL is missing. Neon cannot start without the public Auth URL.");
+    else if (!isCleanPublicUrl(authUrl)) problems.push("NEON_AUTH_URL must be a public https URL without credentials, a query string or a fragment.");
+    if (!dataApiUrl) problems.push("NEON_DATA_API_URL is missing. Neon cannot start without the public Data API URL.");
+    else if (!isCleanPublicUrl(dataApiUrl)) problems.push("NEON_DATA_API_URL must be a public https URL without credentials, a query string or a fragment.");
+
+    const authEndpoint = neonEndpointId(authUrl);
+    const dataEndpoint = neonEndpointId(dataApiUrl);
+    if (authEndpoint && dataEndpoint && authEndpoint !== dataEndpoint) {
+      problems.push(
+        `NEON_AUTH_URL and NEON_DATA_API_URL point at different Neon endpoints (${authEndpoint} and ${dataEndpoint}). Use the same staging branch for both, or the app will mix branches.`,
+      );
+    }
+    if (Boolean(authEndpoint) !== Boolean(dataEndpoint) && authUrl && dataApiUrl) {
+      problems.push("One Neon URL is a Neon endpoint and the other is not. Both must come from the same staging branch.");
+    }
+  }
+
+  return { ok: problems.length === 0, problems };
+}
+
 export function isNeonConfigured(config) {
   const neon = config?.neon;
   if (!neon) return false;
@@ -132,7 +226,58 @@ export function assertProductionSafe(config) {
   if (mode === "neon" && !isNeonConfigured(config)) {
     problems.push("Neon is selected but NEON_AUTH_URL and NEON_DATA_API_URL are not both valid https URLs. The app must fail closed, not fall back to demo data.");
   }
+  for (const problem of validatePublicConfig(config).problems) {
+    if (!problems.includes(problem)) problems.push(problem);
+  }
   return { ok: problems.length === 0, problems };
+}
+
+/**
+ * One honest environment message for the header banner. `reachable` is false
+ * only when a configured backend failed its session call, so the UI never
+ * claims a live database while the browser cannot reach it.
+ */
+export function describeEnvironment(config, { reachable = true } = {}) {
+  const safety = assertProductionSafe(config);
+  if (!safety.ok) {
+    return {
+      state: "misconfigured",
+      title: "Configuration blocked",
+      message: "The public MatchBrief configuration is incomplete or unsafe, so the app stopped before connecting. Nothing was saved and no demo data is shown.",
+      problems: safety.problems,
+    };
+  }
+  const mode = resolveMode(config);
+  if (mode === "demo") {
+    return {
+      state: "demo",
+      title: "Demo data",
+      message: "This local sandbox uses fictitious sample providers. Nothing is saved to a remote database.",
+      problems: [],
+    };
+  }
+  if (!reachable) {
+    return {
+      state: "unreachable",
+      title: "Backend unavailable",
+      message: "A backend is configured but could not be reached. Sign-in and saved data are unavailable, and demo data is not shown while a backend is configured.",
+      problems: [],
+    };
+  }
+  if (mode === "neon") {
+    return {
+      state: "live",
+      title: "Neon connected",
+      message: "Neon staging is connected. Accounts and briefs are stored in the database. Email verification is required, and contact details are shared only after you approve a specific intro.",
+      problems: [],
+    };
+  }
+  return {
+    state: "live",
+    title: "Connected workspace",
+    message: "A legacy connected workspace is active. Contact sharing and provider distribution remain disabled until the protected server functions are verified.",
+    problems: [],
+  };
 }
 
 export const config = mergeConfig(readRuntimeConfig());

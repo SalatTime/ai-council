@@ -9,7 +9,7 @@ npm run marketplace:check
 npm run marketplace:build:functions
 ```
 
-`npm run marketplace:test` runs the Node test runner over `marketplace/tests/*.test.js`. `npm run marketplace:check` syntax-checks every JavaScript file under `marketplace/js`. `npm run marketplace:build:functions` copies the pure matching/validation core into the protected function and syntax-checks the function source.
+`npm run marketplace:test` runs the Node test runner over `marketplace/tests/*.test.js`. `npm run marketplace:check` syntax-checks every JavaScript file under `marketplace/js` and runs the public-config guard (`scripts/check-marketplace-public-config.mjs`), which rejects credential shapes in the public bundle. `npm run marketplace:build:functions` copies the pure matching/validation core into the protected function and syntax-checks the function source.
 
 ## Coverage map
 
@@ -26,10 +26,19 @@ npm run marketplace:build:functions
 | Secret scan, API key absence, no AI/billing calls, no unsafe DOM | `security.test.js` |
 | Protected function actions, server flags, consent, admin checks, audit | `functions.test.js` |
 | Documentation and Arabic coverage | `docs.test.js` |
+| Neon client modules against the real RPCs in PGlite (anonymous access, signup/OTP, buyer brief, provider feed, intro approval, cross-user denial) | `neon-e2e.test.js` |
+| Neon auth/data adapters and error mapping | `neon-auth.test.js`, `neon-data.test.js`, `neon-store.test.js` |
+| Migration, RLS, grants and RPC contracts in PGlite | `neon-schema.test.js` |
+| Startup config validation, environment states, public-config guard, match summary | `client-config.test.js` |
+| `search_path`, grants, RLS policies, hostile RPC arguments, admin escalation, direct table writes | `neon-security.test.js` |
+| Operator/identifier/value allowlists, PostgREST quoting (`in.(%22…)`, `\"`/`\\` escapes), scalar literal semantics and fail-closed filter values | `neon-query-guard.test.js` |
+| Auth transport: JWT capture from `set-auth-jwt`, in-memory storage, refresh near expiry, 401/sign-out clearing, bearer-only Data API calls | `neon-auth-transport.test.js` |
 
 ## What the tests deliberately do not do
 
 - They do not call a live Appwrite project.
+- They do not call Neon, Neon Auth or the staging Data API.
+- They do not create real buyer or provider accounts, and they do not inspect or export existing staging rows.
 - They do not create a database, collection, function or site.
 - They do not call a payment provider.
 - They do not send real email.

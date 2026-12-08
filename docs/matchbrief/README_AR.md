@@ -74,9 +74,11 @@ MatchBrief منصة سوق عالمية بين الشركات (B2B) لمشاري
 
 - [الهندسة](ARCHITECTURE.md)
 - [الأمان](SECURITY.md)
+- [الأمان (النسخة العربية الكاملة)](SECURITY_AR.md)
 - [النشر](DEPLOYMENT_AR.md)
 - [حصص الطبقة المجانية](FREE_TIER_QUOTAS_AR.md)
 - [عائق المدفوعات](PAYMENTS_BLOCKER_AR.md)
 - [الاختبارات](TESTING.md)
+- [دليل تكامل الواجهة مع Neon](NEON_STAGING_AR.md)
 - [مخطط Appwrite](APPWRITE_SCHEMA.md)
 - [النظرة الإنجليزية](README.md)

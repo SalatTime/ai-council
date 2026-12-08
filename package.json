@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "MatchBrief \u2014 global B2B service matching marketplace (pilot)",
+  "description": "MatchBrief — global B2B service matching marketplace (pilot)",
   "scripts": {
     "test": "node --test",
     "check": "bash -n .github/scripts/staging-migrator-call.sh && node --check src/oidc-auth.js && node --check src/free-only-guard.js && node --check src/free-only-gateway.js && node --check src/d1-quota-ledger.js && node --check src/d1-provider-repository.js && node --check src/provider-registry.js && node --check src/provider-adapters.js && node --check src/cloudflare-workers-ai-adapter.js && node --check src/council-orchestrator.js && node --check worker/index.js && node --check worker/staging-migrator.js && node --check worker/staging-migrator-auth.js && node --check worker/staging-migrator-migrations.js && node --check worker/staging-migrator-smoke.js && node --check scripts/check-provider-registry.js && node --check web/app.js",
@@ -24,7 +24,8 @@
   },
   "devDependencies": {
     "@capacitor/android": "8.6.3",
-    "@capacitor/cli": "8.6.3"
+    "@capacitor/cli": "8.6.3",
+    "@electric-sql/pglite": "0.6.2"
   },
   "overrides": {
     "tar": "8.1.3"

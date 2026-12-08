@@ -37,7 +37,7 @@ npm run site:check
 - الموقع العام: https://ai-council-site.scriblith.workers.dev
 - Worker: `ai-council-site`
 - الإصدار النشط: **4** — `1c82bff1-5e21-4423-a61c-f2159eefd2f2`
-- Deployment ID: `59d5a252-b355-4ee3-90f9-0f1c0472c1c9`
+- Deployment ID: `59d5a252-b355-4ee3-90b8-fd682920c1c9`
 - وقت النشر: `2026-12-08T00:44:11Z` — 100% من الحركة موجّهة إلى الإصدار 4.
 - ملف إعداد النشر في المستودع: `wrangler.site.toml`.
 - manifest الإصدار 4 يتضمن الملفات الستة الموجودة في `web/`: `app.js` و`favicon.svg` و`index.html` و`manifest.webmanifest` و`site-status.json` و`styles.css`.

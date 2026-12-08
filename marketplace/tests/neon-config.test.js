@@ -9,6 +9,7 @@ import {
 } from "../js/config.js";
 import { createServices } from "../js/services.js";
 import { createMemoryStorage } from "../js/store.js";
+import { config as previewConfig } from "../js/config.js";
 
 const completeNeon = {
   neon: {
@@ -16,6 +17,14 @@ const completeNeon = {
     dataApiUrl: "https://data.example/rest/v1",
   },
 };
+
+test("the deployed preview selects the isolated Neon staging backend and keeps payments off", () => {
+  assert.equal(previewConfig.mode, "neon");
+  assert.equal(previewConfig.neon.authUrl, "https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth");
+  assert.equal(previewConfig.neon.dataApiUrl, "https://ep-lucky-shape-bhptx11e.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1");
+  assert.equal(previewConfig.flags.PAYMENT_ENABLED, false);
+  assert.equal(previewConfig.flags.DEMO_SANDBOX_ENABLED, false);
+});
 
 test("auto mode uses the labelled demo only when no backend is configured", () => {
   assert.equal(resolveMode(mergeConfig()), "demo");

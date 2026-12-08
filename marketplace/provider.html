@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Provider profile — MatchBrief</title>
+  <meta name="description" content="Review a verified independent provider profile, capabilities, coverage, languages and availability. Contact details are not published.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://matchbrief.example/provider.html">
+  <meta property="og:type" content="profile">
+  <meta property="og:title" content="Provider profile — MatchBrief">
+  <meta property="og:description" content="Verified independent provider profile. Contact details stay private until a buyer approves an intro.">
+  <meta property="og:url" content="https://matchbrief.example/provider.html">
+  <meta property="og:image" content="https://matchbrief.example/assets/og-cover.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="assets/styles.css">
+  <script type="application/ld+json" id="provider-jsonld">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://matchbrief.example/" },
+      { "@type": "ListItem", "position": 2, "name": "Provider directory", "item": "https://matchbrief.example/providers.html" }
+    ]
+  }
+  </script>
+</head>
+<body data-active="providers.html">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="banner-region"></div>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main">
+    <section class="section-tight">
+      <div class="container">
+        <p class="small muted" id="provider-loading">Loading provider profile…</p>
+        <div id="provider-not-found" class="empty-state" hidden>
+          <h1 style="font-size: 1.8rem">Provider profile not found.</h1>
+          <p>The profile may have been removed, suspended, or the link may be incorrect. Browse the verified directory to find another provider.</p>
+          <a class="btn btn-primary" href="providers.html">Browse the directory</a>
+        </div>
+        <article id="provider-detail" hidden></article>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/page-provider.js"></script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Provider dashboard — MatchBrief</title>
+  <meta name="description" content="Review anonymised buyer briefs, express interest and manage your MatchBrief provider profile, plan and lead credits. Contact details are shared only after buyer approval.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://matchbrief.example/provider-dashboard.html">
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body data-active="provider-dashboard.html">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="banner-region"></div>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main">
+    <section class="dash-header">
+      <div class="container">
+        <div class="row-between">
+          <div class="stack-sm">
+            <span class="eyebrow">Provider workspace</span>
+            <h1 style="font-size: clamp(1.9rem, 3.4vw, 2.8rem)">Qualified briefs, not a lead list.</h1>
+            <p class="muted">Signed in as <strong data-session-name></strong>. Buyer contact details appear only after the buyer approves your intro.</p>
+          </div>
+          <div class="row">
+            <a class="btn btn-primary" href="provider-onboarding.html">Edit profile</a>
+            <a class="btn btn-secondary" href="providers.html">View directory</a>
+          </div>
+        </div>
+        <div id="verification-banner" class="alert alert-warning" style="margin-top:18px" hidden></div>
+      </div>
+    </section>
+
+    <section class="section-tight">
+      <div class="container">
+        <div class="dash-grid">
+          <div class="stat"><span>Opportunities</span><strong id="stat-opportunities">0</strong><small>Anonymised briefs matched to you</small></div>
+          <div class="stat"><span>New</span><strong id="stat-new">0</strong><small>Not yet reviewed</small></div>
+          <div class="stat"><span>Intros requested</span><strong id="stat-intros">0</strong><small>Waiting for buyer decision</small></div>
+          <div class="stat"><span>Contacts unlocked</span><strong id="stat-contacts">0</strong><small>Buyer-approved introductions</small></div>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Provider dashboard sections" style="margin-top: 28px">
+          <button role="tab" id="tab-opportunities" aria-controls="panel-opportunities" aria-selected="true" type="button">Opportunities</button>
+          <button role="tab" id="tab-membership" aria-controls="panel-membership" aria-selected="false" type="button">Plan &amp; credits</button>
+          <button role="tab" id="tab-profile" aria-controls="panel-profile" aria-selected="false" type="button">Profile &amp; data</button>
+        </div>
+
+        <div id="panel-opportunities" role="tabpanel" aria-labelledby="tab-opportunities">
+          <div id="opportunities-list" class="list"></div>
+          <div id="opportunities-empty" class="empty-state" hidden>
+            <h3>No opportunities yet.</h3>
+            <p>When a buyer submits a brief that matches your verified profile, the anonymised opportunity will appear here. Make sure your capabilities, coverage and availability are current.</p>
+            <a class="btn btn-primary" href="provider-onboarding.html">Update your profile</a>
+          </div>
+        </div>
+
+        <div id="panel-membership" role="tabpanel" aria-labelledby="tab-membership" hidden>
+          <div id="membership-summary" class="grid-2"></div>
+          <div id="plan-grid" class="pricing-grid" style="margin-top:20px"></div>
+          <div class="alert alert-warning" style="margin-top:20px"><div><strong>Billing is disabled</strong><span>No card is requested, no charge is made and no subscription starts automatically. A manual pilot activation is available only after legal, tax and payout eligibility review.</span></div></div>
+        </div>
+
+        <div id="panel-profile" role="tabpanel" aria-labelledby="tab-profile" hidden>
+          <div class="grid-2">
+            <div class="card">
+              <h2 style="font-size:1.25rem">Export your data</h2>
+              <p class="small muted" style="margin-top:8px">Download your opportunities, intros and audit events. CSV covers opportunities; print/save as PDF uses your browser's print dialog.</p>
+              <div class="row" style="margin-top:16px">
+                <button class="btn btn-secondary btn-sm" type="button" id="export-json">Export JSON</button>
+                <button class="btn btn-secondary btn-sm" type="button" id="export-csv">Export opportunities CSV</button>
+                <button class="btn btn-secondary btn-sm" type="button" id="print-data">Print / save as PDF</button>
+              </div>
+            </div>
+            <div class="card">
+              <h2 style="font-size:1.25rem">Profile &amp; privacy</h2>
+              <p class="small muted" style="margin-top:8px">Your public profile never includes contact details. Buyer contact data is visible only after a specific buyer approves your intro.</p>
+              <div class="row" style="margin-top:16px">
+                <a class="btn btn-secondary btn-sm" href="provider-onboarding.html">Edit profile</a>
+                <button class="btn btn-danger btn-sm" type="button" id="delete-data">Delete my data</button>
+                <a class="btn btn-ghost btn-sm" href="privacy.html">Privacy notice</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/page-provider-dashboard.js"></script>
+</body>
+</html>

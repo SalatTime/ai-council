@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Create a provider profile — MatchBrief</title>
+  <meta name="description" content="Publish a verified provider profile on MatchBrief. Describe your capabilities, coverage, languages and availability. Start free; billing is disabled in this pilot.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://matchbrief.example/provider-onboarding.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Create a provider profile — MatchBrief">
+  <meta property="og:description" content="Get qualified, consented buyer briefs that fit your stated capabilities. Free profile; billing disabled in this pilot.">
+  <meta property="og:url" content="https://matchbrief.example/provider-onboarding.html">
+  <meta property="og:image" content="https://matchbrief.example/assets/og-cover.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body data-active="provider-onboarding.html">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="banner-region"></div>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main">
+    <section class="section-sm">
+      <div class="container">
+        <div class="row-between">
+          <div class="stack-sm">
+            <span class="eyebrow">For providers</span>
+            <h1 style="font-size: clamp(2rem, 4vw, 3rem)">Create a free provider profile.</h1>
+            <p class="lead" style="max-width: 760px">Tell buyers what you actually do. MatchBrief only sends opportunities that fit your categories, capabilities, budget bands, coverage and availability.</p>
+          </div>
+          <div class="panel panel-soft small" style="max-width: 300px">
+            <strong>No bidding. No lead lists.</strong>
+            <p class="muted" style="margin-top: 6px">You see anonymised briefs. Buyer contact details are shared only after the buyer approves a specific intro.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-tight">
+      <div class="container">
+        <div id="onboarding-gate" class="card" hidden>
+          <h2 style="font-size: 1.5rem">A provider account is required.</h2>
+          <p class="muted" style="margin-top: 8px">Sign in or create a provider account to publish a profile. In the local demo you can use a seeded provider account to explore the dashboard.</p>
+          <div class="row" style="margin-top: 18px">
+            <a class="btn btn-primary" href="sign-up.html?role=provider&next=provider-onboarding.html">Create provider account</a>
+            <a class="btn btn-secondary" href="sign-in.html?next=provider-onboarding.html">Sign in</a>
+            <button class="btn btn-ghost" type="button" id="demo-provider">Use demo provider</button>
+          </div>
+        </div>
+
+        <div id="onboarding-form-wrap" hidden>
+          <div class="wizard" id="provider-wizard">
+            <aside class="wizard-progress" aria-label="Profile progress">
+              <div class="progress-track" style="margin-bottom: 10px"><span id="provider-progress-bar" style="width: 20%"></span></div>
+              <button type="button" data-provider-step-target="1" aria-current="step"><span class="num">1</span><span>Company</span></button>
+              <button type="button" data-provider-step-target="2"><span class="num">2</span><span>Capabilities</span></button>
+              <button type="button" data-provider-step-target="3"><span class="num">3</span><span>Commercial fit</span></button>
+              <button type="button" data-provider-step-target="4"><span class="num">4</span><span>Coverage</span></button>
+              <button type="button" data-provider-step-target="5"><span class="num">5</span><span>Contact</span></button>
+            </aside>
+
+            <div class="wizard-main">
+              <form id="provider-form" class="card" novalidate>
+                <div class="wizard-step is-active" data-provider-step="1">
+                  <div class="row-between" style="margin-bottom: 18px">
+                    <div><span class="wizard-count">Step 1 of 5</span><h2 style="font-size: 1.6rem">Company profile</h2></div>
+                    <span class="badge badge-teal">Public after verification</span>
+                  </div>
+                  <div class="stack">
+                    <div class="field">
+                      <label for="name">Company or studio name</label>
+                      <input id="name" name="name" type="text" maxlength="120" autocomplete="organization" required>
+                    </div>
+                    <div class="field">
+                      <label for="tagline">One-line tagline</label>
+                      <input id="tagline" name="tagline" type="text" maxlength="160" placeholder="What you do and who you do it for" required>
+                    </div>
+                    <div class="field">
+                      <label for="description">About your work</label>
+                      <textarea id="description" name="description" minlength="50" maxlength="3000" placeholder="Describe your practice, typical clients, delivery style and what makes your work useful. Do not include client secrets or personal data." required></textarea>
+                    </div>
+                    <div class="field">
+                      <label for="website">Website</label>
+                      <input id="website" name="website" type="url" maxlength="300" placeholder="https://example.com" autocomplete="url" required>
+                      <p class="hint">Must be a public https:// website. No login-only portals.</p>
+                    </div>
+                  </div>
+                  <div class="wizard-actions"><span></span><button class="btn btn-primary" type="button" data-provider-next>Continue</button></div>
+                </div>
+
+                <div class="wizard-step" data-provider-step="2" hidden>
+                  <div class="row-between" style="margin-bottom: 18px">
+                    <div><span class="wizard-count">Step 2 of 5</span><h2 style="font-size: 1.6rem">Categories &amp; capabilities</h2></div>
+                    <span class="badge">1–3 categories</span>
+                  </div>
+                  <fieldset>
+                    <legend>Categories</legend>
+                    <div id="category-options" class="choice-grid"></div>
+                  </fieldset>
+                  <fieldset style="margin-top: 20px">
+                    <legend>Capabilities</legend>
+                    <p class="hint" style="margin-bottom: 10px">Choose the specific work you can deliver. These are used for matching and shown on your profile.</p>
+                    <div id="capability-options" class="choice-grid"><p class="small muted">Choose a category first.</p></div>
+                  </fieldset>
+                  <div class="wizard-actions"><button class="btn btn-ghost" type="button" data-provider-back>Back</button><button class="btn btn-primary" type="button" data-provider-next>Continue</button></div>
+                </div>
+
+                <div class="wizard-step" data-provider-step="3" hidden>
+                  <div class="row-between" style="margin-bottom: 18px">
+                    <div><span class="wizard-count">Step 3 of 5</span><h2 style="font-size: 1.6rem">Commercial fit</h2></div>
+                    <span class="badge badge-amber">Buyers never pay</span>
+                  </div>
+                  <fieldset>
+                    <legend>Budget bands you normally work in</legend>
+                    <div id="budget-options" class="choice-grid"></div>
+                  </fieldset>
+                  <fieldset style="margin-top: 18px">
+                    <legend>Delivery windows you can support</legend>
+                    <div id="timeline-options" class="choice-grid"></div>
+                  </fieldset>
+                  <div class="form-grid" style="margin-top: 18px">
+                    <div class="field">
+                      <label for="availability">Current availability</label>
+                      <select id="availability" name="availability" required><option value="">Choose availability</option></select>
+                    </div>
+                    <div class="field">
+                      <label for="teamSize">Team size</label>
+                      <select id="teamSize" name="teamSize" required><option value="">Choose team size</option></select>
+                    </div>
+                    <div class="field">
+                      <label for="foundedYear">Founded year</label>
+                      <input id="foundedYear" name="foundedYear" type="number" min="1900" max="2026" step="1" inputmode="numeric" required>
+                    </div>
+                  </div>
+                  <div class="wizard-actions"><button class="btn btn-ghost" type="button" data-provider-back>Back</button><button class="btn btn-primary" type="button" data-provider-next>Continue</button></div>
+                </div>
+
+                <div class="wizard-step" data-provider-step="4" hidden>
+                  <div class="row-between" style="margin-bottom: 18px">
+                    <div><span class="wizard-count">Step 4 of 5</span><h2 style="font-size: 1.6rem">Coverage &amp; languages</h2></div>
+                    <span class="badge badge-blue">Global by default</span>
+                  </div>
+                  <fieldset>
+                    <legend>How you work with clients</legend>
+                    <div id="coverage-options" class="choice-grid"></div>
+                  </fieldset>
+                  <fieldset style="margin-top: 18px">
+                    <legend>Regions you can serve</legend>
+                    <div id="region-options" class="choice-grid"></div>
+                  </fieldset>
+                  <fieldset style="margin-top: 18px">
+                    <legend>Working languages</legend>
+                    <div id="language-options" class="choice-grid"></div>
+                  </fieldset>
+                  <div class="wizard-actions"><button class="btn btn-ghost" type="button" data-provider-back>Back</button><button class="btn btn-primary" type="button" data-provider-next>Continue</button></div>
+                </div>
+
+                <div class="wizard-step" data-provider-step="5" hidden>
+                  <div class="row-between" style="margin-bottom: 18px">
+                    <div><span class="wizard-count">Step 5 of 5</span><h2 style="font-size: 1.6rem">Contact &amp; verification</h2></div>
+                    <span class="badge badge-teal">Private contact details</span>
+                  </div>
+                  <div class="alert alert-warning"><div><strong>Do not upload secrets</strong><span>MatchBrief only needs a business contact email. Do not add passwords, API keys, customer files or identity documents.</span></div></div>
+                  <div class="form-grid" style="margin-top: 18px">
+                    <div class="field">
+                      <label for="contactEmail">Business contact email</label>
+                      <input id="contactEmail" name="contactEmail" type="email" maxlength="254" autocomplete="email" required>
+                      <p class="hint">Used for verification and account notices. Never published.</p>
+                    </div>
+                    <div class="field">
+                      <label for="contactPhone">Business phone <span class="muted">(optional)</span></label>
+                      <input id="contactPhone" name="contactPhone" type="tel" maxlength="20" autocomplete="tel">
+                    </div>
+                  </div>
+                  <div class="stack-sm" style="margin-top: 18px">
+                    <label class="checkbox"><input type="checkbox" name="consentTerms" required> <span>I accept the <a href="terms.html">provider terms</a> and understand that MatchBrief is not a party to any client contract.</span></label>
+                    <label class="checkbox"><input type="checkbox" name="consentVerification" required> <span>I confirm that MatchBrief may verify my business details and that the information I provide is accurate.</span></label>
+                  </div>
+                  <div class="honeypot" aria-hidden="true"><label for="providerWebsiteHp">Leave blank</label><input id="providerWebsiteHp" name="honeypot" type="text" tabindex="-1" autocomplete="off"></div>
+                  <div class="wizard-actions"><button class="btn btn-ghost" type="button" data-provider-back>Back</button><button class="btn btn-primary" type="submit" id="submit-provider">Submit for verification</button></div>
+                </div>
+              </form>
+
+              <section id="onboarding-result" class="card" hidden aria-live="polite"></section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/page-provider-onboarding.js"></script>
+</body>
+</html>

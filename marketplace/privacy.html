@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Privacy notice — MatchBrief</title>
+  <meta name="description" content="How MatchBrief handles buyer and provider data: what is collected, why, when contact details are shared, retention, processors and your rights.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://matchbrief.example/privacy.html">
+  <meta name="robots" content="index,follow">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body data-active="privacy.html">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="banner-region"></div>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main">
+    <section class="section-sm">
+      <div class="container">
+        <div class="legal">
+          <span class="eyebrow">Privacy</span>
+          <h1 style="font-size: clamp(2rem, 4vw, 3rem); margin-top: 10px">Privacy notice</h1>
+          <p class="meta">Version 2026-12-pilot · Last updated 8 December 2026</p>
+          <div class="notice" style="margin-top: 18px"><strong>Pilot notice.</strong> This notice describes the intended production data flow. The current public preview may run in a local sandbox where data stays in your browser. When a backend is connected, the operator must complete a jurisdiction-specific privacy review before collecting real personal data.</div>
+
+          <h2>1. Who is responsible</h2>
+          <p>The operator of MatchBrief is the data controller for account, profile, brief and moderation data. Buyer and provider organisations may also be controllers for the content they submit. Contact details are listed on the <a href="contact.html">contact page</a>.</p>
+
+          <h2>2. What we collect</h2>
+          <ul>
+            <li><strong>Account data:</strong> name, email, password hash (managed by the authentication provider), role and account timestamps.</li>
+            <li><strong>Provider profile data:</strong> company name, tagline, description, website, categories, capabilities, budget bands, timelines, coverage, regions, languages, availability, team size, founded year and business contact details.</li>
+            <li><strong>Buyer brief data:</strong> project title and summary, category, capabilities, budget band, timeline, coverage, region, language, start window and optional notes.</li>
+            <li><strong>Contact data:</strong> name, work email, optional phone, company and optional role. Contact data is kept separate from the public brief.</li>
+            <li><strong>Consent and intro data:</strong> when a buyer approves or declines an intro, what was approved, the consent version and timestamps.</li>
+            <li><strong>Abuse and contact messages:</strong> the content you send to moderation or support, and optional contact details.</li>
+            <li><strong>Audit events:</strong> account, request, decision, verification, moderation and data-export actions.</li>
+            <li><strong>Technical data:</strong> minimal logs needed to operate and secure the service, depending on the hosting provider.</li>
+          </ul>
+
+          <h2>3. What we do not collect</h2>
+          <ul>
+            <li>We do not ask for passwords or API keys for other systems. Do not submit them.</li>
+            <li>We do not ask for customer files, raw datasets, identity documents or payment card data in the pilot.</li>
+            <li>We do not run endpoint surveillance, keystroke monitoring or employee monitoring.</li>
+            <li>We do not use third-party advertising trackers or sell personal data.</li>
+            <li>We do not send buyer contact details to providers before the buyer approves a specific intro.</li>
+          </ul>
+
+          <h2>4. Why we use data</h2>
+          <ul>
+            <li>To create and secure accounts and authenticate users.</li>
+            <li>To validate and publish provider profiles after review.</li>
+            <li>To run deterministic matching and explain the result to the buyer.</li>
+            <li>To let providers express interest and buyers approve or decline intros.</li>
+            <li>To share contact details only with a buyer-approved provider.</li>
+            <li>To moderate abuse, enforce terms, prevent fraud and maintain audit integrity.</li>
+            <li>To provide support, exports and deletion controls.</li>
+            <li>To comply with legal obligations.</li>
+          </ul>
+          <p>Depending on your jurisdiction, the lawful basis may be performance of a contract, legitimate interests (operating a safe matching service), consent (contact sharing and optional messages), or legal obligation.</p>
+
+          <h2>5. Contact sharing</h2>
+          <p>Buyers explicitly consent to contact sharing when submitting a brief, but consent alone does not release contact details. A provider must first express interest in the anonymised brief, and the buyer must then approve that specific intro. The provider receives only the contact fields needed for that conversation. Providers must not use those details for unrelated marketing or resale.</p>
+
+          <h2>6. Processors and transfers</h2>
+          <p>When a backend is connected, authentication, database and hosting may be provided by Appwrite or another processor named in the deployment notes. We do not send data to AI model providers for matching; the matching engine is deterministic and runs on rules. If a processor is located outside your country, the operator must put appropriate transfer safeguards in place before real personal data is processed.</p>
+
+          <h2>7. Retention</h2>
+          <ul>
+            <li>Account and profile data: while the account is active, then for a short deletion grace period.</li>
+            <li>Brief, contact and intro data: while needed to operate the workflow, then deleted or anonymised on request or after the retention period.</li>
+            <li>Abuse reports and audit events: retained longer where needed for integrity, security, dispute resolution or legal obligations.</li>
+            <li>Demo sandbox data: stays in your browser until you clear it or use the dashboard deletion control.</li>
+          </ul>
+
+          <h2>8. Your rights</h2>
+          <p>Depending on your jurisdiction, you may have the right to access, correct, delete, restrict or object to processing, request portability, withdraw consent, or complain to a supervisory authority. Signed-in users can export their data and use the deletion control in the dashboard. You can also contact us through the <a href="contact.html">contact page</a>.</p>
+
+          <h2>9. Security</h2>
+          <p>We use encrypted transport, least-privilege access, separate collections for contact data, role-based document permissions and a fail-closed contact unlock design. No system is perfectly secure. Report a suspected vulnerability through the <a href="security.html">security page</a>.</p>
+
+          <h2>10. Children</h2>
+          <p>MatchBrief is a business service for adults. It is not directed to children, and we do not knowingly collect data from anyone under 18.</p>
+
+          <h2>11. Changes</h2>
+          <p>We may update this notice. Material changes will be posted with a new version date. Where required, we will ask for consent again.</p>
+
+          <h2>12. Contact</h2>
+          <p>Privacy questions: <a href="mailto:support@matchbrief.example">support@matchbrief.example</a> or the <a href="contact.html">contact page</a>.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/page-static.js"></script>
+</body>
+</html>

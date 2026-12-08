@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Provider directory — MatchBrief</title>
+  <meta name="description" content="Browse verified independent service providers by category, region, language, coverage and availability. Contact details stay private until a buyer approves an intro.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://matchbrief.example/providers.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Provider directory — MatchBrief">
+  <meta property="og:description" content="Verified independent providers across 14 cross-industry categories. No contact details are published.">
+  <meta property="og:url" content="https://matchbrief.example/providers.html">
+  <meta property="og:image" content="https://matchbrief.example/assets/og-cover.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="assets/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://matchbrief.example/" },
+      { "@type": "ListItem", "position": 2, "name": "Provider directory", "item": "https://matchbrief.example/providers.html" }
+    ]
+  }
+  </script>
+</head>
+<body data-active="providers.html">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="banner-region"></div>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main">
+    <section class="section-sm">
+      <div class="container">
+        <div class="row-between">
+          <div class="stack-sm">
+            <span class="eyebrow">Provider directory</span>
+            <h1 style="font-size: clamp(2rem, 4vw, 3rem)">Verified providers, without the contact list.</h1>
+            <p class="lead" style="max-width: 760px">Browse public profiles to understand fit. Contact details are never published; a buyer must approve a specific intro before any contact is shared.</p>
+          </div>
+          <a class="btn btn-secondary" href="provider-onboarding.html">Create a provider profile</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-tight">
+      <div class="container">
+        <form class="toolbar" id="provider-filters" role="search" aria-label="Filter providers">
+          <div class="field">
+            <label for="provider-search">Search</label>
+            <input id="provider-search" name="q" type="search" placeholder="Name, capability or keyword" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="filter-category">Category</label>
+            <select id="filter-category" name="category"><option value="">All categories</option></select>
+          </div>
+          <div class="field">
+            <label for="filter-region">Region</label>
+            <select id="filter-region" name="region"><option value="">All regions</option></select>
+          </div>
+          <div class="field">
+            <label for="filter-language">Language</label>
+            <select id="filter-language" name="language"><option value="">All languages</option></select>
+          </div>
+          <div class="field">
+            <label for="filter-coverage">Coverage</label>
+            <select id="filter-coverage" name="coverage"><option value="">Any coverage</option></select>
+          </div>
+          <div class="field">
+            <label for="filter-availability">Availability</label>
+            <select id="filter-availability" name="availability"><option value="">Any availability</option></select>
+          </div>
+          <button class="btn btn-ghost btn-sm" type="reset" id="reset-filters">Reset</button>
+        </form>
+        <div class="row-between" style="margin: 18px 0">
+          <p class="small muted" id="provider-count" aria-live="polite">Loading providers…</p>
+          <p class="tiny muted">Profiles are reviewed before publication. MatchBrief does not guarantee results.</p>
+        </div>
+        <div id="provider-grid" class="provider-grid" aria-live="polite"></div>
+        <div id="provider-empty" class="empty-state" hidden>
+          <h3>No providers match those filters.</h3>
+          <p>Try a broader region, another language or a different category. You can also submit a brief and let the matching engine compare verified providers.</p>
+          <a class="btn btn-primary" href="buyer-request.html">Submit a brief</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/page-providers.js"></script>
+</body>
+</html>

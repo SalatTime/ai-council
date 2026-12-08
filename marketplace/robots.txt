@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /buyer-dashboard.html
+Disallow: /provider-dashboard.html
+Disallow: /admin.html
+Disallow: /sign-in.html
+Disallow: /sign-up.html
+Disallow: /forgot-password.html
+Disallow: /reset-password.html
+Disallow: /provider.html?
+Sitemap: https://matchbrief.example/sitemap.xml

@@ -1,0 +1,317 @@
+{
+  "databaseId": "matchbrief",
+  "name": "MatchBrief",
+  "note": "Separate MatchBrief database only. Never apply to the AI Council / council-core database.",
+  "collections": [
+    {
+      "id": "mb_profiles",
+      "name": "Profiles",
+      "documentSecurity": true,
+      "permissions": { "create": ["users"], "read": ["users"], "update": ["users"], "delete": ["users"] },
+      "attributes": [
+        { "key": "userId", "type": "string", "size": 64, "required": true },
+        { "key": "role", "type": "enum", "elements": ["buyer", "provider", "both"], "required": true },
+        { "key": "displayName", "type": "string", "size": 80, "required": true },
+        { "key": "createdAt", "type": "datetime", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_profile_user", "type": "unique", "attributes": ["userId"] }
+      ]
+    },
+    {
+      "id": "mb_providers",
+      "name": "Provider profiles (private)",
+      "documentSecurity": true,
+      "permissions": { "create": ["users"], "read": ["users"], "update": ["users"], "delete": ["users"] },
+      "attributes": [
+        { "key": "ownerUserId", "type": "string", "size": 64, "required": true },
+        { "key": "name", "type": "string", "size": 120, "required": true },
+        { "key": "slug", "type": "string", "size": 80, "required": true },
+        { "key": "tagline", "type": "string", "size": 160, "required": true },
+        { "key": "description", "type": "string", "size": 3000, "required": true },
+        { "key": "website", "type": "url", "required": true },
+        { "key": "categories", "type": "string", "size": 40, "required": true, "array": true },
+        { "key": "capabilities", "type": "string", "size": 60, "required": true, "array": true },
+        { "key": "budgetBands", "type": "string", "size": 20, "required": true, "array": true },
+        { "key": "timelines", "type": "string", "size": 20, "required": true, "array": true },
+        { "key": "coverage", "type": "string", "size": 20, "required": true, "array": true },
+        { "key": "regions", "type": "string", "size": 30, "required": true, "array": true },
+        { "key": "languages", "type": "string", "size": 10, "required": true, "array": true },
+        { "key": "availability", "type": "enum", "elements": ["immediate", "2_4w", "1_3m"], "required": true },
+        { "key": "teamSize", "type": "enum", "elements": ["solo", "2_10", "11_50", "51_200", "200_plus"], "required": true },
+        { "key": "foundedYear", "type": "integer", "required": true, "min": 1900, "max": 2100 },
+        { "key": "contactEmail", "type": "email", "required": true },
+        { "key": "contactPhone", "type": "string", "size": 20, "required": false },
+        { "key": "createdAt", "type": "datetime", "required": true },
+        { "key": "updatedAt", "type": "datetime", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_provider_owner", "type": "unique", "attributes": ["ownerUserId"] },
+        { "key": "idx_provider_slug", "type": "unique", "attributes": ["slug"] }
+      ]
+    },
+    {
+      "id": "mb_provider_directory",
+      "name": "Provider directory (server-published)",
+      "documentSecurity": true,
+      "permissions": { "create": [], "read": ["any"], "update": [], "delete": [] },
+      "attributes": [
+        { "key": "providerUserId", "type": "string", "size": 64, "required": true },
+        { "key": "name", "type": "string", "size": 120, "required": true },
+        { "key": "slug", "type": "string", "size": 80, "required": true },
+        { "key": "tagline", "type": "string", "size": 160, "required": true },
+        { "key": "description", "type": "string", "size": 3000, "required": true },
+        { "key": "website", "type": "url", "required": true },
+        { "key": "categories", "type": "string", "size": 40, "required": true, "array": true },
+        { "key": "capabilities", "type": "string", "size": 60, "required": true, "array": true },
+        { "key": "budgetBands", "type": "string", "size": 20, "required": true, "array": true },
+        { "key": "timelines", "type": "string", "size": 20, "required": true, "array": true },
+        { "key": "coverage", "type": "string", "size": 20, "required": true, "array": true },
+        { "key": "regions", "type": "string", "size": 30, "required": true, "array": true },
+        { "key": "languages", "type": "string", "size": 10, "required": true, "array": true },
+        { "key": "availability", "type": "enum", "elements": ["immediate", "2_4w", "1_3m"], "required": true },
+        { "key": "teamSize", "type": "enum", "elements": ["solo", "2_10", "11_50", "51_200", "200_plus"], "required": true },
+        { "key": "foundedYear", "type": "integer", "required": true, "min": 1900, "max": 2100 },
+        { "key": "verificationStatus", "type": "enum", "elements": ["pending", "verified", "suspended"], "required": true },
+        { "key": "verifiedAt", "type": "datetime", "required": false },
+        { "key": "publishedAt", "type": "datetime", "required": false }
+      ],
+      "indexes": [
+        { "key": "idx_directory_slug", "type": "unique", "attributes": ["slug"] },
+        { "key": "idx_directory_status", "type": "key", "attributes": ["verificationStatus"] },
+        { "key": "idx_directory_categories", "type": "key", "attributes": ["categories"] },
+        { "key": "idx_directory_regions", "type": "key", "attributes": ["regions"] },
+        { "key": "idx_directory_languages", "type": "key", "attributes": ["languages"] }
+      ]
+    },
+    {
+      "id": "mb_buyer_requests",
+      "name": "Buyer requests (contact-free)",
+      "documentSecurity": true,
+      "permissions": { "create": ["users"], "read": ["users"], "update": ["users"], "delete": ["users"] },
+      "attributes": [
+        { "key": "ownerUserId", "type": "string", "size": 64, "required": true },
+        { "key": "projectTitle", "type": "string", "size": 120, "required": true },
+        { "key": "projectSummary", "type": "string", "size": 2000, "required": true },
+        { "key": "category", "type": "string", "size": 40, "required": true },
+        { "key": "capabilities", "type": "string", "size": 60, "required": true, "array": true },
+        { "key": "budgetBand", "type": "string", "size": 20, "required": true },
+        { "key": "timeline", "type": "string", "size": 20, "required": true },
+        { "key": "coverage", "type": "string", "size": 20, "required": true },
+        { "key": "region", "type": "string", "size": 30, "required": true },
+        { "key": "language", "type": "string", "size": 10, "required": true },
+        { "key": "availability", "type": "string", "size": 20, "required": true },
+        { "key": "companyName", "type": "string", "size": 120, "required": false },
+        { "key": "website", "type": "string", "size": 300, "required": false },
+        { "key": "notes", "type": "string", "size": 1000, "required": false },
+        { "key": "status", "type": "enum", "elements": ["submitted", "matched", "closed", "withdrawn"], "required": true },
+        { "key": "consentVersion", "type": "string", "size": 40, "required": true },
+        { "key": "createdAt", "type": "datetime", "required": true },
+        { "key": "updatedAt", "type": "datetime", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_request_owner", "type": "key", "attributes": ["ownerUserId"] },
+        { "key": "idx_request_created", "type": "key", "attributes": ["createdAt"] }
+      ]
+    },
+    {
+      "id": "mb_request_contacts",
+      "name": "Buyer contact records (private)",
+      "documentSecurity": true,
+      "permissions": { "create": ["users"], "read": ["users"], "update": ["users"], "delete": ["users"] },
+      "attributes": [
+        { "key": "ownerUserId", "type": "string", "size": 64, "required": true },
+        { "key": "requestId", "type": "string", "size": 64, "required": true },
+        { "key": "contactName", "type": "string", "size": 80, "required": true },
+        { "key": "contactEmail", "type": "email", "required": true },
+        { "key": "contactPhone", "type": "string", "size": 20, "required": false },
+        { "key": "contactRole", "type": "string", "size": 80, "required": false },
+        { "key": "companyName", "type": "string", "size": 120, "required": true },
+        { "key": "consentVersion", "type": "string", "size": 40, "required": true },
+        { "key": "createdAt", "type": "datetime", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_contact_owner", "type": "key", "attributes": ["ownerUserId"] },
+        { "key": "idx_contact_request", "type": "unique", "attributes": ["requestId"] }
+      ]
+    },
+    {
+      "id": "mb_matches",
+      "name": "Buyer match results (server-written)",
+      "documentSecurity": true,
+      "permissions": { "create": [], "read": ["users"], "update": [], "delete": [] },
+      "attributes": [
+        { "key": "ownerUserId", "type": "string", "size": 64, "required": true },
+        { "key": "requestId", "type": "string", "size": 64, "required": true },
+        { "key": "providerId", "type": "string", "size": 64, "required": true },
+        { "key": "providerName", "type": "string", "size": 120, "required": true },
+        { "key": "providerSlug", "type": "string", "size": 80, "required": true },
+        { "key": "score", "type": "integer", "required": true, "min": 0, "max": 100 },
+        { "key": "breakdownJson", "type": "string", "size": 500, "required": true },
+        { "key": "reasonsJson", "type": "string", "size": 2000, "required": true },
+        { "key": "uncertaintiesJson", "type": "string", "size": 2000, "required": true },
+        { "key": "status", "type": "enum", "elements": ["suggested", "intro_requested", "approved", "declined", "expired"], "required": true },
+        { "key": "createdAt", "type": "datetime", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_match_owner", "type": "key", "attributes": ["ownerUserId"] },
+        { "key": "idx_match_request", "type": "key", "attributes": ["requestId"] }
+      ]
+    },
+    {
+      "id": "mb_provider_opportunities",
+      "name": "Provider opportunities (anonymised)",
+      "documentSecurity": true,
+      "permissions": { "create": [], "read": ["users"], "update": ["users"], "delete": [] },
+      "attributes": [
+        { "key": "providerUserId", "type": "string", "size": 64, "required": true },
+        { "key": "requestId", "type": "string", "size": 64, "required": true },
+        { "key": "matchId", "type": "string", "size": 64, "required": true },
+        { "key": "briefJson", "type": "string", "size": 4000, "required": true },
+        { "key": "score", "type": "integer", "required": true, "min": 0, "max": 100 },
+        { "key": "reasonsJson", "type": "string", "size": 2000, "required": true },
+        { "key": "uncertaintiesJson", "type": "string", "size": 2000, "required": true },
+        { "key": "status", "type": "enum", "elements": ["new", "intro_requested", "approved", "declined", "expired"], "required": true },
+        { "key": "createdAt", "type": "datetime", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_opportunity_provider", "type": "key", "attributes": ["providerUserId"] },
+        { "key": "idx_opportunity_request", "type": "key", "attributes": ["requestId"] }
+      ]
+    },
+    {
+      "id": "mb_intro_requests",
+      "name": "Intro requests",
+      "documentSecurity": true,
+      "permissions": { "create": [], "read": ["users"], "update": ["users"], "delete": [] },
+      "attributes": [
+        { "key": "opportunityId", "type": "string", "size": 64, "required": true },
+        { "key": "requestId", "type": "string", "size": 64, "required": true },
+        { "key": "buyerUserId", "type": "string", "size": 64, "required": true },
+        { "key": "providerUserId", "type": "string", "size": 64, "required": true },
+        { "key": "status", "type": "enum", "elements": ["requested", "approved", "declined", "withdrawn"], "required": true },
+        { "key": "createdAt", "type": "datetime", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_intro_buyer", "type": "key", "attributes": ["buyerUserId"] },
+        { "key": "idx_intro_provider", "type": "key", "attributes": ["providerUserId"] },
+        { "key": "idx_intro_request", "type": "key", "attributes": ["requestId"] }
+      ]
+    },
+    {
+      "id": "mb_intro_shares",
+      "name": "Approved intro shares (server-written)",
+      "documentSecurity": true,
+      "permissions": { "create": [], "read": ["users"], "update": [], "delete": [] },
+      "attributes": [
+        { "key": "introRequestId", "type": "string", "size": 64, "required": true },
+        { "key": "requestId", "type": "string", "size": 64, "required": true },
+        { "key": "buyerUserId", "type": "string", "size": 64, "required": true },
+        { "key": "providerUserId", "type": "string", "size": 64, "required": true },
+        { "key": "contactName", "type": "string", "size": 80, "required": true },
+        { "key": "contactEmail", "type": "email", "required": true },
+        { "key": "contactPhone", "type": "string", "size": 20, "required": false },
+        { "key": "companyName", "type": "string", "size": 120, "required": true },
+        { "key": "consentVersion", "type": "string", "size": 40, "required": true },
+        { "key": "approvedAt", "type": "datetime", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_share_provider", "type": "key", "attributes": ["providerUserId"] },
+        { "key": "idx_share_request", "type": "key", "attributes": ["requestId"] }
+      ]
+    },
+    {
+      "id": "mb_memberships",
+      "name": "Provider memberships (server-written)",
+      "documentSecurity": true,
+      "permissions": { "create": [], "read": ["users"], "update": [], "delete": [] },
+      "attributes": [
+        { "key": "providerUserId", "type": "string", "size": 64, "required": true },
+        { "key": "planId", "type": "enum", "elements": ["free", "growth", "scale"], "required": true },
+        { "key": "status", "type": "enum", "elements": ["active", "manual_pilot", "suspended", "cancelled"], "required": true },
+        { "key": "opportunitiesUsed", "type": "integer", "required": true, "min": 0, "max": 100000 },
+        { "key": "opportunitiesLimit", "type": "integer", "required": true, "min": 0, "max": 100000 },
+        { "key": "introRequestsUsed", "type": "integer", "required": true, "min": 0, "max": 100000 },
+        { "key": "introRequestsLimit", "type": "integer", "required": true, "min": 0, "max": 100000 },
+        { "key": "credits", "type": "integer", "required": true, "min": 0, "max": 100000 },
+        { "key": "updatedAt", "type": "datetime", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_membership_provider", "type": "unique", "attributes": ["providerUserId"] }
+      ]
+    },
+    {
+      "id": "mb_abuse_reports",
+      "name": "Abuse reports",
+      "documentSecurity": true,
+      "permissions": { "create": ["users"], "read": ["users"], "update": [], "delete": [] },
+      "attributes": [
+        { "key": "reporterUserId", "type": "string", "size": 64, "required": false },
+        { "key": "targetType", "type": "enum", "elements": ["provider", "buyer_request", "user", "other"], "required": true },
+        { "key": "targetId", "type": "string", "size": 120, "required": true },
+        { "key": "reason", "type": "enum", "elements": ["spam", "fraud", "abuse", "privacy", "quality", "other"], "required": true },
+        { "key": "details", "type": "string", "size": 2000, "required": true },
+        { "key": "reporterEmail", "type": "email", "required": false },
+        { "key": "status", "type": "enum", "elements": ["open", "reviewing", "resolved", "dismissed"], "required": true },
+        { "key": "createdAt", "type": "datetime", "required": true },
+        { "key": "updatedAt", "type": "datetime", "required": false }
+      ],
+      "indexes": [
+        { "key": "idx_report_status", "type": "key", "attributes": ["status"] },
+        { "key": "idx_report_created", "type": "key", "attributes": ["createdAt"] }
+      ]
+    },
+    {
+      "id": "mb_contact_messages",
+      "name": "Contact messages (write-only)",
+      "documentSecurity": true,
+      "permissions": { "create": ["any"], "read": [], "update": [], "delete": [] },
+      "attributes": [
+        { "key": "name", "type": "string", "size": 80, "required": true },
+        { "key": "email", "type": "email", "required": true },
+        { "key": "topic", "type": "enum", "elements": ["general", "provider", "privacy", "security", "press"], "required": true },
+        { "key": "message", "type": "string", "size": 2000, "required": true },
+        { "key": "status", "type": "enum", "elements": ["new", "read", "closed"], "required": true },
+        { "key": "createdAt", "type": "datetime", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_message_created", "type": "key", "attributes": ["createdAt"] }
+      ]
+    },
+    {
+      "id": "mb_audit_log",
+      "name": "Audit log (server-written)",
+      "documentSecurity": true,
+      "permissions": { "create": [], "read": [], "update": [], "delete": [] },
+      "attributes": [
+        { "key": "action", "type": "string", "size": 80, "required": true },
+        { "key": "actorUserId", "type": "string", "size": 64, "required": false },
+        { "key": "targetType", "type": "string", "size": 40, "required": false },
+        { "key": "targetId", "type": "string", "size": 120, "required": false },
+        { "key": "detail", "type": "string", "size": 2000, "required": false },
+        { "key": "createdAt", "type": "datetime", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_audit_created", "type": "key", "attributes": ["createdAt"] },
+        { "key": "idx_audit_actor", "type": "key", "attributes": ["actorUserId"] }
+      ]
+    },
+    {
+      "id": "mb_rate_limits",
+      "name": "Rate limits (server-written)",
+      "documentSecurity": true,
+      "permissions": { "create": [], "read": [], "update": [], "delete": [] },
+      "attributes": [
+        { "key": "key", "type": "string", "size": 160, "required": true },
+        { "key": "action", "type": "string", "size": 80, "required": true },
+        { "key": "windowStart", "type": "datetime", "required": true },
+        { "key": "count", "type": "integer", "required": true, "min": 0, "max": 1000000 },
+        { "key": "expiresAt", "type": "datetime", "required": true }
+      ],
+      "indexes": [
+        { "key": "idx_rate_key", "type": "unique", "attributes": ["key"] },
+        { "key": "idx_rate_expiry", "type": "key", "attributes": ["expiresAt"] }
+      ]
+    }
+  ]
+}

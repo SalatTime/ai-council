@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sign in — MatchBrief</title>
+  <meta name="description" content="Sign in to MatchBrief to submit briefs, review matches and approve intros, or to manage your provider profile and opportunities.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://matchbrief.example/sign-in.html">
+  <meta name="robots" content="noindex,follow">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body data-active="sign-in.html">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="banner-region"></div>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main" class="auth-shell">
+    <aside class="auth-aside">
+      <div class="stack">
+        <span class="eyebrow" style="color:#5eead4">Welcome back</span>
+        <h1 style="font-size: clamp(2rem, 3.6vw, 3.2rem)">Pick up where the brief left off.</h1>
+        <p class="lead">Buyers can review matches and approve intros. Providers can manage their profile, opportunities and credits.</p>
+      </div>
+      <div class="stack-sm small" style="color:#b9c4d8">
+        <p>Contact details stay private until a buyer approves a specific intro.</p>
+        <p>No payments are processed in this pilot.</p>
+      </div>
+    </aside>
+
+    <div class="auth-main">
+      <div class="auth-card">
+        <div id="auth-alert" class="stack-sm" hidden></div>
+        <div id="signed-in-panel" class="card" hidden>
+          <h1 style="font-size:1.8rem">You are signed in.</h1>
+          <p class="muted" style="margin-top:8px">Choose where to continue.</p>
+          <div class="stack-sm" style="margin-top:18px">
+            <a class="btn btn-primary btn-block" href="buyer-dashboard.html" data-auth="buyer both">Buyer dashboard</a>
+            <a class="btn btn-primary btn-block" href="provider-dashboard.html" data-auth="provider both">Provider dashboard</a>
+            <a class="btn btn-secondary btn-block" href="provider-onboarding.html" data-auth="provider both">Provider profile</a>
+            <button class="btn btn-ghost btn-block" type="button" data-action="sign-out">Sign out</button>
+          </div>
+        </div>
+
+        <div id="sign-in-panel">
+          <h1 style="font-size: clamp(1.9rem, 3vw, 2.4rem)">Sign in</h1>
+          <p class="muted" style="margin-top:8px">Use the email and password for your MatchBrief account.</p>
+
+          <form id="sign-in-form" class="stack" novalidate style="margin-top: 24px">
+            <div class="field">
+              <label for="email">Email</label>
+              <input id="email" name="email" type="email" maxlength="254" autocomplete="email" required>
+            </div>
+            <div class="field">
+              <label for="password">Password</label>
+              <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+            </div>
+            <div class="row-between">
+              <label class="checkbox"><input type="checkbox" name="showPassword"> <span>Show password</span></label>
+              <a class="small" href="forgot-password.html" style="color:var(--teal); font-weight:700">Forgot password?</a>
+            </div>
+            <div class="honeypot" aria-hidden="true"><label for="signin-hp">Leave blank</label><input id="signin-hp" name="honeypot" type="text" tabindex="-1" autocomplete="off"></div>
+            <button class="btn btn-primary btn-block" type="submit" id="sign-in-submit">Sign in</button>
+          </form>
+
+          <div class="panel panel-soft" style="margin-top: 22px">
+            <strong class="small">Explore without an account</strong>
+            <p class="tiny muted" style="margin-top:6px">The demo uses fictitious data in this browser. It does not create a remote account or save to a remote database.</p>
+            <div class="row" style="margin-top:10px">
+              <button class="btn btn-secondary btn-sm" type="button" id="demo-buyer">Buyer demo</button>
+              <button class="btn btn-secondary btn-sm" type="button" id="demo-provider">Provider demo</button>
+            </div>
+          </div>
+
+          <p class="auth-alt">New to MatchBrief? <a href="sign-up.html">Create an account</a></p>
+          <p class="tiny muted" style="margin-top:16px">By signing in you accept the <a href="terms.html">terms of use</a> and acknowledge the <a href="privacy.html">privacy notice</a>.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/page-sign-in.js"></script>
+</body>
+</html>

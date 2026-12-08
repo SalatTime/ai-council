@@ -72,7 +72,10 @@
   border-radius: 9px;
   color: #dfe8f4;
   background: rgba(255,255,255,.045);
-  font: 500 9px/1 inherit;
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1;
   cursor: pointer;
 }
 .local-engine-toggle:hover, .local-engine-connect:hover:not(:disabled) {

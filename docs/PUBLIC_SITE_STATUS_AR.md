@@ -32,6 +32,12 @@ https://ai-council-site.scriblith.workers.dev
 npm run site:check
 ```
 
+## تجاوز نوع محتوى manifest
+
+يوجد `web/_headers` كبيانات نشر يستهلكها Wrangler من داخل `web/`، وليس كملف يُخدم للزائر. يضبط هذا الملف مسارًا واحدًا فقط، `/manifest.webmanifest`، على النوع `application/manifest+json` مع `X-Content-Type-Options: nosniff`. بذلك يتجاوز نوع `application/octet-stream` الافتراضي الذي كان يُعاد للملف.
+
+`web/_headers` ليس أصلًا عامًا ولا رابطًا في المتصفح: لا يُشار إليه في `index.html` ولا في `app.js` ولا في أيقونات الـ manifest. تتعامل اختبارات سلامة الأصول معه كبيانات وصفية خاصة، وتبقى نسخته داخل `web/` حتى يقرأها Wrangler أثناء النشر.
+
 ## سجل النشر والتحقق — 8 ديسمبر 2026
 
 - الموقع العام: https://ai-council-site.scriblith.workers.dev

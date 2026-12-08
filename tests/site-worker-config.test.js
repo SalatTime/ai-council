@@ -25,6 +25,24 @@ const webManifest = JSON.parse(await read("web/manifest.webmanifest"));
 const siteDoc = await read("docs/PUBLIC_SITE_STATUS_AR.md");
 const packageJson = JSON.parse(await read("package.json"));
 
+function parseHeadersFile(content) {
+  const rules = new Map();
+  let currentRule = null;
+  for (const line of content.split(/\r?\n/)) {
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    if (!/^\s/.test(line)) {
+      currentRule = new Map();
+      rules.set(line.trim(), currentRule);
+      continue;
+    }
+    const separator = line.indexOf(":");
+    assert.ok(currentRule, "Header line without a path rule: " + line);
+    assert.ok(separator > 0, "Malformed header line: " + line);
+    currentRule.set(line.slice(0, separator).trim().toLowerCase(), line.slice(separator + 1).trim());
+  }
+  return rules;
+}
+
 test("static site config targets ai-council-site on workers.dev", () => {
   assert.match(siteConfig, /^name\s*=\s*"ai-council-site"\s*$/m);
   assert.match(siteConfig, /^main\s*=\s*"worker\/site\.js"\s*$/m);
@@ -107,6 +125,32 @@ test("static asset directory includes every referenced local asset", async () =>
     const iconPath = icon.src.replace(/^\.\//, "");
     assert.ok(await exists(join("web", iconPath)), "Manifest icon is not in ./web: " + icon.src);
   }
+
+  assert.ok(!assetPaths.includes("_headers"), "Deployment metadata must not be linked as a served asset");
+});
+
+test("web/_headers exists and overrides the manifest content type", async () => {
+  assert.equal(await exists("web/_headers"), true, "Missing web/_headers metadata file");
+  const headersFile = await read("web/_headers");
+  const rules = parseHeadersFile(headersFile);
+
+  assert.deepEqual([...rules.keys()], ["/manifest.webmanifest"]);
+  const manifestHeaders = rules.get("/manifest.webmanifest");
+  assert.equal(manifestHeaders.get("content-type"), "application/manifest+json");
+  assert.equal(manifestHeaders.get("x-content-type-options"), "nosniff");
+});
+
+test("web/_headers is deployment metadata, not a browser-served link", async () => {
+  assert.equal(await exists("web/_headers"), true, "Missing web/_headers metadata file");
+  const references = [...html.matchAll(/\b(?:href|src)=["']([^"']+)["']/gi)].map((match) => match[1]);
+  const localReferences = references
+    .filter((value) => !/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(value))
+    .map((value) => value.split(/[?#]/)[0].replace(/^\.\//, ""));
+
+  assert.ok(!localReferences.includes("_headers"), "index.html must not link _headers");
+  assert.doesNotMatch(html, /_headers/);
+  assert.doesNotMatch(appJs, /_headers/);
+  assert.doesNotMatch(webManifest.icons.map((icon) => icon.src).join("\n"), /_headers/);
 });
 
 test("no asset ignore file can drop a referenced site asset", async () => {
@@ -167,6 +211,8 @@ test("site status doc records the public URL, scope, and safe redeploy command",
   assert.match(siteDoc, /1c82bff1-5e21-4423-a61c-f2159eefd2f2/);
   assert.match(siteDoc, /59d5a252-b355-4ee3-90b8-fd682920c1c9/);
   assert.match(siteDoc, /100% من الحركة/);
+  assert.match(siteDoc, /web\/_headers/);
+  assert.match(siteDoc, /application\/manifest\+json/);
 });
 
 test("npm check and site:check cover the static site entry point", () => {

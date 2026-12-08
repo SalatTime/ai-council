@@ -41,7 +41,7 @@ test("the PWA caches only same-origin GET app-shell assets and leaves model requ
   assert.match(worker, /request\.method !== "GET"/);
   assert.match(worker, /url\.origin !== self\.location\.origin/);
   assert.match(worker, /APP_SHELL/);
-  assert.match(worker, /serviceWorker\.register/);
+  assert.match(ui, /serviceWorker\.register/);
 });
 
 test("Vercel configuration publishes only the static web directory with no server functions", () => {

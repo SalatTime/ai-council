@@ -73,6 +73,7 @@ export function createNeonStore({ config, fetchImpl = globalThis.fetch, auth = n
       dataApiUrl: neon.dataApiUrl,
       fetchImpl,
       getToken: () => authClient.getAccessToken(),
+      getAnonymousToken: () => authClient.getAnonymousToken(),
     });
 
   async function currentProfile() {

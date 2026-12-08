@@ -45,6 +45,9 @@ export function mapNeonError(error) {
     return appError(error.code || "AUTH_ERROR", error.message || "The authentication request could not be completed.", "auth");
   }
   if (error instanceof NeonDataError) {
+    if (error.code === "INVALID_QUERY") {
+      return appError("INVALID_QUERY", "The request was rejected before it was sent.");
+    }
     if (error.code === "AUTH_REQUIRED" || error.status === 401) return appError("AUTH_REQUIRED", "Sign in to continue.", "auth");
     if (error.code === "BACKEND_UNAVAILABLE" || error.status === 0) {
       return appError("BACKEND_UNAVAILABLE", "The MatchBrief backend is unavailable. Nothing was saved. Please try again later.");

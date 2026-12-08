@@ -39,17 +39,74 @@ function isHttpsUrl(value) {
   return /^https:\/\/[^\s]+$/i.test(value);
 }
 
+/**
+ * PostgREST query grammar is parsed from the URL, so an unvalidated operator,
+ * column, table or order string could rewrite the query even though it cannot
+ * reach SQL directly (RPC arguments are JSON). Every identifier and operator is
+ * therefore checked against a closed allowlist and values are percent-encoded.
+ */
+const IDENTIFIER = /^[a-z][a-z0-9_]{0,62}$/;
+const FILTER_OPERATORS = new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "is", "in"]);
+const ORDER_PART = /^[a-z][a-z0-9_]{0,62}(?:\.(?:asc|desc))?$/;
+const MAX_LIMIT = 1000;
+
+export const ALLOWED_FILTER_OPERATORS = Object.freeze([...FILTER_OPERATORS]);
+
+function queryError(message) {
+  return new NeonDataError(message, { status: 0, code: "INVALID_QUERY" });
+}
+
+function assertIdentifier(value, label) {
+  const text = String(value ?? "");
+  if (!IDENTIFIER.test(text)) throw queryError(`Invalid ${label} in a data request.`);
+  return text;
+}
+
+function assertColumns(columns) {
+  const text = String(columns ?? "").trim();
+  if (!text) throw queryError("Invalid column selection in a data request.");
+  if (text === "*") return "*";
+  const parts = text.split(",").map((part) => part.trim());
+  for (const part of parts) assertIdentifier(part, "column");
+  return parts.join(",");
+}
+
+function assertOrder(order) {
+  const text = String(order ?? "").trim();
+  if (!text) throw queryError("Invalid ordering in a data request.");
+  const parts = text.split(",").map((part) => part.trim());
+  for (const part of parts) {
+    if (!ORDER_PART.test(part)) throw queryError("Invalid ordering in a data request.");
+  }
+  return parts.join(",");
+}
+
+// RFC 3986 unreserved characters only. encodeURIComponent leaves ! ' ( ) * raw,
+// which are PostgREST grammar characters, so they are escaped here as well.
+function encodeStrict(value) {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
 function encodeValue(value) {
-  if (Array.isArray(value)) return `(${value.map(encodeValue).join(",")})`;
-  return encodeURIComponent(String(value));
+  if (Array.isArray(value)) {
+    return `(${value.map((item) => encodeValue(item)).join(",")})`;
+  }
+  if (value === null) return "null";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return encodeStrict(String(value));
+  }
+  throw queryError("Invalid filter value in a data request.");
 }
 
 function buildFilters(filters = {}) {
   const parts = [];
   for (const [column, condition] of Object.entries(filters)) {
     if (condition === undefined || condition === null) continue;
+    assertIdentifier(column, "column");
     if (typeof condition === "object" && !Array.isArray(condition)) {
       for (const [operator, value] of Object.entries(condition)) {
+        if (!FILTER_OPERATORS.has(operator)) throw queryError(`Unsupported filter operator "${operator}".`);
+        if (operator === "in" && !Array.isArray(value)) throw queryError("The in operator requires an array value.");
         parts.push(`${encodeURIComponent(column)}=${operator}.${encodeValue(value)}`);
       }
     } else {
@@ -140,8 +197,18 @@ export function createNeonDataClient({
     return payload;
   }
 
+  function assertLimit(limit) {
+    if (limit === null || limit === undefined) return null;
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
+      throw queryError(`The limit must be an integer between 1 and ${MAX_LIMIT}.`);
+    }
+    return limit;
+  }
+
   async function rpc(name, args = {}, options = {}) {
-    return request(`/rpc/${encodeURIComponent(name)}`, {
+    const target = assertIdentifier(name, "function");
+    if (!args || typeof args !== "object" || Array.isArray(args)) throw queryError("RPC arguments must be an object.");
+    return request(`/rpc/${encodeURIComponent(target)}`, {
       method: "POST",
       body: args,
       auth: options.auth !== false,
@@ -150,14 +217,17 @@ export function createNeonDataClient({
   }
 
   async function select(table, { columns = "*", filters = {}, order = null, limit = null, auth = true } = {}) {
-    const query = [`select=${encodeURIComponent(columns)}`, ...buildFilters(filters)];
-    if (order) query.push(`order=${encodeURIComponent(order)}`);
-    if (Number.isInteger(limit) && limit > 0) query.push(`limit=${limit}`);
-    return request(`/${encodeURIComponent(table)}?${query.join("&")}`, { auth });
+    const target = assertIdentifier(table, "table");
+    const query = [`select=${encodeURIComponent(assertColumns(columns))}`, ...buildFilters(filters)];
+    if (order) query.push(`order=${encodeURIComponent(assertOrder(order))}`);
+    const bounded = assertLimit(limit);
+    if (bounded) query.push(`limit=${bounded}`);
+    return request(`/${encodeURIComponent(target)}?${query.join("&")}`, { auth });
   }
 
   async function insert(table, values, { auth = true, returning = true } = {}) {
-    return request(`/${encodeURIComponent(table)}`, {
+    const target = assertIdentifier(table, "table");
+    return request(`/${encodeURIComponent(target)}`, {
       method: "POST",
       body: values,
       auth,
@@ -166,8 +236,9 @@ export function createNeonDataClient({
   }
 
   async function update(table, filters, values, { auth = true, returning = true } = {}) {
+    const target = assertIdentifier(table, "table");
     const query = buildFilters(filters);
-    return request(`/${encodeURIComponent(table)}?${query.join("&")}`, {
+    return request(`/${encodeURIComponent(target)}?${query.join("&")}`, {
       method: "PATCH",
       body: values,
       auth,
@@ -176,8 +247,9 @@ export function createNeonDataClient({
   }
 
   async function remove(table, filters, { auth = true } = {}) {
+    const target = assertIdentifier(table, "table");
     const query = buildFilters(filters);
-    return request(`/${encodeURIComponent(table)}?${query.join("&")}`, {
+    return request(`/${encodeURIComponent(target)}?${query.join("&")}`, {
       method: "DELETE",
       auth,
       prefer: "return=minimal",

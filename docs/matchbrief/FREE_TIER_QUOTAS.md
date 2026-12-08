@@ -21,6 +21,19 @@ password-reset OTPs. No paid email provider is connected.
 Free usage was still within the project quota at the last check. Do not claim
 that the quota renews on an hourly timer; renewal timing was not verified.
 
+Read-only branch metadata on 2026-12-08 (`br-broad-dream-bhmo7ajm`):
+
+| Metric | Measured | Published Free limit |
+| --- | --- | --- |
+| `logical_size` | 33,267,712 bytes (~31.7 MiB) | 1 GB Postgres storage per project |
+| `data_transfer_bytes` | 819,514 bytes (~0.78 MiB) | 5 GB public egress per project per month |
+| Compute | auto-suspend after 5 min idle, resume in a few hundred ms | 100 CU-hours per project per month |
+| Branches | one child branch in use | 10 branches per project |
+
+This is a point-in-time measurement, not a billing statement. Do not publish a
+remaining monthly quota or an account plan from it; the control-plane usage
+above is not sufficient to compute either.
+
 Verify these values in the Neon console before inviting real pilot users:
 
 - [ ] Plan name and billing status (must be Free; no payment method).

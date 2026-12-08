@@ -99,6 +99,8 @@ verification steps. The Arabic counterpart is
 - `marketplace/tests/neon-*.test.js` — adapter, config and PGlite RLS tests.
 - `marketplace/tests/neon-e2e.test.js` — real client modules against the real RPCs in PGlite, from anonymous access to contact release.
 - `marketplace/tests/client-config.test.js` — startup validation, environment states and the public-config guard.
+- `marketplace/tests/neon-security.test.js` — search_path, grants, RLS policies, hostile RPC arguments and self-service escalation checks against the real migration.
+- `marketplace/tests/neon-query-guard.test.js` — operator, identifier and value allowlists in the Data API adapter.
 - `scripts/check-marketplace-public-config.mjs` — CI guard that rejects credential shapes in the public bundle.
 - `marketplace/appwrite/schema.json` — legacy separate MatchBrief database schema.
 - `marketplace/functions/matchbrief-api/` — legacy protected function for matching, intro approval and moderation.
@@ -123,6 +125,7 @@ See:
 
 - [Architecture](ARCHITECTURE.md)
 - [Security](SECURITY.md)
+- [الأمان (العربية)](SECURITY_AR.md)
 - [Deployment](DEPLOYMENT.md)
 - [Free-tier quotas](FREE_TIER_QUOTAS.md)
 - [Payments blocker](PAYMENTS_BLOCKER.md)

@@ -7,6 +7,7 @@ const docs = [
   "README_AR.md",
   "ARCHITECTURE.md",
   "SECURITY.md",
+  "SECURITY_AR.md",
   "DEPLOYMENT.md",
   "DEPLOYMENT_AR.md",
   "FREE_TIER_QUOTAS.md",
@@ -49,6 +50,30 @@ test("documentation describes the privacy boundary and fail-closed design", () =
   assert.match(security, /no client read or write permission/i);
 });
 
+test("security documentation separates the demo, the staging backend and the unshipped build", () => {
+  const security = contents.get("SECURITY.md");
+  assert.match(security, /static site/i);
+  assert.match(security, /\b52a44d1\b/);
+  assert.match(security, /matchbrief-staging/);
+  assert.match(security, /Not deployed/i);
+  assert.match(security, /sandbox device/i);
+  assert.match(security, /single\s+SHA-256 digest/i);
+  assert.match(security, /provider-managed/i);
+  assert.match(security, /scrypt/);
+  assert.match(security, /search_path = matchbrief, pg_temp/);
+  assert.match(security, /\*\*NOT YET VERIFIED\*\*/);
+  assert.match(security, /SameSite/);
+  assert.match(security, /UptimeRobot/);
+  assert.doesNotMatch(security, /Appwrite Auth is the reference authentication provider/i);
+  assert.doesNotMatch(security, /independently audited/i);
+
+  const arabic = contents.get("SECURITY_AR.md");
+  assert.match(arabic, /SHA-256/);
+  assert.match(arabic, /غير مُتحقق بعد/);
+  assert.match(arabic, /UptimeRobot/);
+  assert.match(arabic, /matchbrief-staging/);
+});
+
 test("deployment notes state that nothing was deployed or purchased", () => {
   const deployment = contents.get("DEPLOYMENT.md");
   assert.match(deployment, /Status: Neon staging prepared, not launched/i);
@@ -72,6 +97,12 @@ test("Neon runbook documents the exact trusted origin and server-only secrets", 
   assert.match(neon, /misconfigured/);
   assert.match(neon, /never fall back to demo data/i);
   assert.match(neon, /## Manual staging verification/);
+  assert.match(neon, /is a \*\*static site\*\*|\*\*static site\*\*/);
+  assert.match(neon, /Do \*\*not\*\* add UptimeRobot/i);
+  assert.match(neon, /33,267,712 bytes/);
+  assert.match(neon, /819,514 bytes/);
+  assert.match(neon, /Do \*\*not\*\*\s+state a remaining monthly quota/i);
+  assert.match(neon, /NOT YET VERIFIED/);
 });
 
 test("free-tier notes require verification and forbid paid fallback", () => {

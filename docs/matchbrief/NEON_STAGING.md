@@ -293,14 +293,28 @@ This branch does **not** change the remote Neon configuration. Staging-branch
 Auth/Data API verification and any origin update are owner actions performed
 after CI is green and the preview URL is confirmed.
 
-## Render static site
+## Hosting: Render static site, no keep-warm
 
-The existing Render Free Static Site is named `matchbrief-pilot`:
+Verified from the Render control plane on 2026-12-08: the service
+`srv-dcbvj1m8bjmc73ag8n3g` is a **static site**, not a Free web service.
+
+- Static sites are served from a global CDN and do **not** spin down.
+- The 15-minute idle shutdown and ~1-minute cold start that people quote for
+  Render apply to **Free web services** only. They do not apply here.
+- Do **not** add UptimeRobot or any other keep-warm monitor. It would add
+  third-party traffic and a false sense of reliability for a problem the static
+  site does not have.
+- Neon **database compute** is a separate mechanism: it auto-suspends after
+  5 minutes idle and resumes in a few hundred milliseconds. That is expected,
+  and the app already fails closed with a clear banner if a request arrives
+  during the resume.
+
+Deployment facts:
 
 - Publish path: `marketplace`
 - Preview URL: `https://matchbrief-pilot.onrender.com`
 - Branch: `product/global-demand-marketplace` (the parent feature branch)
-- Auto-deploy: off. Trigger the preview manually after the PR is integrated.
+- Auto-deploy: **off**. Trigger the preview manually after the PR is integrated.
 - Build command: `npm run marketplace:check && npm run marketplace:test`.
   The test runner installs the locked dev dependency once when
   `@electric-sql/pglite` is missing, so no separate install step is required.
@@ -308,13 +322,39 @@ The existing Render Free Static Site is named `matchbrief-pilot`:
   `aivendormap-preview` service attached to the AIVendorMap branch.
 
 Because auto-deploy is off and the service still builds the parent branch, the
-preview currently serves parent commit `52a44d1`. PR #61 is not deployed. Do
-not change the Render service branch from this task; the owner decides when to
-build the integrated branch.
+preview serves parent commit `52a44d16ea884a06f3a407e077193130ada3dfe2`.
+PR #61 and this branch are not deployed. Do not change the Render service branch
+from this task; the owner decides when to build the integrated branch.
 
 The preview is a pilot staging surface, not production. The site is labelled
 **Pilot preview** and, when no backend is configured, **Demo data**. It does not
 claim production status.
+
+## Neon Free usage measured on the child branch
+
+Read-only metadata on 2026-12-08 for `br-broad-dream-bhmo7ajm`:
+
+| Metric | Measured | Neon Free published limit |
+| --- | --- | --- |
+| `logical_size` | 33,267,712 bytes (~31.7 MiB) | 1 GB Postgres storage per project |
+| `data_transfer_bytes` | 819,514 bytes (~0.78 MiB) | 5 GB public egress per project per month |
+| Compute | auto-suspend after 5 min idle, resume in a few hundred ms | 100 CU-hours per project per month |
+| Branches | child branch in use | 10 branches per project |
+
+These are current published limits and a point-in-time measurement. Do **not**
+state a remaining monthly quota or an account plan here: the control-plane usage
+shown above is not enough to compute it, and an invented number is worse than no
+number.
+
+## Three environments, three different truths
+
+| Environment | What a visitor gets | What must not be claimed |
+| --- | --- | --- |
+| (a) Deployed preview today, commit `52a44d1` | Demo sandbox: fictitious data in `localStorage`, no backend | That accounts are real, or that data is stored in Neon |
+| (b) Neon staging backend on `matchbrief-staging` | Provisioned schema, Auth and Data API; reachable only from the trusted origin | That the deployed preview uses it, or that an end-to-end live signup test has passed |
+| (c) Integrated build of this branch | Not deployed yet | Anything about production readiness or a launch |
+
+See [SECURITY.md](SECURITY.md) for the security consequences of each.
 
 ## Smoke test after a preview deploy
 
@@ -430,6 +470,22 @@ the integrated branch and to use fictitious accounts only.
 11. Confirm the contact form and brief submission rate limits reject a flood.
 12. Clear browser storage and confirm a signed-out visitor sees the public
     directory but no buyer data.
+
+13. Session cookie attributes — **NOT YET VERIFIED**. With a signed-in
+    fictitious account, open devtools → Application → Cookies for the
+    `neonauth` origin and record `Secure`, `HttpOnly` and `SameSite`. Expect
+    `Secure` and `HttpOnly`; cross-site requests need `SameSite=None`. Also
+    confirm no JWT or password appears in `localStorage`, `sessionStorage` or
+    the URL. Record the observed values; do not describe them as verified until
+    they are observed.
+14. Trusted-origin rejection — **NOT YET VERIFIED**. From a different origin
+    (for example a local static server, without enabling localhost in Neon),
+    confirm the Auth request is rejected by CORS. Do not add that origin to the
+    allowlist to make the test pass.
+15. Response headers — **NOT YET VERIFIED**. Record the deploy-time
+    `Content-Security-Policy`, `Strict-Transport-Security`,
+    `X-Content-Type-Options` and `Referrer-Policy` for the integrated build. Do
+    not claim header hardening before it is observed.
 
 Record the exact commit tested, the preview URL and the date. Do not create real
 buyer or provider accounts, and do not inspect or export existing staging rows.

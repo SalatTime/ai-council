@@ -30,6 +30,8 @@ npm run marketplace:build:functions
 | Neon auth/data adapters and error mapping | `neon-auth.test.js`, `neon-data.test.js`, `neon-store.test.js` |
 | Migration, RLS, grants and RPC contracts in PGlite | `neon-schema.test.js` |
 | Startup config validation, environment states, public-config guard, match summary | `client-config.test.js` |
+| `search_path`, grants, RLS policies, hostile RPC arguments, admin escalation, direct table writes | `neon-security.test.js` |
+| Operator/identifier/value allowlists and query-grammar injection attempts in the Data API adapter | `neon-query-guard.test.js` |
 
 ## What the tests deliberately do not do
 

@@ -31,6 +31,8 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - name: Install locked Node dependencies
+        run: npm ci
       - name: Syntax-check marketplace JavaScript
         run: npm run marketplace:check
       - name: Build protected function core

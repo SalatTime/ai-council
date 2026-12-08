@@ -42,8 +42,8 @@ test("layout supports reduced motion and keyboard-visible focus", () => {
   assert.match(html, /class="skip-link"/);
 });
 
-test("published site reads only its same-origin health endpoint and never dispatches models", () => {
-  assert.match(js, /fetch\\("\\/health"/);
+test("published site reads only its static status snapshot and never dispatches models", () => {
+  assert.match(js, /fetch\\("\\/site-status\\.json"/);
   assert.doesNotMatch(js, /fetch\\(["'`].*\\/v1\\//);
   assert.doesNotMatch(js, /fetch\\(["'`].*\\/api\\//);
   assert.doesNotMatch(js, /\\bXMLHttpRequest\\b/);

@@ -38,7 +38,8 @@ test("lists local models through the local-network browser boundary without cred
             { id: "qwen3:8b", owned_by: "library" },
             { id: "llama3.2:3b", owned_by: "library" },
             { id: "gemma4:cloud", owned_by: "ollama" },
-            { id: "deepseek-v3:32b-cloud", owned_by: "cloud" },
+            { id: "deepseek-v3:32b-cloud", owned_by: "ollama" },
+            { id: "model-with-cloud-owner", owned_by: "cloud" },
           ],
         }),
       };

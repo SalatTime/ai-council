@@ -99,6 +99,8 @@ export function createNeonAuthClient({ authUrl, fetchImpl = globalThis.fetch, no
 
   let accessToken = null;
   let accessTokenExpiresAt = 0;
+  let anonymousAccessToken = null;
+  let anonymousAccessTokenExpiresAt = 0;
 
   function rememberToken(token) {
     if (!token) return null;
@@ -167,6 +169,28 @@ export function createNeonAuthClient({ authUrl, fetchImpl = globalThis.fetch, no
     return session?.accessToken || null;
   }
 
+  async function getAnonymousToken() {
+    if (anonymousAccessToken && anonymousAccessTokenExpiresAt - 30_000 > now()) {
+      return anonymousAccessToken;
+    }
+    const payload = await request("/token/anonymous");
+    const token = typeof payload?.token === "string" ? payload.token : null;
+    if (!token) {
+      throw new NeonAuthError("The public access token could not be obtained.", {
+        status: 503,
+        code: "ANONYMOUS_TOKEN_UNAVAILABLE",
+      });
+    }
+    anonymousAccessToken = token;
+    const jwtExpiry = decodeJwtExpiry(token);
+    const advertisedExpiry = Number(payload?.expires_at);
+    const advertisedExpiryMs = Number.isFinite(advertisedExpiry)
+      ? (advertisedExpiry > 1_000_000_000_000 ? advertisedExpiry : advertisedExpiry * 1000)
+      : 0;
+    anonymousAccessTokenExpiresAt = jwtExpiry || advertisedExpiryMs || now() + 60_000;
+    return anonymousAccessToken;
+  }
+
   return {
     baseUrl: base,
 
@@ -228,6 +252,7 @@ export function createNeonAuthClient({ authUrl, fetchImpl = globalThis.fetch, no
 
     getSession,
     getAccessToken,
+    getAnonymousToken,
 
     async sendVerificationOtp({ email, type = "email-verification" }) {
       await request("/email-otp/send-verification-otp", { method: "POST", body: { email, type } });

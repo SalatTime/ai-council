@@ -216,7 +216,7 @@ test("site status doc records the public URL, scope, and safe redeploy command",
   assert.match(siteDoc, /فحص الإصدار الخامس — HTTP ومتصفح حقيقي/);
   assert.match(siteDoc, /X-Content-Type-Options: nosniff/);
   assert.match(siteDoc, /مطابق تمامًا لملف المصدر/);
-  assert.match(siteDoc, /المسار غير الموجود أعاد \\*\\*404\\*\\*/);
+  assert.ok(siteDoc.includes("المسار غير الموجود أعاد **404**"));
 });
 
 test("npm check and site:check cover the static site entry point", () => {

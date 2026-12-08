@@ -336,6 +336,52 @@ test("admin actions require the database-owned admin flag", async () => {
   }
 });
 
+test("support messages are account-linked, admin-only, exportable and resolvable", async () => {
+  const t = await createTestDatabase();
+  try {
+    await seedProfile(t, "buyer1", "buyer", "Buyer One");
+    await t.asUser("buyer1");
+    const submitted = (await t.db.query(
+      "select matchbrief.submit_contact_message($1,$2,$3,$4) as result",
+      ["Buyer One", "buyer.one@example.com", "privacy", "Please help me exercise my privacy request."],
+    )).rows[0].result;
+    assert.equal(submitted.ok, true);
+
+    await assert.rejects(
+      () => t.db.query("select matchbrief.admin_contact_messages()"),
+      (error) => error.message === "ADMIN_REQUIRED",
+    );
+
+    const exported = (await t.db.query("select matchbrief.export_my_data() as result")).rows[0].result;
+    assert.equal(exported.contactMessages.length, 1);
+    assert.equal(exported.contactMessages[0].email, "buyer.one@example.com");
+
+    await makeAdmin(t, "admin1");
+    await t.asUser("admin1");
+    const inbox = (await t.db.query("select matchbrief.admin_contact_messages() as result")).rows[0].result;
+    assert.equal(inbox.length, 1);
+    assert.equal(inbox[0].id, submitted.message.id);
+    assert.equal(inbox[0].status, "new");
+
+    const resolved = (await t.db.query(
+      "select matchbrief.admin_resolve_contact_message($1::uuid, 'resolved') as result",
+      [submitted.message.id],
+    )).rows[0].result;
+    assert.equal(resolved.ok, true);
+    assert.equal(resolved.status, "resolved");
+
+    const refreshed = (await t.db.query("select matchbrief.admin_contact_messages() as result")).rows[0].result;
+    assert.equal(refreshed[0].status, "resolved");
+    await t.asAnon();
+    await assert.rejects(
+      () => t.db.query("select matchbrief.admin_contact_messages()"),
+      /permission denied/i,
+    );
+  } finally {
+    await t.close();
+  }
+});
+
 test("delete_my_data removes the buyer profile and cascades owned contacts and shares", async () => {
   const t = await createTestDatabase();
   try {
@@ -343,6 +389,13 @@ test("delete_my_data removes the buyer profile and cascades owned contacts and s
     await seedVerifiedProvider(t, { userId: "prov1", slug: "test-studio", profile: validProvider });
     const created = await createBrief(t, "buyer1", validBrief, validContact);
     const requestId = created.request.id;
+
+    await t.asUser("buyer1");
+    const supportMessage = (await t.db.query(
+      "select matchbrief.submit_contact_message($1,$2,$3,$4) as result",
+      ["Buyer One", "buyer.one@example.com", "privacy", "Please help export and remove my marketplace data."],
+    )).rows[0].result;
+    assert.equal(supportMessage.ok, true);
 
     await t.asUser("prov1");
     const opportunity = (await t.db.query("select matchbrief.provider_opportunities_feed() as result")).rows[0].result[0];
@@ -355,6 +408,7 @@ test("delete_my_data removes the buyer profile and cascades owned contacts and s
     assert.equal(deleted.ok, true);
     assert.equal(deleted.deletedProfile, true);
     assert.equal(deleted.deletedRequests, 1);
+    assert.equal(deleted.deletedContactMessages, 1);
     assert.ok(deleted.deletedIntros >= 1);
     assert.ok(deleted.deletedRateLimits >= 1);
 
@@ -367,6 +421,7 @@ test("delete_my_data removes the buyer profile and cascades owned contacts and s
     assert.equal(await counts("select count(*)::int as count from matchbrief.provider_opportunities where request_id = $1", [requestId]), 0);
     assert.equal(await counts("select count(*)::int as count from matchbrief.intro_requests where buyer_user_id = 'buyer1'"), 0);
     assert.equal(await counts("select count(*)::int as count from matchbrief.intro_shares where buyer_user_id = 'buyer1'"), 0, "owned shares cascade");
+    assert.equal(await counts("select count(*)::int as count from matchbrief.contact_messages where sender_user_id = 'buyer1'"), 0, "owned support messages are deleted");
 
     const audit = await t.db.query("select action, actor_user_id, target_id from matchbrief.audit_log where action = 'account.data_deleted'");
     assert.equal(audit.rows.length, 1);

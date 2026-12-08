@@ -67,7 +67,9 @@ function decodeJwtExpiry(token) {
   const parts = token.split(".");
   if (parts.length < 2) return 0;
   try {
-    const payload = JSON.parse(globalThis.atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(globalThis.atob(padded));
     return Number.isFinite(payload.exp) ? payload.exp * 1000 : 0;
   } catch {
     return 0;
@@ -121,6 +123,12 @@ export function createNeonAuthClient({ authUrl, fetchImpl = globalThis.fetch, no
     });
     const text = await response.text();
     const payload = parseJson(text);
+    // Match Neon's official @neon/auth adapter contract: it reads this
+    // response header and attaches the JWT to session.token in memory.
+    const neonJwt = response.headers?.get?.("set-auth-jwt");
+    if (neonJwt && payload?.session && typeof payload.session === "object") {
+      payload.session = { ...payload.session, token: neonJwt };
+    }
     if (!response.ok) {
       throw new NeonAuthError(errorMessage(payload, "The authentication request could not be completed."), {
         status: response.status,

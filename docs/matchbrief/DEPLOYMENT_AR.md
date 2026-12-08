@@ -37,7 +37,12 @@ MatchBrief هناك.
 - `https://ep-lucky-shape-bhptx11e.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1`
 
 هذه قيم عامة وليست أسرارًا. لا تضع سلسلة اتصال قاعدة البيانات أو أي مفتاح في
-المتصفح. تبقى `PAYMENT_ENABLED` مساوية لـ `false`. راجع
+المتصفح. تبقى `PAYMENT_ENABLED` مساوية لـ `false`.
+
+تم تشديد `db_extra_search_path` إلى `matchbrief` فقط، وأكدت القراءة الخلفية
+بقاء `db_anon_role`=`anon` و`db_max_rows`=`100` و`db_schemas`=`[matchbrief]`
+وOpenAPI معطلاً وCORS على أصل Render الدقيق `https://matchbrief-pilot.onrender.com`
+والمجاميع معطلة وتوقيت الخادم معطلاً. لم يغيّر هذا المستودع أي إعداد بعيد. راجع
 [NEON_STAGING.md](NEON_STAGING.md) للتفاصيل الكاملة.
 
 ## الشروط المسبقة قبل أي نشر

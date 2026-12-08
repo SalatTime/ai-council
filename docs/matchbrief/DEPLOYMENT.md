@@ -62,6 +62,9 @@ deployed. This repository did not change any remote setting.
    idempotent and only adds the `matchbrief` schema.
 2. Confirm Neon Auth is configured on the child branch and the Data API exposes
    only the `matchbrief` schema. Do not expose `neon_auth`, `auth` or `public`.
+   `db_extra_search_path` is `matchbrief` only; readback also confirms
+   `db_anon_role` `anon`, `db_max_rows` `100`, OpenAPI disabled, CORS exactly
+   the pilot origin, aggregates off and server timing off.
 3. Confirm `marketplace/runtime-config.js` contains the public child-branch Auth
    and Data API URLs and `PAYMENT_ENABLED: false`.
 4. The child branch already lists exactly one trusted origin,

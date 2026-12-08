@@ -13,24 +13,24 @@ operation.
 | Neon project | `aivendormap-cloud` (`curly-mode-97320160`) |
 | Database | `aivendormap` |
 | MatchBrief staging branch | `matchbrief-staging` (`br-broad-dream-bhmo7ajm`) |
-| MatchBrief branch parent | `br-rapid-cell-bhjsgto7` |
-| MatchBrief branch endpoint | `ep-lucky-shape-bhptx11e` |
+| MatchBrief staging endpoint | `ep-lucky-shape-bhptx11e` |
 | Endpoint state | `active`; min and max compute each `0.25` CU |
-| Legacy AIVendorMap parent/default | `br-rapid-cell-bhjsgto7` / `ep-winter-pond-bhi21lol` |
+| Created from (legacy AIVendorMap parent/default, not the MatchBrief target) | `br-rapid-cell-bhjsgto7` / `ep-winter-pond-bhi21lol` |
 | Business schema | `matchbrief` (isolated from `neon_auth` and `public`) |
 | Static preview | `https://matchbrief-pilot.onrender.com` |
 
-The dedicated MatchBrief staging branch is the **child** branch
-`matchbrief-staging` (`br-broad-dream-bhmo7ajm`). Its parent is
-`br-rapid-cell-bhjsgto7`. Earlier revisions of this document named
-`br-rapid-cell-bhjsgto7` as the MatchBrief staging branch; that was wrong, and
-the owner has not confirmed it as MatchBrief staging.
+MatchBrief staging is **only** the child branch `matchbrief-staging`
+(`br-broad-dream-bhmo7ajm`) with endpoint `ep-lucky-shape-bhptx11e`. This is the
+staging target for the migration, Auth, the Data API and all MatchBrief writes.
 
-`br-rapid-cell-bhjsgto7` with endpoint `ep-winter-pond-bhi21lol` is the legacy
-AIVendorMap parent/default branch. Do not run the `matchbrief` migration there,
-do not point MatchBrief Auth or Data API traffic at it, and do not write
-MatchBrief rows there. Every MatchBrief write belongs on
-`br-broad-dream-bhmo7ajm` / `ep-lucky-shape-bhptx11e`.
+The branch was created from the legacy AIVendorMap parent/default branch
+`br-rapid-cell-bhjsgto7` / `ep-winter-pond-bhi21lol`. That legacy branch is not
+the MatchBrief staging target: it keeps its existing AIVendorMap data and must
+not receive the `matchbrief` migration, MatchBrief Auth/Data API traffic or
+MatchBrief rows.
+
+MatchBrief row access on the child branch is restricted by RLS, grants and the
+`SECURITY DEFINER` RPCs described below, not by the branch name.
 
 ## Remote state versus this repository
 
@@ -42,7 +42,9 @@ exposed.
 The static Render preview at `https://matchbrief-pilot.onrender.com` still
 serves the **parent** commit `52a44d1`. PR #61 is **not** deployed and this
 branch does not deploy it. Treat the remote staging configuration as separate
-from the repository: the values below were observed, not changed here.
+from the repository: the values below were observed, not changed here. The owner
+also tightened `db_extra_search_path` to `matchbrief` and readback confirmed the
+remaining Data API settings.
 
 This branch does **not** change the remote Neon configuration, the trusted
 origins, the Data API settings or any database row. It documents what exists so
@@ -77,7 +79,8 @@ string for either URL.
 | CORS allowed origin | exactly `https://matchbrief-pilot.onrender.com` |
 | JWT role claim key | `.role` |
 | Aggregates | disabled |
-| `db_extra_search_path` | `matchbrief, public` (review below) |
+| Server timing | off |
+| `db_extra_search_path` | `matchbrief` (tightened; readback confirmed) |
 
 The schema metadata endpoint also lists the built-in `auth`, `neon_auth` and
 `public` schemas. That listing is not exposure: the configured `db_schemas`
@@ -116,30 +119,31 @@ data.
 Free usage was still within the project quota at the last check. Do not claim
 that the quota renews on an hourly timer; renewal timing was not verified.
 
-## Review `db_extra_search_path` (hardening recommendation)
+## Data API hardening applied (readback confirmed)
 
-The child branch currently sets `db_extra_search_path` to `matchbrief, public`.
-`public` is not required by the repository migration:
+The owner tightened `db_extra_search_path` from `matchbrief, public` to
+`matchbrief` only. The repository migration does not need `public`:
 
 - No function body references a `public.`-qualified object.
 - Every function pins `search_path = matchbrief, pg_temp`.
 - Identity is `auth.user_id()` (schema-qualified) and `gen_random_uuid()` is in
   `pg_catalog` on the Neon PostgreSQL version, so neither needs `public`.
 
-Before narrowing, confirm that no manually created function in `matchbrief`
-depends on an unqualified object in `public`:
+Readback after the change confirms:
 
-```sql
-select p.proname
-from pg_proc p
-join pg_namespace n on n.oid = p.pronamespace
-where n.nspname = 'matchbrief'
-  and pg_get_functiondef(p.oid) ~* '\mpublic\.';
-```
+| Setting | Verified value |
+| --- | --- |
+| `db_extra_search_path` | `matchbrief` |
+| `db_anon_role` | `anon` |
+| `db_max_rows` | `100` |
+| `db_schemas` | `[matchbrief]` |
+| OpenAPI mode | disabled |
+| CORS allowed origin | exactly `https://matchbrief-pilot.onrender.com` |
+| Aggregates | disabled |
+| Server timing | off |
 
-If that returns no rows, set `db_extra_search_path` to `matchbrief` only in the
-Neon Data API settings. This task does not change the remote setting; it is an
-owner action in the Neon console.
+This repository did not change the remote setting. If a future function needs a
+`public` object, schema-qualify it instead of widening the search path.
 
 ## What the migration creates
 
@@ -343,8 +347,10 @@ Use fictitious accounts only. Do not use real buyer contact data.
 
 ## What is not done here
 
-- No remote Neon setting was changed: not Auth, not the Data API, not
-  `db_extra_search_path`, not compute, not a branch.
+- No remote Neon setting was changed by this repository: not Auth, not the Data
+  API, not compute, not a branch. The owner separately tightened
+  `db_extra_search_path` to `matchbrief` and restored the Data API settings
+  listed above; readback confirmed them.
 - No Render service was created, repointed or restarted; the preview still
   serves parent commit `52a44d1` and PR #61 is not deployed.
 - No database row was read, written or migrated by this task.

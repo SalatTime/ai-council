@@ -334,6 +334,106 @@ Use fictitious accounts only. Do not use real buyer contact data.
 10. Confirm the contact form and brief submission rate limits reject a flood.
 11. Confirm no payment, checkout, card or billing network request is made.
 
+## Client integration: startup validation and status banner
+
+The browser modules validate the public configuration before any request is
+made. `marketplace/js/config.js` rejects:
+
+- a `MATCHBRIEF_MODE` other than `auto`, `demo`, `neon` or `appwrite`;
+- any key whose name looks like a credential (`apiKey`, `serviceKey`,
+  `databaseUrl`, `password`, `token`, `connectionString`, `pgpassword`,
+  `privateKey`, `credential`) or any value shaped like a `postgres://` URL, a
+  private key block or a `service_role` string. Only the key path is reported,
+  never the value;
+- a missing `NEON_AUTH_URL` or `NEON_DATA_API_URL` when Neon is selected or any
+  Neon URL is present;
+- a Neon URL that is not a clean `https` URL, or that carries credentials, a
+  query string or a fragment;
+- two Neon URLs from different endpoints (for example the staging child branch
+  `ep-lucky-shape-bhptx11e` mixed with the legacy parent
+  `ep-winter-pond-bhi21lol`);
+- `PAYMENT_ENABLED` set to anything other than `false`.
+
+Startup resolves to exactly one environment state, and the header banner states
+it:
+
+| State | When | Banner |
+| --- | --- | --- |
+| `demo` | No backend configured and the demo sandbox is enabled | **Demo data** — fictitious providers, nothing saved remotely |
+| `live` | Neon or legacy backend configured and the session call succeeded | **Neon connected** — accounts and briefs stored in the database |
+| `unreachable` | A backend is configured but the session call failed | **Backend unavailable** — nothing saved, demo data not shown |
+| `misconfigured` | Validation failed | **Configuration blocked** — the page stops before connecting |
+
+`misconfigured` and `unreachable` never fall back to demo data. The page renders
+the blocking panel and stops instead of continuing with a null store, so a
+visitor is never told a database is connected when it is not.
+
+`npm run marketplace:check` also runs
+`scripts/check-marketplace-public-config.mjs`. It fails the build if a
+credential shape or an unexpected key appears in `marketplace/runtime-config.js`,
+`marketplace/neon/runtime-config.example.js` or any browser module. It reports
+the file and the rule only and never prints a matched value.
+
+## Client verification without a live database
+
+`marketplace/tests/neon-e2e.test.js` drives the real browser modules
+(`neon-auth.js`, `neon-data.js`, `neon-store.js`) against the real migration in
+PGlite through a PostgREST-compatible `/rpc` shim. The stub Auth surface follows
+the documented Better Auth routes and issues short-lived JWTs. The suite covers:
+
+- anonymous directory read through the anonymous token, and rejection of
+  anonymous buyer reads;
+- sign-up with required email verification, a wrong OTP, a correct OTP, and the
+  profile write that follows verification only;
+- buyer brief creation with a browser-supplied `buyerUserId` that never reaches
+  the RPC body;
+- owned request visibility, and a second buyer seeing nothing;
+- provider opportunity listing that contains no title, company, website, notes
+  or contact data;
+- interest, buyer approval, contact release only to that provider, and a second
+  provider receiving `FORBIDDEN`;
+- duplicate-brief and cross-buyer approval errors;
+- a provider submission that tries to set its own owner id or verification
+  status: the extra fields never reach the RPC and the profile stays `pending`
+  and absent from the public directory.
+
+`marketplace/tests/client-config.test.js` covers the startup validation, the
+four environment states, the public-config guard and the match summary line.
+
+## Manual staging verification (owner only, after a preview deploy)
+
+These steps are not performed by this branch. They require the owner to deploy
+the integrated branch and to use fictitious accounts only.
+
+1. Open the preview and confirm the **Pilot preview** banner and the
+   **Neon connected** banner. A **Backend unavailable** banner means the browser
+   cannot reach Auth or the Data API; stop and check the trusted origin.
+2. In the browser devtools Network tab, confirm the Auth requests go to
+   `https://ep-lucky-shape-bhptx11e.neonauth...` and the Data API requests go to
+   `https://ep-lucky-shape-bhptx11e.apirest.../rest/v1` with an
+   `Authorization: Bearer` header that is a short-lived JWT.
+3. Confirm no request contains a database URL, a Neon API key, a service-role
+   key or a password, and that no payment or checkout request is made.
+4. Create a buyer account with a fictitious address, receive the OTP from
+   Neon's shared sender, verify it and sign in.
+5. Submit a brief. Confirm the matches render and that the result summary shows
+   a numeric eligible count, not `undefined`.
+6. Reload the dashboard and confirm the brief and its matches are still listed.
+7. Sign out, then request the dashboard URL directly and confirm the redirect to
+   sign-in.
+8. Create and verify a provider account, submit a provider profile, and confirm
+   it stays private until an admin verifies it.
+9. Confirm the provider feed shows the structured brief only: no title,
+   summary, company name, website, notes or contact details.
+10. Express interest, approve the intro as the buyer, and confirm only that
+    provider sees the contact record. A second provider must see nothing.
+11. Confirm the contact form and brief submission rate limits reject a flood.
+12. Clear browser storage and confirm a signed-out visitor sees the public
+    directory but no buyer data.
+
+Record the exact commit tested, the preview URL and the date. Do not create real
+buyer or provider accounts, and do not inspect or export existing staging rows.
+
 ## Failure behaviour
 
 - If Neon is configured but unavailable, the UI shows a backend-unavailable

@@ -16,6 +16,7 @@ const docs = [
   "TESTING.md",
   "APPWRITE_SCHEMA.md",
   "NEON_STAGING.md",
+  "NEON_STAGING_AR.md",
 ];
 
 const contents = new Map();
@@ -67,6 +68,10 @@ test("Neon runbook documents the exact trusted origin and server-only secrets", 
   assert.match(neon, /DATABASE_URL/);
   assert.match(neon, /server-only/i);
   assert.match(neon, /does \*\*not\*\* change the remote Neon configuration/i);
+  assert.match(neon, /## Client integration: startup validation and status banner/);
+  assert.match(neon, /misconfigured/);
+  assert.match(neon, /never fall back to demo data/i);
+  assert.match(neon, /## Manual staging verification/);
 });
 
 test("free-tier notes require verification and forbid paid fallback", () => {

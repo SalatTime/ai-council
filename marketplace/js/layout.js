@@ -53,7 +53,7 @@ function link(item) {
   return el("a", { href: item.href, text: item.label });
 }
 
-export function renderLayout({ active = "", session = null, mode = "demo" } = {}) {
+export function renderLayout({ active = "", session = null, mode = "demo", status = null } = {}) {
   const header = document.getElementById("site-header");
   const footer = document.getElementById("site-footer");
   const bannerRegion = document.getElementById("banner-region");
@@ -67,7 +67,8 @@ export function renderLayout({ active = "", session = null, mode = "demo" } = {}
       ]),
     ]);
     bannerRegion.append(pilot);
-    if (mode === "demo") {
+    const environment = status || (mode === "demo" ? "demo" : "live");
+    if (environment === "demo") {
       bannerRegion.append(
         el("div", { class: "demo-banner", role: "status" }, [
           el("div", { class: "container" }, [
@@ -76,15 +77,26 @@ export function renderLayout({ active = "", session = null, mode = "demo" } = {}
           ]),
         ]),
       );
+    } else if (environment === "unreachable" || environment === "misconfigured") {
+      bannerRegion.append(
+        el("div", { class: "demo-banner", role: "alert", "data-environment": environment }, [
+          el("div", { class: "container" }, [
+            el("strong", { text: environment === "unreachable" ? "Backend unavailable" : "Configuration blocked" }),
+            environment === "unreachable"
+              ? " A backend is configured but could not be reached. Nothing is being saved and demo data is not shown while a backend is configured."
+              : " The public configuration is incomplete or unsafe, so the app stopped before connecting. Nothing is being saved.",
+          ]),
+        ]),
+      );
     } else if (mode === "neon") {
       bannerRegion.append(
-        el("div", { class: "setup-banner", role: "status" }, [
-          el("div", { class: "container", text: "Neon staging is connected. Accounts and briefs are persisted. Email verification is required, and contact details are shared only after you approve a specific intro." }),
+        el("div", { class: "setup-banner", role: "status", "data-environment": "live" }, [
+          el("div", { class: "container", text: "Neon staging is connected. Accounts and briefs are stored in the database. Email verification is required, and contact details are shared only after you approve a specific intro." }),
         ]),
       );
     } else {
       bannerRegion.append(
-        el("div", { class: "setup-banner", role: "status" }, [
+        el("div", { class: "setup-banner", role: "status", "data-environment": "live" }, [
           el("div", { class: "container", text: "Legacy connected workspace mode. Contact sharing and provider distribution remain disabled until the protected server functions are verified." }),
         ]),
       );

@@ -283,3 +283,16 @@ export function matchProviders(briefInput, providers, options = {}) {
     },
   };
 }
+
+/**
+ * Summary line for a match result. The Neon RPC returns a smaller meta object
+ * than the local scorer, so a missing `eligible` falls back to `returned`
+ * instead of rendering "undefined".
+ */
+export function matchSummaryText(meta = {}) {
+  const version = meta.matchingVersion || MATCHING_VERSION;
+  const threshold = Number.isFinite(Number(meta.threshold)) ? meta.threshold : DEFAULT_THRESHOLD;
+  const returned = Number.isFinite(Number(meta.returned)) ? meta.returned : 0;
+  const eligible = Number.isFinite(Number(meta.eligible)) ? meta.eligible : returned;
+  return `Matching ${version} · threshold ${threshold} · ${returned} of ${eligible} eligible providers shown.`;
+}

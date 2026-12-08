@@ -1,11 +1,36 @@
 import { createServices } from "./services.js";
+import { describeEnvironment, mergeConfig, readRuntimeConfig } from "./config.js";
 import { renderLayout, showToast } from "./layout.js";
 
 let cached = null;
+let environmentState = null;
 
 export async function getServices() {
   if (!cached) cached = await createServices();
   return cached;
+}
+
+function renderStartupFailure(environment) {
+  const region = document.createElement("section");
+  region.className = "alert alert-danger";
+  region.setAttribute("role", "alert");
+  region.dataset.environment = environment.state;
+  const title = document.createElement("h1");
+  title.textContent = environment.title || "MatchBrief could not start";
+  const message = document.createElement("p");
+  message.textContent = environment.message || "The app could not start. Nothing was saved.";
+  region.append(title, message);
+  if (environment.problems?.length) {
+    const list = document.createElement("ul");
+    for (const problem of environment.problems) {
+      const item = document.createElement("li");
+      item.textContent = problem;
+      list.append(item);
+    }
+    region.append(list);
+  }
+  document.body.prepend(region);
+  return region;
 }
 
 export async function boot({ active = "", requireAuth = false, roles = [], redirect = true } = {}) {
@@ -13,15 +38,16 @@ export async function boot({ active = "", requireAuth = false, roles = [], redir
   try {
     services = await getServices();
   } catch (error) {
+    // Fail closed: show the configuration or connection problem, then stop the
+    // page instead of letting it continue with a null store.
     console.error(error);
-    document.body.prepend(
-      Object.assign(document.createElement("div"), {
-        className: "alert alert-danger",
-        role: "alert",
-        textContent: "The app could not start. Check the browser console and the deployment configuration.",
-      }),
+    const attempted = describeEnvironment(mergeConfig(readRuntimeConfig()));
+    renderStartupFailure(
+      attempted.state === "misconfigured"
+        ? attempted
+        : { state: "unreachable", title: "MatchBrief could not start", message: error?.message || "The app could not start. Nothing was saved.", problems: [] },
     );
-    return null;
+    throw error;
   }
 
   let session = null;
@@ -33,7 +59,9 @@ export async function boot({ active = "", requireAuth = false, roles = [], redir
     console.warn("Session lookup failed", error);
   }
 
-  renderLayout({ active, session, mode: services.mode });
+  const environment = describeEnvironment(services.config, { reachable: !sessionError });
+  environmentState = environment.state;
+  renderLayout({ active, session, mode: services.mode, status: environmentState });
 
   if (sessionError) {
     const notice = document.createElement("div");
@@ -70,8 +98,9 @@ export async function boot({ active = "", requireAuth = false, roles = [], redir
 }
 
 export function refreshSessionUI(session) {
-  const mode = cached?.mode || (session ? "neon" : "demo");
-  renderLayout({ active: document.body.dataset.active || "", session, mode });
+  const mode = cached?.mode || "demo";
+  const status = environmentState || (mode === "demo" ? "demo" : "live");
+  renderLayout({ active: document.body.dataset.active || "", session, mode, status });
 }
 
 export function toast(message) {

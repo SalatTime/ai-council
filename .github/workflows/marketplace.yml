@@ -9,6 +9,8 @@ on:
     paths:
       - "marketplace/**"
       - "scripts/build-marketplace-functions.mjs"
+      - "scripts/check-marketplace-public-config.mjs"
+      - "scripts/run-marketplace-tests.mjs"
       - "scripts/provision-matchbrief-appwrite.mjs"
       - "scripts/lib/**"
       - "docs/matchbrief/**"
@@ -35,7 +37,7 @@ jobs:
           node-version: 24
       - name: Install locked Node dependencies
         run: npm ci
-      - name: Syntax-check marketplace JavaScript
+      - name: Syntax-check marketplace JavaScript and guard the public config
         run: npm run marketplace:check
       - name: Build protected function core
         run: npm run marketplace:build:functions

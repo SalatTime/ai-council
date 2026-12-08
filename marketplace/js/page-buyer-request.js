@@ -10,6 +10,7 @@ import {
   getBudgetBand,
   getCapabilityLabel,
 } from "./schemas.js";
+import { matchSummaryText } from "./matching.js";
 import {
   validateBrief,
   validateBuyerSubmission,
@@ -289,7 +290,7 @@ function renderMatches(matches, meta) {
     ])].forEach((child) => { if (child) card.append(child); });
     matchesList.append(card);
   }
-  const metaLine = createEl("p", { class: "tiny muted", text: `Matching ${meta.matchingVersion} · threshold ${meta.threshold} · ${meta.returned} of ${meta.eligible} eligible providers shown.` });
+  const metaLine = createEl("p", { class: "tiny muted", text: matchSummaryText(meta) });
   matchesList.append(metaLine);
   form.hidden = true;
   resultSection.hidden = false;
@@ -313,21 +314,25 @@ async function ensureSession() {
       actions: [
         { label: "Sign in", className: "btn btn-secondary", onClick: () => { window.location.href = "sign-in.html?next=buyer-request.html"; } },
         { label: "Create account", className: "btn btn-primary", onClick: () => { window.location.href = "sign-up.html?role=buyer&next=buyer-request.html"; } },
-        {
-          label: "Use demo buyer",
-          className: "btn btn-ghost",
-          onClick: async () => {
-            const result = await services.store.startDemoSession("buyer");
-            if (result.ok) {
-              session = result.user;
-              refreshSessionUI(session);
-              toast("Demo buyer session started. Data stays in this browser.");
-              resolve(true);
-            } else {
-              resolve(false);
-            }
-          },
-        },
+        // The demo sandbox only exists when no backend is configured; offering
+        // it in Neon mode would be a dead button.
+        ...(services.mode === "demo"
+          ? [{
+            label: "Use demo buyer",
+            className: "btn btn-ghost",
+            onClick: async () => {
+              const result = await services.store.startDemoSession("buyer");
+              if (result.ok) {
+                session = result.user;
+                refreshSessionUI(session);
+                toast("Demo buyer session started. Data stays in this browser.");
+                resolve(true);
+              } else {
+                resolve(false);
+              }
+            },
+          }]
+          : []),
       ],
     });
   });

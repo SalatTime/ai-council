@@ -78,5 +78,6 @@ MatchBrief منصة سوق عالمية بين الشركات (B2B) لمشاري
 - [حصص الطبقة المجانية](FREE_TIER_QUOTAS_AR.md)
 - [عائق المدفوعات](PAYMENTS_BLOCKER_AR.md)
 - [الاختبارات](TESTING.md)
+- [دليل تكامل الواجهة مع Neon](NEON_STAGING_AR.md)
 - [مخطط Appwrite](APPWRITE_SCHEMA.md)
 - [النظرة الإنجليزية](README.md)

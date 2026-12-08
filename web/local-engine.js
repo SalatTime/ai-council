@@ -233,6 +233,7 @@ function buildStageMessages(stage, prompt, completed) {
 export async function runCouncilStages({
   client,
   model,
+  models,
   prompt,
   mode = "normal",
   signal,

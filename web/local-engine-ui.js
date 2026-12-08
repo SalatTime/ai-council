@@ -206,9 +206,35 @@ function renderResults({ prompt, model, mode, results, attachmentCount }) {
   document.getElementById("report-canvas")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+function setupPwa() {
+  if (!document.querySelector('link[rel="manifest"]')) {
+    const manifest = document.createElement("link");
+    manifest.rel = "manifest";
+    manifest.href = "./manifest.webmanifest";
+    document.head.append(manifest);
+  }
+  if (!document.querySelector('link[rel="icon"][data-ai-council-icon]')) {
+    const icon = document.createElement("link");
+    icon.rel = "icon";
+    icon.type = "image/svg+xml";
+    icon.href = "./icon.svg";
+    icon.dataset.aiCouncilIcon = "true";
+    document.head.append(icon);
+  }
+  const isSecureOrigin = window.location.protocol === "https:" ||
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1";
+  if ("serviceWorker" in navigator && isSecureOrigin) {
+    navigator.serviceWorker.register("./service-worker.js", { scope: "./" }).catch(() => {
+      // The application remains usable without offline installation.
+    });
+  }
+}
+
 function initialize() {
   if (!document.getElementById("command-form") || document.getElementById("local-engine-card")) return;
 
+  setupPwa();
   addStylesheet();
   createPanel();
   const config = readConfig();
@@ -263,6 +289,7 @@ function initialize() {
       });
       const preferred = availableModels.some((model) => model.id === config.model) ? config.model : availableModels[0].id;
       modelSelect.value = preferred;
+      modelSelect.disabled = false;
       saveConfig(normalized.endpoint, preferred);
       setConnectionState("connected", "تم العثور على " + availableModels.length + " نموذج محلي. لم يبدأ أي استدلال بعد.");
       runNote.textContent = "المحرك جاهز. عند إرسال السؤال ستُنفذ أربع مراحل متتابعة على النموذج المحدد فقط.";
@@ -279,7 +306,10 @@ function initialize() {
   });
 
   modelSelect.addEventListener("change", () => {
-    if (isConnected()) saveConfig(client.endpoint, modelSelect.value);
+    if (isConnected()) {
+      config.model = modelSelect.value;
+      saveConfig(client.endpoint, modelSelect.value);
+    }
   });
 
   stopButton.addEventListener("click", () => {

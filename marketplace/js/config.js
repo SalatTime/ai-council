@@ -1,3 +1,4 @@
+import "../runtime-config.js";
 /**
  * Client configuration. Values are intentionally blank/placeholder: no
  * credentials, API keys or project secrets belong in a static site.

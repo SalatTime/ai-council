@@ -1,0 +1,13 @@
+# Public static-only site for ai-council-site.scriblith.workers.dev.
+# This file deploys the existing ./web directory and nothing else.
+# No D1, Workers AI, service bindings, secrets, routes, or custom domain.
+name = "ai-council-site"
+main = "worker/site.js"
+compatibility_date = "2026-12-08"
+workers_dev = true
+
+[assets]
+directory = "./web"
+html_handling = "auto-trailing-slash"
+not_found_handling = "none"
+run_worker_first = false

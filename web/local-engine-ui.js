@@ -19,15 +19,16 @@ function readConfig() {
     return {
       endpoint: typeof value?.endpoint === "string" ? value.endpoint : DEFAULT_ENDPOINT,
       model: typeof value?.model === "string" ? value.model : "",
+      models: value?.models && typeof value.models === "object" ? value.models : {},
     };
   } catch {
     return { endpoint: DEFAULT_ENDPOINT, model: "" };
   }
 }
 
-function saveConfig(endpoint, model) {
+function saveConfig(endpoint, models) {
   try {
-    window.localStorage.setItem(CONFIG_KEY, JSON.stringify({ endpoint, model }));
+    window.localStorage.setItem(CONFIG_KEY, JSON.stringify({ endpoint, models }));
   } catch {
     // A connection still works for this page even when local storage is unavailable.
   }
@@ -68,12 +69,16 @@ function createPanel() {
         <input id="local-engine-endpoint" type="url" inputmode="url" autocomplete="url" spellcheck="false" value="http://localhost:11434" placeholder="http://localhost:11434">
         <button class="local-engine-connect" id="local-engine-connect" type="button">اختبر الاتصال</button>
       </div>
-      <div class="local-engine-model-row">
-        <label for="local-engine-model">النموذج المتاح محليًا</label>
-        <select id="local-engine-model" disabled>
-          <option value="">اختبر الاتصال أولًا</option>
-        </select>
-      </div>
+      <fieldset class="local-stage-model-grid" id="local-stage-model-grid" disabled>
+        <legend>توزيع النماذج على أدوار المجلس</legend>
+        \${STAGES.map((stage) => \`
+          <label class="local-stage-model-field" for="local-engine-model-\${stage.id}">
+            <span>\${stage.label}</span>
+            <select id="local-engine-model-\${stage.id}" data-stage-model="\${stage.id}" disabled>
+              <option value="">اختبر الاتصال أولًا</option>
+            </select>
+          </label>\`).join("")}
+      </fieldset>
       <p class="local-engine-note" id="local-engine-note" role="status" aria-live="polite">
         لا يحدث أي اتصال تلقائي. اضغط «اختبر الاتصال» لجلب قائمة النماذج المحلية فقط.
       </p>
@@ -254,7 +259,8 @@ function initialize() {
   createPanel();
   const config = readConfig();
   const endpointInput = document.getElementById("local-engine-endpoint");
-  const modelSelect = document.getElementById("local-engine-model");
+  const stageModelSelects = STAGES.map((stage) => document.getElementById("local-engine-model-" + stage.id));
+  const stageModelGrid = document.getElementById("local-stage-model-grid");
   const connectButton = document.getElementById("local-engine-connect");
   const toggleButton = document.getElementById("local-engine-toggle");
   const settingsPanel = document.getElementById("local-engine-settings");
@@ -271,8 +277,19 @@ function initialize() {
   let models = [];
   let abortController = null;
 
+  function selectedModels() {
+    return Object.fromEntries(STAGES.map((stage, index) => [stage.id, stageModelSelects[index]?.value || ""]));
+  }
+
   function isConnected() {
-    return Boolean(client && models.some((model) => model.id === modelSelect.value));
+    const selected = selectedModels();
+    return Boolean(client && models.length > 0 &&
+      STAGES.every((stage) => models.some((model) => model.id === selected[stage.id])));
+  }
+
+  function persistModelAssignments() {
+    config.models = selectedModels();
+    saveConfig(client.endpoint, config.models);
   }
 
   function setConnectionState(state, message) {
@@ -301,24 +318,36 @@ function initialize() {
       const availableModels = await candidate.listModels();
       client = candidate;
       models = availableModels;
-      modelSelect.replaceChildren();
-      availableModels.forEach((model) => {
-        const option = document.createElement("option");
-        option.value = model.id;
-        option.textContent = model.id;
-        modelSelect.append(option);
+      const fallbackModel = availableModels.some((model) => model.id === config.model) ? config.model : availableModels[0].id;
+      stageModelSelects.forEach((select, index) => {
+        const stage = STAGES[index];
+        select.replaceChildren();
+        availableModels.forEach((model) => {
+          const option = document.createElement("option");
+          option.value = model.id;
+          option.textContent = model.id;
+          select.append(option);
+        });
+        const preferred = availableModels.some((model) => model.id === config.models?.[stage.id])
+          ? config.models[stage.id]
+          : fallbackModel;
+        select.value = preferred;
+        select.disabled = false;
       });
-      const preferred = availableModels.some((model) => model.id === config.model) ? config.model : availableModels[0].id;
-      modelSelect.value = preferred;
-      modelSelect.disabled = false;
-      saveConfig(normalized.endpoint, preferred);
-      setConnectionState("connected", "تم العثور على " + availableModels.length + " نموذج محلي. لم يبدأ أي استدلال بعد.");
-      runNote.textContent = "المحرك جاهز. عند إرسال السؤال ستُنفذ أربع مراحل متتابعة على النموذج المحدد فقط.";
+      stageModelGrid.disabled = false;
+      config.endpoint = normalized.endpoint;
+      persistModelAssignments();
+      setConnectionState("connected", "تم العثور على " + availableModels.length + " نموذج محلي. اختر نموذجًا لكل دور قبل بدء الاستدلال.");
+      const unique = new Set(Object.values(selectedModels())).size;
+      runNote.textContent = "المحرك جاهز. يمكنك استخدام " + unique + " نموذج محلي مختلف في المراحل الأربع، بالتتابع.";
     } catch (error) {
       client = null;
       models = [];
-      modelSelect.replaceChildren(new Option("اختبر الاتصال أولًا", ""));
-      modelSelect.disabled = true;
+      stageModelSelects.forEach((select) => {
+        select.replaceChildren(new Option("اختبر الاتصال أولًا", ""));
+        select.disabled = true;
+      });
+      stageModelGrid.disabled = true;
       setConnectionState("error", humanizeError(error));
       runNote.textContent = "لم يبدأ أي استدلال. أصلح الاتصال المحلي ثم أعد الاختبار.";
     } finally {
@@ -338,11 +367,10 @@ function initialize() {
     }
   });
 
-  modelSelect.addEventListener("change", () => {
-    if (isConnected()) {
-      config.model = modelSelect.value;
-      saveConfig(client.endpoint, modelSelect.value);
-    }
+  stageModelSelects.forEach((select) => {
+    select.addEventListener("change", () => {
+      if (client && models.some((model) => model.id === select.value)) persistModelAssignments();
+    });
   });
 
   stopButton.addEventListener("click", () => {
@@ -370,7 +398,7 @@ function initialize() {
       try {
         const results = await runCouncilStages({
           client,
-          model: modelSelect.value,
+          models: selectedModels(),
           prompt,
           mode,
           signal: abortController.signal,
@@ -381,7 +409,7 @@ function initialize() {
             }
           },
         });
-        renderResults({ prompt, model: modelSelect.value, mode, results, attachmentCount });
+        renderResults({ prompt, models: selectedModels(), mode, results, attachmentCount });
         runNote.textContent = "اكتملت المراحل الأربع بنجاح على المحرك المحلي.";
       } catch (error) {
         const aborted = error?.name === "AbortError" || abortController.signal.aborted;

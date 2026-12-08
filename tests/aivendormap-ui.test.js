@@ -19,6 +19,8 @@ test("AIVendorMap demo route references the real CSS and module", () => {
 test("demo mode is explicit and does not pretend to persist cloud data", () => {
   assert.match(html, /Guided demo/);
   assert.match(ui, /Nothing is sent or saved/i);
+  assert.equal((ui.match(/data-open=/g) || []).length, 1);
+  assert.match(ui, /help-button/);
   assert.doesNotMatch(ui, /localStorage|sessionStorage/);
   assert.doesNotMatch(ui, /fetch\(/);
 });

@@ -42,23 +42,25 @@ npm run site:check
 
 - الموقع العام: https://ai-council-site.scriblith.workers.dev
 - Worker: `ai-council-site`
-- الإصدار النشط: **4** — `1c82bff1-5e21-4423-a61c-f2159eefd2f2`
-- Deployment ID: `59d5a252-b355-4ee3-90b8-fd682920c1c9`
-- وقت النشر: `2026-12-08T00:44:11Z` — 100% من الحركة موجّهة إلى الإصدار 4.
+- الإصدار النشط: **5** — `a4ae77d9-dd89-4be8-b4c3-070d0f445bd5`
+- Deployment ID: `91ba8914-ffa9-4fe0-9934-178d12545eaf`
+- وقت النشر: `2026-12-08T00:53:11Z` — 100% من الحركة موجّهة إلى الإصدار 5.
 - ملف إعداد النشر في المستودع: `wrangler.site.toml`.
-- manifest الإصدار 4 يتضمن الملفات الستة الموجودة في `web/`: `app.js` و`favicon.svg` و`index.html` و`manifest.webmanifest` و`site-status.json` و`styles.css`.
+- manifest الإصدار 5 يتضمن الملفات الستة العامة داخل `web/`: `app.js` و`favicon.svg` و`index.html` و`manifest.webmanifest` و`site-status.json` و`styles.css`.
+- `web/_headers` ملف بيانات وصفية خاص يُقرأ أثناء النشر ولا يُقدّم كأصل للزائر. Cloudflare version metadata تؤكد أن القاعدة المطبقة على `/manifest.webmanifest` تضبط `Content-Type: application/manifest+json` و`X-Content-Type-Options: nosniff`.
 - إعداد الأصول: `html_handling=auto-trailing-slash`، و`not_found_handling=none`، و`run_worker_first=false`، ولا توجد bindings.
-- تم إصلاح نقص manifest الذي تسبب سابقًا في 404 على `/app.js` و`/site-status.json` بإرفاق manifest كامل في الإصدار 4.
+- Worker يعيد 404 ثابتًا للمسارات غير المطابقة فقط؛ لا توجد API أو D1 أو OIDC أو Workers AI أو أسرار أو استدعاءات نماذج.
 
-### ما تحقق في فحص الإصدار السابق
+### فحص الإصدار الرابع قبل إصلاح MIME
 
-فحص HTTP وواجهة المتصفح للإصدار 3 في 8 ديسمبر أكد:
-- `/` و`/styles.css` و`/app.js` و`/site-status.json` أعادت 200، وكانت الأجسام مطابقة لملفات المصدر وقت الفحص.
-- JavaScript اشتغل؛ التنقل بين الشاشات وتبديل المظهر والحفظ المحلي عملت.
-- شارة الحالة عرضت أن الموقع منشور لكن الخلفية غير جاهزة.
-- لم يحتوِ ملف JavaScript المقدم على طلبات `fetch` أو WebSocket أو XHR.
+فحص HTTP ومتصفح حقيقي للإصدار 4 أكد:
+- `/` و`/app.js` و`/styles.css` و`/favicon.svg` و`/manifest.webmanifest` و`/site-status.json` أعادت 200، وكانت الأجسام الستة مطابقة لملفات المصدر.
+- نوع `manifest.webmanifest` كان `application/octet-stream`؛ لذلك أضيفت قاعدة `web/_headers` ونُشرت في الإصدار 5.
+- تحويل `/index.html` إلى `/` (307) وصفحة 404 عربية للمسارات غير الموجودة عملا كما هو مقصود.
+- JavaScript اشتغل؛ التنقل بين الشاشات، تبديل المظهر، حفظ التفضيل المحلي، وعرض حالة الخلفية عملت.
+- ملف JavaScript لا يحتوي على `fetch` أو WebSocket أو XHR أو EventSource أو sendBeacon.
 
-الإصدار 4 أُعيد نشره بعد ذلك ليضيف بيانات canonical/OpenGraph والأيقونة وملف manifest. يجب أن يُعاد اختبار هذه المسارات بعد الإصدار 4؛ نجاح الإصدار 3 لا يغني عن فحص الإصدار الأحدث.
+الإصدار 5 هو أول إصدار يتضمن قاعدة MIME المخصصة. يلزم فحص HTTP خارجي بعد النشر لتأكيد أن الرأس وصل إلى الزائر كما يحدده سجل الإصدار.
 
 
 ## ما هو غير منشور
@@ -71,7 +73,7 @@ npm run site:check
 
 ## الإصدار المسجل
 
-الإصدار الحالي موثق أعلاه برقم 4 ومعرّف النشر. لا يُستنتج رقم الإصدار من `package.json`؛ رقم التطبيق `0.6.0` مستقل عن رقم Cloudflare Worker.
+الإصدار الحالي موثق أعلاه برقم 5 ومعرّف النشر. لا يُستنتج رقم الإصدار من `package.json`؛ رقم التطبيق `0.6.0` مستقل عن رقم Cloudflare Worker.
 
 ## إعادة نشر يدوية آمنة
 

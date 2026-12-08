@@ -326,7 +326,7 @@ function initialize() {
   });
 
   endpointInput.addEventListener("input", () => {
-    if (client && endpointInput.value.trim().replace(/\\/$/, "") !== client.endpoint) {
+    if (client && endpointInput.value.trim().replace(/\/$/, "") !== client.endpoint) {
       client = null;
       models = [];
       modelSelect.replaceChildren(new Option("اختبر الاتصال أولًا", ""));

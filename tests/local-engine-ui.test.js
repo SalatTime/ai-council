@@ -8,9 +8,13 @@ const stylesheet = await readFile(new URL("../web/local-engine.css", import.meta
 const worker = await readFile(new URL("../web/service-worker.js", import.meta.url), "utf8");
 const manifest = await readFile(new URL("../web/manifest.webmanifest", import.meta.url), "utf8");
 const deployment = await readFile(new URL("../vercel.json", import.meta.url), "utf8");
+const netlify = await readFile(new URL("../netlify.toml", import.meta.url), "utf8");
 
 test("the browser performs no model request until the user explicitly tests the local connection", () => {
   assert.match(ui, /connectButton\.addEventListener\("click", async \(\) => \{/);
+  assert.match(ui, /navigator\.permissions\?\.query/);
+  assert.match(ui, /permissionState === "denied"/);
+  assert.match(ui, /endpointInput\.addEventListener\("input"/);
   assert.match(ui, /candidate\.listModels\(\)/);
   assert.match(ui, /window\.aiCouncilLocalEngine =/);
   assert.doesNotMatch(ui, /new LocalModelClient\([^\n]*\)\.listModels\(/);
@@ -44,9 +48,11 @@ test("the PWA caches only same-origin GET app-shell assets and leaves model requ
   assert.match(ui, /serviceWorker\.register/);
 });
 
-test("Vercel configuration publishes only the static web directory with no server functions", () => {
+test("Vercel and Netlify configurations publish only static files without server functions", () => {
   const config = JSON.parse(deployment);
   assert.equal(config.outputDirectory, "web");
   assert.equal(config.functions, undefined);
   assert.equal(config.buildCommand, undefined);
+  assert.match(netlify, /publish = "web"/);
+  assert.match(netlify, /local-network=\(self\), loopback-network=\(self\)/);
 });

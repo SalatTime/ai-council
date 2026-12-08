@@ -18,6 +18,10 @@ test("the browser performs no model request until the user explicitly tests the 
   assert.match(ui, /endpointInput\.addEventListener\("input"/);
   assert.match(ui, /candidate\.listModels\(\)/);
   assert.match(ui, /window\.aiCouncilLocalEngine =/);
+  assert.match(ui, /local-stage-model-grid/);
+  assert.match(ui, /data-stage-model/);
+  assert.match(ui, /models: selectedModels\(\)/);
+  assert.match(ui, /selectedModels\(\)/);
   assert.doesNotMatch(ui, /new LocalModelClient\([^\n]*\)\.listModels\(/);
 });
 

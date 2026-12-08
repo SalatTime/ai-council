@@ -173,7 +173,7 @@ function renderStageDetails(results) {
     const article = document.createElement("article");
     article.className = "local-report-stage-result";
     const heading = document.createElement("h4");
-    heading.textContent = "0" + (index + 1) + " / " + result.label;
+    heading.textContent = "0" + (index + 1) + " / " + result.label + " · " + result.model;
     const output = document.createElement("p");
     output.textContent = result.answer;
     article.append(heading, output);
@@ -182,33 +182,35 @@ function renderStageDetails(results) {
   panel.append(details);
 }
 
-function renderResults({ prompt, model, mode, results, attachmentCount }) {
+function renderResults({ prompt, models, mode, results, attachmentCount }) {
   const synthesis = results.find((stage) => stage.id === "synthesis")?.answer || "";
   const critique = results.find((stage) => stage.id === "critique")?.answer || "";
   const alternatives = results.find((stage) => stage.id === "alternatives")?.answer || "";
+  const assignments = STAGES.map((stage) => stage.label + ": " + models[stage.id]).join(" · ");
+  const uniqueModelCount = new Set(Object.values(models)).size;
 
   updateReportPanel("summary", synthesis);
-  updateReportPanel("method", "أُجريت أربع استدعاءات متتابعة للنموذج المحلي نفسه (" + model + "). لم تُشغّل نماذج أو مزودات مستقلة بالتوازي.");
-  updateReportPanel("evidence", "لم يُجرَ بحث ويب أو تحقق خارجي من المصادر. ما يلي تحليل مولّد محليًا فقط، وليس إثباتًا للحقائق أو بديلًا عن المصادر.");
+  updateReportPanel("method", "أُجريت أربع استدعاءات محلية متتابعة باستخدام " + uniqueModelCount + " نموذج مختلف. توزيع الأدوار: " + assignments + ". لم تُرسل أي مطالبة إلى مزوّد سحابي.");
+  updateReportPanel("evidence", "لم يُجرَ بحث ويب أو تحقق خارجي من المصادر. النتائج مولّدة من النماذج المحلية المختارة فقط، وليست إثباتًا للحقائق أو بديلًا عن المصادر.");
   updateReportPanel("differences", "النقد:\n" + critique + "\n\nالبدائل:\n" + alternatives);
   updateReportPanel("conclusion", synthesis);
   renderStageDetails(results);
 
   const reportStatus = document.getElementById("report-status");
   if (reportStatus) {
-    reportStatus.textContent = "اكتملت المراحل الأربع على نموذج محلي واحد. لا يوجد بحث ويب أو مزوّد سحابي في هذه الجلسة." +
+    reportStatus.textContent = "اكتملت المراحل الأربع باستخدام " + uniqueModelCount + " نموذج محلي. لا يوجد بحث ويب أو مزوّد سحابي في هذه الجلسة." +
       (attachmentCount ? " لم تُقرأ الملفات المختارة؛ استُخدم نص السؤال فقط." : "");
   }
   const reportQuery = document.getElementById("report-query");
   if (reportQuery) {
-    reportQuery.textContent = "السؤال: " + prompt + " · النموذج المحلي: " + model + " · النمط: " + (mode === "deepthink" ? "DeepThink" : "Normal");
+    reportQuery.textContent = "السؤال: " + prompt + " · النماذج المحلية: " + assignments + " · النمط: " + (mode === "deepthink" ? "DeepThink" : "Normal");
     reportQuery.hidden = false;
   }
 
   const reportState = document.querySelector(".report-state");
   if (reportState) reportState.textContent = "اكتملت المداولة · محلي";
   const footer = document.querySelector(".report-footer span:last-child");
-  if (footer) footer.textContent = "LOCAL ENGINE / SINGLE MODEL";
+  if (footer) footer.textContent = "LOCAL ENGINE / " + uniqueModelCount + " MODEL(S)";
 
   const summaryTab = document.querySelector('[data-report-tab="summary"]');
   summaryTab?.click();

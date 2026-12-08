@@ -103,6 +103,26 @@ test("email OTP verification, resend and password reset use the managed endpoint
   assert.ok(paths.some((path) => path.endsWith("/email-otp/reset-password")));
 });
 
+test("anonymous access JWT is fetched, cached and refreshed before expiry", async () => {
+  let clock = 1_000_000;
+  const token1 = jwt({ role: "anon", exp: Math.floor((clock + 60_000) / 1000) });
+  const token2 = jwt({ role: "anon", exp: Math.floor((clock + 180_000) / 1000) });
+  const { calls, fetchImpl } = fakeFetch([
+    { body: { token: token1, expires_at: Math.floor((clock + 60_000) / 1000) } },
+    { body: { token: token2, expires_at: Math.floor((clock + 180_000) / 1000) } },
+  ]);
+  const auth = createNeonAuthClient({ authUrl: AUTH_URL, fetchImpl, now: () => clock });
+
+  assert.equal(await auth.getAnonymousToken(), token1);
+  assert.equal(await auth.getAnonymousToken(), token1);
+  assert.equal(calls.length, 1, "a live anonymous token is cached");
+  assert.equal(calls[0].url, `${AUTH_URL}/token/anonymous`);
+
+  clock += 31_000;
+  assert.equal(await auth.getAnonymousToken(), token2);
+  assert.equal(calls.length, 2, "the token is refreshed before its expiry");
+});
+
 test("sign-out clears the in-memory token", async () => {
   const token = jwt({ sub: "user_1", exp: Math.floor(Date.now() / 1000) + 3600 });
   const { fetchImpl } = fakeFetch([

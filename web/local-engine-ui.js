@@ -1,0 +1,348 @@
+import {
+  LocalModelClient,
+  normalizeLocalEndpoint,
+  runCouncilStages,
+} from "./local-engine.js";
+
+const CONFIG_KEY = "ai-council-local-engine-v1";
+const DEFAULT_ENDPOINT = "http://localhost:11434";
+const STAGES = [
+  { id: "analysis", label: "التحليل المستقل", short: "تحليل" },
+  { id: "critique", label: "النقد وكشف الثغرات", short: "نقد" },
+  { id: "alternatives", label: "البدائل والاحتمالات", short: "بدائل" },
+  { id: "synthesis", label: "تركيب الخلاصة", short: "خلاصة" },
+];
+
+function readConfig() {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(CONFIG_KEY) || "null");
+    return {
+      endpoint: typeof value?.endpoint === "string" ? value.endpoint : DEFAULT_ENDPOINT,
+      model: typeof value?.model === "string" ? value.model : "",
+    };
+  } catch {
+    return { endpoint: DEFAULT_ENDPOINT, model: "" };
+  }
+}
+
+function saveConfig(endpoint, model) {
+  try {
+    window.localStorage.setItem(CONFIG_KEY, JSON.stringify({ endpoint, model }));
+  } catch {
+    // A connection still works for this page even when local storage is unavailable.
+  }
+}
+
+function addStylesheet() {
+  if (document.querySelector('link[data-local-engine-styles]')) return;
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = "./local-engine.css";
+  link.dataset.localEngineStyles = "true";
+  document.head.append(link);
+}
+
+function createPanel() {
+  const panel = document.createElement("section");
+  panel.className = "local-engine-card";
+  panel.id = "local-engine-card";
+  panel.setAttribute("aria-labelledby", "local-engine-title");
+  panel.innerHTML = `
+    <header class="local-engine-header">
+      <div class="local-engine-heading">
+        <span class="local-engine-mark" aria-hidden="true">◈</span>
+        <div>
+          <p class="local-engine-eyebrow">PRIVATE RUNTIME / ON-DEVICE</p>
+          <h2 id="local-engine-title">المحرك المحلي</h2>
+          <p>المداولات تعمل على جهازك أو شبكتك الخاصة؛ لا نرسل السؤال إلى خادم AI Council.</p>
+        </div>
+      </div>
+      <div class="local-engine-actions">
+        <span class="local-engine-status" id="local-engine-status" data-state="offline">غير متصل</span>
+        <button class="local-engine-toggle" id="local-engine-toggle" type="button" aria-expanded="false" aria-controls="local-engine-settings">إعداد الاتصال</button>
+      </div>
+    </header>
+    <div class="local-engine-settings" id="local-engine-settings" hidden>
+      <label for="local-engine-endpoint">عنوان المحرك المحلي</label>
+      <div class="local-engine-connect-row">
+        <input id="local-engine-endpoint" type="url" inputmode="url" autocomplete="url" spellcheck="false" value="http://localhost:11434" placeholder="http://localhost:11434">
+        <button class="local-engine-connect" id="local-engine-connect" type="button">اختبر الاتصال</button>
+      </div>
+      <div class="local-engine-model-row">
+        <label for="local-engine-model">النموذج المتاح محليًا</label>
+        <select id="local-engine-model" disabled>
+          <option value="">اختبر الاتصال أولًا</option>
+        </select>
+      </div>
+      <p class="local-engine-note" id="local-engine-note" role="status" aria-live="polite">
+        لا يحدث أي اتصال تلقائي. اضغط «اختبر الاتصال» لجلب قائمة النماذج المحلية فقط.
+      </p>
+      <p class="local-engine-privacy">يسمح التطبيق فقط بعناوين localhost أو IP خاصة أو نطاقات .local. لا مفاتيح API ولا تحويل إلى خدمة سحابية.</p>
+    </div>
+    <div class="local-engine-runway" id="local-engine-runway" aria-label="مراحل المجلس" hidden>
+      ${STAGES.map((stage, index) => `
+        <div class="local-stage" data-local-stage="${stage.id}" data-state="pending">
+          <span class="local-stage-index">0${index + 1}</span>
+          <span class="local-stage-name">${stage.short}</span>
+          <span class="local-stage-state" aria-hidden="true">—</span>
+        </div>`).join("")}
+    </div>
+    <div class="local-engine-run-note" id="local-engine-run-note" role="status" aria-live="polite">
+      اختر محركًا محليًا لبدء جلسة حقيقية. المراحل الأربع تستخدم النموذج نفسه بالتتابع، ولا تمثل إجماع مزوّدين مستقلين.
+    </div>
+  `;
+
+  const reportCanvas = document.getElementById("report-canvas");
+  if (reportCanvas?.parentNode) {
+    reportCanvas.parentNode.insertBefore(panel, reportCanvas);
+  } else {
+    document.querySelector(".command-main")?.append(panel);
+  }
+
+  const controls = document.querySelector(".command-controls-right");
+  if (controls && !document.getElementById("local-engine-stop")) {
+    const stop = document.createElement("button");
+    stop.className = "local-engine-stop";
+    stop.id = "local-engine-stop";
+    stop.type = "button";
+    stop.textContent = "إيقاف";
+    stop.hidden = true;
+    controls.append(stop);
+  }
+
+  return panel;
+}
+
+function humanizeError(error) {
+  const code = String(error?.message || error);
+  const messages = {
+    LOCAL_ENDPOINT_REQUIRED: "العنوان ليس محليًا أو خاصًا. استخدم localhost أو عنوان شبكة خاصة مثل 192.168.x.x.",
+    LOCAL_ENDPOINT_INVALID: "صيغة العنوان غير صالحة. أدخل أصلًا محليًا فقط دون مسار أو بيانات دخول.",
+    LOCAL_ENGINE_UNREACHABLE: "تعذّر الوصول إلى المحرك. تحقق من تشغيله، وسماح المتصفح للشبكة المحلية، وإعداد CORS للأصل الحالي.",
+    LOCAL_ENGINE_INVALID_RESPONSE: "استجابة المحرك ليست JSON صالحًا.",
+    LOCAL_ENGINE_INVALID_MODEL_LIST: "لم يُرجع المحرك قائمة نماذج متوافقة.",
+    LOCAL_ENGINE_NO_MODELS: "اتصل الخادم المحلي لكنه لا يعرض أي نموذج جاهز.",
+    LOCAL_ENGINE_EMPTY_RESPONSE: "اكتمل الطلب دون نص إجابة. لم يتم تشغيل مرحلة بديلة.",
+    LOCAL_ENGINE_MODEL_REQUIRED: "اختر نموذجًا محليًا أولًا.",
+    LOCAL_ENGINE_MESSAGES_INVALID: "بنية رسائل النموذج غير صالحة.",
+    PROMPT_REQUIRED: "اكتب السؤال أولًا.",
+    PROMPT_TOO_LARGE: "السؤال أطول من الحد المحلي البالغ 8,000 حرف.",
+  };
+  if (messages[code]) return messages[code];
+  if (code.startsWith("LOCAL_ENGINE_HTTP_")) {
+    return "رفض المحرك المحلي الطلب برمز HTTP " + code.replace("LOCAL_ENGINE_HTTP_", "") + ".";
+  }
+  return "تعذّر إكمال المداولة المحلية. توقفت المراحل دون إعادة إرسال أو تحويل إلى مزوّد آخر.";
+}
+
+function setStageState(id, state) {
+  const item = document.querySelector('[data-local-stage="' + id + '"]');
+  if (!item) return;
+  item.dataset.state = state;
+  const stateNode = item.querySelector(".local-stage-state");
+  if (stateNode) stateNode.textContent = state === "running" ? "…" : state === "completed" ? "✓" : state === "failed" ? "!" : "—";
+}
+
+function updateReportPanel(name, text) {
+  const panel = document.querySelector('[data-report-panel="' + name + '"]');
+  if (!panel) return;
+  const paragraph = panel.querySelector("p");
+  if (paragraph) paragraph.textContent = text;
+  panel.querySelector(".report-placeholder")?.remove();
+}
+
+function renderStageDetails(results) {
+  const panel = document.querySelector('[data-report-panel="method"]');
+  if (!panel) return;
+  panel.querySelector("#local-report-stage-details")?.remove();
+
+  const details = document.createElement("div");
+  details.className = "local-report-stage-details";
+  details.id = "local-report-stage-details";
+
+  results.forEach((result, index) => {
+    const article = document.createElement("article");
+    article.className = "local-report-stage-result";
+    const heading = document.createElement("h4");
+    heading.textContent = "0" + (index + 1) + " / " + result.label;
+    const output = document.createElement("p");
+    output.textContent = result.answer;
+    article.append(heading, output);
+    details.append(article);
+  });
+  panel.append(details);
+}
+
+function renderResults({ prompt, model, mode, results, attachmentCount }) {
+  const synthesis = results.find((stage) => stage.id === "synthesis")?.answer || "";
+  const critique = results.find((stage) => stage.id === "critique")?.answer || "";
+  const alternatives = results.find((stage) => stage.id === "alternatives")?.answer || "";
+
+  updateReportPanel("summary", synthesis);
+  updateReportPanel("method", "أُجريت أربع استدعاءات متتابعة للنموذج المحلي نفسه (" + model + "). لم تُشغّل نماذج أو مزودات مستقلة بالتوازي.");
+  updateReportPanel("evidence", "لم يُجرَ بحث ويب أو تحقق خارجي من المصادر. ما يلي تحليل مولّد محليًا فقط، وليس إثباتًا للحقائق أو بديلًا عن المصادر.");
+  updateReportPanel("differences", "النقد:\n" + critique + "\n\nالبدائل:\n" + alternatives);
+  updateReportPanel("conclusion", synthesis);
+  renderStageDetails(results);
+
+  const reportStatus = document.getElementById("report-status");
+  if (reportStatus) {
+    reportStatus.textContent = "اكتملت المراحل الأربع على نموذج محلي واحد. لا يوجد بحث ويب أو مزوّد سحابي في هذه الجلسة." +
+      (attachmentCount ? " لم تُقرأ الملفات المختارة؛ استُخدم نص السؤال فقط." : "");
+  }
+  const reportQuery = document.getElementById("report-query");
+  if (reportQuery) {
+    reportQuery.textContent = "السؤال: " + prompt + " · النموذج المحلي: " + model + " · النمط: " + (mode === "deepthink" ? "DeepThink" : "Normal");
+    reportQuery.hidden = false;
+  }
+
+  const reportState = document.querySelector(".report-state");
+  if (reportState) reportState.textContent = "اكتملت المداولة · محلي";
+  const footer = document.querySelector(".report-footer span:last-child");
+  if (footer) footer.textContent = "LOCAL ENGINE / SINGLE MODEL";
+
+  const summaryTab = document.querySelector('[data-report-tab="summary"]');
+  summaryTab?.click();
+  document.getElementById("report-canvas")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function initialize() {
+  if (!document.getElementById("command-form") || document.getElementById("local-engine-card")) return;
+
+  addStylesheet();
+  createPanel();
+  const config = readConfig();
+  const endpointInput = document.getElementById("local-engine-endpoint");
+  const modelSelect = document.getElementById("local-engine-model");
+  const connectButton = document.getElementById("local-engine-connect");
+  const toggleButton = document.getElementById("local-engine-toggle");
+  const settingsPanel = document.getElementById("local-engine-settings");
+  const status = document.getElementById("local-engine-status");
+  const note = document.getElementById("local-engine-note");
+  const runNote = document.getElementById("local-engine-run-note");
+  const runway = document.getElementById("local-engine-runway");
+  const stopButton = document.getElementById("local-engine-stop");
+  const sendButton = document.querySelector(".command-send");
+
+  endpointInput.value = config.endpoint;
+
+  let client = null;
+  let models = [];
+  let abortController = null;
+
+  function isConnected() {
+    return Boolean(client && models.some((model) => model.id === modelSelect.value));
+  }
+
+  function setConnectionState(state, message) {
+    status.dataset.state = state;
+    status.textContent = state === "connected" ? "متصل محليًا" : state === "checking" ? "جارٍ الاختبار" : state === "error" ? "تعذّر الاتصال" : "غير متصل";
+    note.textContent = message;
+  }
+
+  toggleButton.addEventListener("click", () => {
+    settingsPanel.hidden = !settingsPanel.hidden;
+    toggleButton.setAttribute("aria-expanded", String(!settingsPanel.hidden));
+  });
+
+  connectButton.addEventListener("click", async () => {
+    connectButton.disabled = true;
+    setConnectionState("checking", "يُطلب الآن عنوان /v1/models من المحرك المحلي فقط؛ لم يُرسل السؤال.");
+    try {
+      const normalized = normalizeLocalEndpoint(endpointInput.value);
+      const candidate = new LocalModelClient({ endpoint: normalized.endpoint });
+      const availableModels = await candidate.listModels();
+      client = candidate;
+      models = availableModels;
+      modelSelect.replaceChildren();
+      availableModels.forEach((model) => {
+        const option = document.createElement("option");
+        option.value = model.id;
+        option.textContent = model.id;
+        modelSelect.append(option);
+      });
+      const preferred = availableModels.some((model) => model.id === config.model) ? config.model : availableModels[0].id;
+      modelSelect.value = preferred;
+      saveConfig(normalized.endpoint, preferred);
+      setConnectionState("connected", "تم العثور على " + availableModels.length + " نموذج محلي. لم يبدأ أي استدلال بعد.");
+      runNote.textContent = "المحرك جاهز. عند إرسال السؤال ستُنفذ أربع مراحل متتابعة على النموذج المحدد فقط.";
+    } catch (error) {
+      client = null;
+      models = [];
+      modelSelect.replaceChildren(new Option("اختبر الاتصال أولًا", ""));
+      modelSelect.disabled = true;
+      setConnectionState("error", humanizeError(error));
+      runNote.textContent = "لم يبدأ أي استدلال. أصلح الاتصال المحلي ثم أعد الاختبار.";
+    } finally {
+      connectButton.disabled = false;
+    }
+  });
+
+  modelSelect.addEventListener("change", () => {
+    if (isConnected()) saveConfig(client.endpoint, modelSelect.value);
+  });
+
+  stopButton.addEventListener("click", () => {
+    abortController?.abort();
+  });
+
+  window.aiCouncilLocalEngine = {
+    isConnected,
+    async run({ prompt, mode = "normal", attachmentCount = 0 } = {}) {
+      if (!isConnected()) {
+        runNote.textContent = "اربط المحرك المحلي واختبر الاتصال قبل بدء المداولة.";
+        settingsPanel.hidden = false;
+        toggleButton.setAttribute("aria-expanded", "true");
+        endpointInput.focus();
+        return;
+      }
+
+      abortController = new AbortController();
+      runway.hidden = false;
+      stopButton.hidden = false;
+      if (sendButton) sendButton.disabled = true;
+      runNote.textContent = "بدأت المداولة المحلية. يُستخدم النموذج نفسه بالتتابع في المراحل الأربع.";
+      STAGES.forEach((stage) => setStageState(stage.id, "pending"));
+
+      try {
+        const results = await runCouncilStages({
+          client,
+          model: modelSelect.value,
+          prompt,
+          mode,
+          signal: abortController.signal,
+          onStage: (event) => {
+            setStageState(event.id, event.status);
+            if (event.status === "running") {
+              runNote.textContent = "المرحلة " + (event.index + 1) + " من 4: " + event.label;
+            }
+          },
+        });
+        renderResults({ prompt, model: modelSelect.value, mode, results, attachmentCount });
+        runNote.textContent = "اكتملت المراحل الأربع بنجاح على المحرك المحلي.";
+      } catch (error) {
+        const aborted = error?.name === "AbortError" || abortController.signal.aborted;
+        if (!aborted) {
+          const active = document.querySelector('.local-stage[data-state="running"]');
+          if (active) setStageState(active.dataset.localStage, "failed");
+        }
+        const message = aborted ? "أوقفت المداولة بناءً على طلبك. لم تُرسل أي مرحلة أخرى." : humanizeError(error);
+        runNote.textContent = message;
+        const reportStatus = document.getElementById("report-status");
+        if (reportStatus) reportStatus.textContent = message;
+      } finally {
+        abortController = null;
+        stopButton.hidden = true;
+        if (sendButton) sendButton.disabled = false;
+      }
+    },
+  };
+
+  document.dispatchEvent(new CustomEvent("ai-council-local-engine-ready"));
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initialize, { once: true });
+} else {
+  initialize();
+}

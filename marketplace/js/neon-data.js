@@ -76,6 +76,7 @@ export function createNeonDataClient({
   dataApiUrl,
   schema = "matchbrief",
   getToken = async () => null,
+  getAnonymousToken = async () => null,
   fetchImpl = globalThis.fetch,
 } = {}) {
   const base = trimUrl(dataApiUrl);
@@ -88,7 +89,7 @@ export function createNeonDataClient({
   }
 
   async function request(path, { method = "GET", body, headers = {}, auth = true, prefer = null } = {}) {
-    const token = auth ? await getToken() : null;
+    const token = auth ? await getToken() : await getAnonymousToken();
     if (auth && !token) {
       throw new NeonDataError("Sign in to continue.", { status: 401, code: "AUTH_REQUIRED" });
     }

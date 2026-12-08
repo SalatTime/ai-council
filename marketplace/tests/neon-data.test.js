@@ -71,12 +71,33 @@ test("PostgREST errors preserve status, code, message and detail", async () => {
   });
 });
 
-test("public reads can run without a token", async () => {
+test("public reads use a Neon anonymous JWT and the matchbrief schema", async () => {
   const { calls, fetchImpl } = fakeFetch([{ body: [] }]);
-  const data = createNeonDataClient({ dataApiUrl: DATA_URL, getToken: async () => null, fetchImpl });
+  const data = createNeonDataClient({
+    dataApiUrl: DATA_URL,
+    getToken: async () => null,
+    getAnonymousToken: async () => "anonymous-jwt",
+    fetchImpl,
+  });
   const result = await data.rpc("public_provider_directory", {}, { auth: false });
   assert.deepEqual(result, []);
-  assert.equal(calls[0].init.headers.Authorization, undefined);
+  assert.equal(calls[0].init.headers.Authorization, "Bearer anonymous-jwt");
+  assert.equal(calls[0].init.headers["Content-Profile"], "matchbrief");
+});
+
+test("public reads fail closed when Neon cannot issue an anonymous JWT", async () => {
+  const { calls, fetchImpl } = fakeFetch();
+  const data = createNeonDataClient({
+    dataApiUrl: DATA_URL,
+    getToken: async () => null,
+    getAnonymousToken: async () => null,
+    fetchImpl,
+  });
+  await assert.rejects(
+    () => data.rpc("public_provider_directory", {}, { auth: false }),
+    (error) => error instanceof NeonDataError && error.code === "ANONYMOUS_ACCESS_UNAVAILABLE",
+  );
+  assert.equal(calls.length, 0);
 });
 
 test("select builds PostgREST filters without exposing secrets", async () => {

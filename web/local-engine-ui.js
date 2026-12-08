@@ -362,8 +362,11 @@ function initialize() {
       abortController?.abort();
       client = null;
       models = [];
-      modelSelect.replaceChildren(new Option("اختبر الاتصال أولًا", ""));
-      modelSelect.disabled = true;
+      stageModelSelects.forEach((select) => {
+        select.replaceChildren(new Option("اختبر الاتصال أولًا", ""));
+        select.disabled = true;
+      });
+      stageModelGrid.disabled = true;
       setConnectionState("offline", "تغيّر عنوان المحرك؛ اختبر الاتصال مجددًا قبل إرسال أي سؤال.");
       runNote.textContent = "تم فصل الاتصال السابق لمنع إرسال السؤال إلى عنوان قديم.";
     }

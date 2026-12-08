@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const html = await readFile(new URL("../web/aivendormap/index.html", import.meta.url), "utf8");
+const landing = await readFile(new URL("../web/aivendormap/home.html", import.meta.url), "utf8");
 const css = await readFile(new URL("../web/aivendormap.css", import.meta.url), "utf8");
 const ui = await readFile(new URL("../web/aivendormap.js", import.meta.url), "utf8");
 const core = await readFile(new URL("../src/aivendormap-core.js", import.meta.url), "utf8");
@@ -37,5 +38,12 @@ test("Arabic language and RTL shell are present", () => {
 
 test("payment processing is not included in the client app", () => {
   assert.doesNotMatch(ui, /stripe|paddle|payment.?intent|createPayment/i);
-  assert.match(ui, /Checkout, payment processing and subscriptions are disabled/);
+  assert.match(ui, /No checkout, billing integration or subscriptions are enabled/);
+});
+
+test("marketing landing page is available and links to the interactive workspace", () => {
+  assert.match(landing, /Approve AI at work/);
+  assert.match(landing, /href="\.\/index\.html"/);
+  assert.match(landing, /Proposed pricing/);
+  assert.match(landing, /does not certify compliance/i);
 });

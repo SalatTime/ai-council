@@ -93,6 +93,12 @@ export function createNeonDataClient({
     if (auth && !token) {
       throw new NeonDataError("Sign in to continue.", { status: 401, code: "AUTH_REQUIRED" });
     }
+    if (!auth && !token) {
+      throw new NeonDataError("Public access could not be authorised. Nothing was sent.", {
+        status: 401,
+        code: "ANONYMOUS_ACCESS_UNAVAILABLE",
+      });
+    }
     const verb = String(method).toUpperCase();
     const profileHeader = verb === "GET" || verb === "HEAD" ? "Accept-Profile" : "Content-Profile";
     const requestHeaders = {

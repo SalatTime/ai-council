@@ -51,7 +51,7 @@ test("published site renders the static status snapshot without any network requ
   assert.match(html, /"liveProviderCalls": "disabled"/);
   assert.match(html, /id="service-live-status"/);
   assert.match(html, /id="service-live-detail"/);
-  assert.match(html, /لا يتم إرسال أي طلب/);
+  assert.match(js, /لا يتم إرسال أي طلب/);
   assert.match(html, /جميعهم في حالة حجر احترازي/);
 });
 

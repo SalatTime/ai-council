@@ -123,6 +123,9 @@ function humanizeError(error) {
     LOCAL_ENGINE_INVALID_MODEL_LIST: "لم يُرجع المحرك قائمة نماذج متوافقة.",
     LOCAL_ENGINE_NO_MODELS: "اتصل الخادم المحلي لكنه لا يعرض أي نموذج جاهز.",
     LOCAL_ENGINE_EMPTY_RESPONSE: "اكتمل الطلب دون نص إجابة. لم يتم تشغيل مرحلة بديلة.",
+    LOCAL_ENGINE_SECURE_CONTEXT_REQUIRED: "يلزم فتح AI Council عبر HTTPS أو localhost قبل الاتصال بعنوان محلي.",
+    LOCAL_ENGINE_PERMISSION_DENIED_LOCAL_NETWORK: "رفض المتصفح إذن الشبكة المحلية. افتح إعدادات الموقع في المتصفح واسمح بـ Local Network، ثم أعد المحاولة.",
+    LOCAL_ENGINE_PERMISSION_DENIED_LOOPBACK_NETWORK: "رفض المتصفح إذن loopback. افتح إعدادات الموقع في المتصفح واسمح بـ Loopback Network، ثم أعد المحاولة.",
     LOCAL_ENGINE_MODEL_REQUIRED: "اختر نموذجًا محليًا أولًا.",
     LOCAL_ENGINE_MESSAGES_INVALID: "بنية رسائل النموذج غير صالحة.",
     PROMPT_REQUIRED: "اكتب السؤال أولًا.",
@@ -231,6 +234,17 @@ function setupPwa() {
   }
 }
 
+async function queryLocalNetworkPermission(permissionName) {
+  if (!navigator.permissions?.query) return "prompt";
+  try {
+    const permission = await navigator.permissions.query({ name: permissionName });
+    return permission.state;
+  } catch {
+    // Older browsers may not recognize granular Local Network Access permission names.
+    return "prompt";
+  }
+}
+
 function initialize() {
   if (!document.getElementById("command-form") || document.getElementById("local-engine-card")) return;
 
@@ -275,7 +289,13 @@ function initialize() {
     connectButton.disabled = true;
     setConnectionState("checking", "يُطلب الآن عنوان /v1/models من المحرك المحلي فقط؛ لم يُرسل السؤال.");
     try {
+      if (!window.isSecureContext) throw new Error("LOCAL_ENGINE_SECURE_CONTEXT_REQUIRED");
       const normalized = normalizeLocalEndpoint(endpointInput.value);
+      const permissionName = normalized.addressSpace === "loopback" ? "loopback-network" : "local-network";
+      const permissionState = await queryLocalNetworkPermission(permissionName);
+      if (permissionState === "denied") {
+        throw new Error("LOCAL_ENGINE_PERMISSION_DENIED_" + permissionName.toUpperCase());
+      }
       const candidate = new LocalModelClient({ endpoint: normalized.endpoint });
       const availableModels = await candidate.listModels();
       client = candidate;
@@ -302,6 +322,17 @@ function initialize() {
       runNote.textContent = "لم يبدأ أي استدلال. أصلح الاتصال المحلي ثم أعد الاختبار.";
     } finally {
       connectButton.disabled = false;
+    }
+  });
+
+  endpointInput.addEventListener("input", () => {
+    if (client && endpointInput.value.trim().replace(/\\/$/, "") !== client.endpoint) {
+      client = null;
+      models = [];
+      modelSelect.replaceChildren(new Option("اختبر الاتصال أولًا", ""));
+      modelSelect.disabled = true;
+      setConnectionState("offline", "تغيّر عنوان المحرك؛ اختبر الاتصال مجددًا قبل إرسال أي سؤال.");
+      runNote.textContent = "تم فصل الاتصال السابق لمنع إرسال السؤال إلى عنوان قديم.";
     }
   });
 

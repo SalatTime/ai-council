@@ -42,11 +42,16 @@ test("layout supports reduced motion and keyboard-visible focus", () => {
   assert.match(html, /class="skip-link"/);
 });
 
-test("local preview never performs provider or backend network calls", () => {
-  assert.doesNotMatch(js, /\bfetch\s*\(/);
-  assert.doesNotMatch(js, /\bXMLHttpRequest\b/);
-  assert.doesNotMatch(js, /\bWebSocket\b/);
-  assert.match(html, /لن تُرسل رسائلك إلى أي مزود/);
+test("published site reads only its same-origin health endpoint and never dispatches models", () => {
+  assert.match(js, /fetch\\("\\/health"/);
+  assert.doesNotMatch(js, /fetch\\(["'`].*\\/v1\\//);
+  assert.doesNotMatch(js, /fetch\\(["'`].*\\/api\\//);
+  assert.doesNotMatch(js, /\\bXMLHttpRequest\\b/);
+  assert.doesNotMatch(js, /\\bWebSocket\\b/);
+  assert.match(js, /health\\?\\.apiReady === true/);
+  assert.match(html, /id="service-live-status"/);
+  assert.match(html, /id="service-live-detail"/);
+  assert.match(html, /لا يتم إرسال أي طلب/);
   assert.match(html, /جميعهم في حالة حجر احترازي/);
 });
 

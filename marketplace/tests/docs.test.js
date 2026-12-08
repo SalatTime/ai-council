@@ -64,12 +64,25 @@ test("security documentation separates the demo, the staging backend and the uns
   assert.match(security, /\*\*NOT YET VERIFIED\*\*/);
   assert.match(security, /SameSite/);
   assert.match(security, /UptimeRobot/);
+  assert.match(security, /two separate layers/i);
+  assert.match(security, /pSingleVal/);
+  assert.match(security, /pListVal/);
+  assert.match(security, /%22/);
+  assert.match(security, /Deliberately unsupported/);
+  assert.match(security, /set-auth-jwt/);
+  assert.match(security, /Access-Control-Expose-Headers/);
+  assert.match(security, /third-party/i);
+  assert.match(security, /credentials: "omit"/);
   assert.doesNotMatch(security, /Appwrite Auth is the reference authentication provider/i);
   assert.doesNotMatch(security, /independently audited/i);
 
   const arabic = contents.get("SECURITY_AR.md");
   assert.match(arabic, /SHA-256/);
   assert.match(arabic, /غير مُتحقق بعد/);
+  assert.match(arabic, /طبقتان منفصلتان/);
+  assert.match(arabic, /pListVal/);
+  assert.match(arabic, /set-auth-jwt/);
+  assert.match(arabic, /Access-Control-Expose-Headers/);
   assert.match(arabic, /UptimeRobot/);
   assert.match(arabic, /matchbrief-staging/);
 });

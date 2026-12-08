@@ -478,6 +478,18 @@ the integrated branch and to use fictitious accounts only.
     confirm no JWT or password appears in `localStorage`, `sessionStorage` or
     the URL. Record the observed values; do not describe them as verified until
     they are observed.
+16. Cross-origin auth transport — **NOT YET VERIFIED**. In the Network panel,
+    open the `/get-session` response headers and record whether it carries
+    `Access-Control-Expose-Headers: set-auth-jwt` and
+    `Access-Control-Allow-Credentials: true`, and whether the request shows a
+    session cookie being sent. Without the expose header the client falls back
+    to a second `/get-session` round trip, so an extra request is a signal, not
+    a failure.
+17. Reload and third-party-cookie behaviour — **NOT YET VERIFIED**. After
+    sign-in, reload the page and confirm the session is rehydrated from the
+    provider cookie. Repeat in Safari (ITP) and in a browser profile with
+    third-party cookies blocked. Record the result per browser; do not claim
+    cross-browser persistence before observing it.
 14. Trusted-origin rejection — **NOT YET VERIFIED**. From a different origin
     (for example a local static server, without enabling localhost in Neon),
     confirm the Auth request is rejected by CORS. Do not add that origin to the

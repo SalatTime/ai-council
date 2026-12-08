@@ -43,12 +43,27 @@ function isHttpsUrl(value) {
  * PostgREST query grammar is parsed from the URL, so an unvalidated operator,
  * column, table or order string could rewrite the query even though it cannot
  * reach SQL directly (RPC arguments are JSON). Every identifier and operator is
- * therefore checked against a closed allowlist and values are percent-encoded.
+ * therefore checked against a closed allowlist.
+ *
+ * Values need two different treatments, because PostgREST splits the query
+ * string on & and = first, percent-decodes each part, and only then parses the
+ * grammar (PostgREST v16 URL Grammar; `parseSimpleQuery` in ApiRequest.hs):
+ *
+ *   - a scalar filter value is parsed by `pSingleVal` (`many anyChar`), so every
+ *     remaining character is literal. Quoting it would ADD quote characters to
+ *     the value, and `like.*MS*` must keep `*` as the wildcard;
+ *   - `in.(...)` is parsed by `pListVal`/`pListElement`, where `,` and `)` are
+ *     delimiters. An element containing a PostgREST reserved character
+ *     (`,` `.` `:` `*` `(` `)`) or a quote or backslash must be wrapped in
+ *     percent-encoded double quotes `%22`, with `\"` and `\\` escapes inside,
+ *     e.g. `in.(%22Hebdon,John%22,%22Williams,Mary%22)`.
  */
 const IDENTIFIER = /^[a-z][a-z0-9_]{0,62}$/;
 const FILTER_OPERATORS = new Set(["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "is", "in"]);
 const ORDER_PART = /^[a-z][a-z0-9_]{0,62}(?:\.(?:asc|desc))?$/;
 const MAX_LIMIT = 1000;
+const LIST_RESERVED = /[,.():*"\\]/;
+const IS_VALUES = new Set(["null", "true", "false", "unknown"]);
 
 export const ALLOWED_FILTER_OPERATORS = Object.freeze([...FILTER_OPERATORS]);
 
@@ -81,24 +96,39 @@ function assertOrder(order) {
   return parts.join(",");
 }
 
-// RFC 3986 unreserved characters only. encodeURIComponent leaves ! ' ( ) * raw,
-// which are PostgREST grammar characters, so they are escaped here as well.
-function encodeStrict(value) {
-  return encodeURIComponent(value).replace(/[!'()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+function encodeScalarValue(value) {
+  if (value === null) {
+    throw queryError('A null filter value needs the "is" operator, for example { is: null }.');
+  }
+  if (typeof value === "object") {
+    throw queryError("A scalar filter value must be a string, number or boolean.");
+  }
+  return encodeURIComponent(String(value));
 }
 
-function encodeValue(value) {
-  if (Array.isArray(value)) {
-    return `(${value.map((item) => encodeValue(item)).join(",")})`;
+function encodeListElement(value) {
+  if (value === null || value === undefined) {
+    throw queryError('null inside an "in" list is unsupported. Use { is: null } for a null comparison.');
   }
-  if (value === null) return "null";
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-    return encodeStrict(String(value));
+  if (typeof value === "object") {
+    throw queryError('An "in" list accepts only strings, numbers and booleans.');
   }
-  throw queryError("Invalid filter value in a data request.");
+  const text = String(value);
+  if (text !== "" && !LIST_RESERVED.test(text)) return encodeURIComponent(text);
+  const escaped = text.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return `%22${encodeURIComponent(escaped)}%22`;
+}
+
+function encodeIsValue(value) {
+  const text = value === null ? "null" : String(value).toLowerCase();
+  if (!IS_VALUES.has(text)) throw queryError("The is operator accepts only null, true, false or unknown.");
+  return `is.${text}`;
 }
 
 function buildFilters(filters = {}) {
+  if (filters === null || typeof filters !== "object" || Array.isArray(filters)) {
+    throw queryError("Filters must be a plain object.");
+  }
   const parts = [];
   for (const [column, condition] of Object.entries(filters)) {
     if (condition === undefined || condition === null) continue;
@@ -106,13 +136,27 @@ function buildFilters(filters = {}) {
     if (typeof condition === "object" && !Array.isArray(condition)) {
       for (const [operator, value] of Object.entries(condition)) {
         if (!FILTER_OPERATORS.has(operator)) throw queryError(`Unsupported filter operator "${operator}".`);
-        if (operator === "in" && !Array.isArray(value)) throw queryError("The in operator requires an array value.");
-        parts.push(`${encodeURIComponent(column)}=${operator}.${encodeValue(value)}`);
+        if (operator === "in") {
+          if (!Array.isArray(value) || value.length === 0) {
+            throw queryError("The in operator requires a non-empty array value.");
+          }
+          parts.push(`${encodeURIComponent(column)}=in.(${value.map(encodeListElement).join(",")})`);
+        } else if (operator === "is") {
+          parts.push(`${encodeURIComponent(column)}=${encodeIsValue(value)}`);
+        } else {
+          parts.push(`${encodeURIComponent(column)}=${operator}.${encodeScalarValue(value)}`);
+        }
       }
     } else {
-      parts.push(`${encodeURIComponent(column)}=eq.${encodeValue(condition)}`);
+      parts.push(`${encodeURIComponent(column)}=eq.${encodeScalarValue(condition)}`);
     }
   }
+  return parts;
+}
+
+function requireFilters(filters, operation) {
+  const parts = buildFilters(filters);
+  if (parts.length === 0) throw queryError(`Refusing an unfiltered ${operation}. Pass at least one filter.`);
   return parts;
 }
 
@@ -237,7 +281,7 @@ export function createNeonDataClient({
 
   async function update(table, filters, values, { auth = true, returning = true } = {}) {
     const target = assertIdentifier(table, "table");
-    const query = buildFilters(filters);
+    const query = requireFilters(filters, "update");
     return request(`/${encodeURIComponent(target)}?${query.join("&")}`, {
       method: "PATCH",
       body: values,
@@ -248,7 +292,7 @@ export function createNeonDataClient({
 
   async function remove(table, filters, { auth = true } = {}) {
     const target = assertIdentifier(table, "table");
-    const query = buildFilters(filters);
+    const query = requireFilters(filters, "delete");
     return request(`/${encodeURIComponent(target)}?${query.join("&")}`, {
       method: "DELETE",
       auth,
@@ -256,5 +300,7 @@ export function createNeonDataClient({
     });
   }
 
-  return { baseUrl: base, request, rpc, select, insert, update, remove };
+  // `request` stays internal: callers must go through the validated helpers so a
+  // raw path cannot bypass the allowlists above.
+  return { baseUrl: base, rpc, select, insert, update, remove };
 }

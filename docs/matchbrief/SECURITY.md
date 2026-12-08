@@ -115,22 +115,84 @@ Implementation:
   approved provider.
 - If `CONTACT_UNLOCK_ENABLED` is false, the unlock fails closed.
 
-## Client query construction
+## Client query construction: two separate layers
 
-`marketplace/js/neon-data.js` builds PostgREST query strings. PostgREST parses
-those strings as a query grammar, and RPC arguments are JSON, so this is a
-query-grammar tampering surface rather than a SQL injection path. The adapter
-therefore:
+`marketplace/js/neon-data.js` builds PostgREST query strings. Two different
+layers are involved and conflating them is a real bug class:
 
-- accepts only a closed operator allowlist (`eq`, `neq`, `gt`, `gte`, `lt`,
-  `lte`, `like`, `ilike`, `is`, `in`);
-- validates table, function, column and order identifiers against
-  `^[a-z][a-z0-9_]{0,62}$`;
-- bounds `limit` to 1–1000;
-- percent-encodes values to the RFC 3986 unreserved set, so `&`, `=`, `#`, `,`,
-  `(`, `)` and `*` inside a value can never become grammar;
-- rejects the request before it is sent, with `INVALID_QUERY`, and maps that to a
-  safe application error.
+1. **URL layer.** PostgREST splits the query string on `&` and `=` and only then
+   percent-decodes each part. Encoding a value (`&` → `%26`, `=` → `%3D`,
+   `+` → `%2B`) is what stops a value from adding a parameter.
+2. **Query grammar layer.** After decoding, PostgREST parses the value as query
+   grammar. The reserved characters are `,` `.` `:` `*` `(` `)`, and the official
+   grammar says such values "have to be surrounded in percent encoded double
+   quotes `%22` for correct processing".
+
+The two layers need opposite treatment because the parsers differ:
+
+| Position | PostgREST parser | Rule applied here |
+| --- | --- | --- |
+| scalar (`eq.`, `like.`, …) | `pSingleVal` = `many anyChar`: every character is literal | never quoted; quoting would add literal quote characters |
+| `in.(...)` item | `pListVal`/`pListElement`: `,` and `)` are delimiters | quoted with `%22` when the item contains `,` `.` `:` `*` `(` `)` `"` `\` or is empty, with `\"` and `\\` escapes inside |
+
+Concretely:
+
+- `{ name: { in: ["Hebdon,John", "Williams,Mary"] } }` becomes
+  `name=in.(%22Hebdon%2CJohn%22,%22Williams%2CMary%22)`, which decodes to the
+  documented `name=in.("Hebdon,John","Williams,Mary")`.
+- A quote or backslash inside an item uses the documented escapes, decoding to
+  `in.("Quote:\"","Backslash:\\")`.
+- `{ name: { eq: "Hebdon,John" } }` stays `name=eq.Hebdon,John`: no quotes,
+  because `eq` takes the whole remainder literally.
+- `like` and `ilike` keep `*` as the wildcard, so `like.*MS*` is emitted exactly
+  as the documentation shows.
+- `is` accepts only `null`, `true`, `false` and `unknown`.
+- Deliberately unsupported, rejected with `INVALID_QUERY` before any request:
+  `null` with an operator other than `is`, `null` inside an `in` list, an empty
+  `in` list, object or array values in scalar position, and identifiers that
+  contain reserved characters (this schema has none, so they fail closed rather
+  than being quoted).
+- `update` and `delete` refuse an empty or missing filter, so a missing filter
+  object can never become a table-wide write.
+- The raw `request()` helper is internal. The client exposes only the validated
+  `rpc`, `select`, `insert`, `update` and `remove` methods.
+
+## Auth transport review (read-only)
+
+Flow implemented in `marketplace/js/neon-auth.js`:
+
+| Step | Request | Credentials | Token |
+| --- | --- | --- | --- |
+| sign-up | `POST /sign-up/email` | `include` | `set-auth-jwt` captured in memory when the response carries a session |
+| OTP verification | `POST /email-otp/verify-email` | `include` | same, falling back to `GET /get-session` |
+| sign-in | `POST /sign-in/email` | `include` | same; an opaque session token in the body fails the three-part JWT check, then `/get-session` supplies the JWT |
+| session read | `GET /get-session` | `include` | `set-auth-jwt` → in-memory token; a 401 clears it |
+| Data API | `POST /rpc/...` | `omit` | `Authorization: Bearer <jwt>` only |
+| anonymous | `POST /token/anonymous` | `omit` | short-lived public JWT |
+| sign-out | `POST /sign-out` | `include` | cleared in `finally`, even when the call fails |
+| page reload | module state resets | `include` | `/get-session` rehydrates from the provider cookie |
+
+Token lifetime and refresh: the JWT `exp` claim is read without verification and
+used only to decide when to re-read the session. The token is reused until 30
+seconds before expiry, then `getAccessToken()` calls `/get-session` again. There
+is no refresh-token grant in this code: refresh is delegated to the provider
+session cookie. If the session is gone, `getAccessToken()` returns null and the
+store raises `AUTH_REQUIRED` without sending a request.
+
+Cross-site reality: the page origin is `https://matchbrief-pilot.onrender.com`
+and the Auth host is on `neonauth.c-10.eu-central-1.aws.neon.tech`. These are
+different registrable domains, so the session cookie is third-party. For the
+credentialed `/get-session` call to work, the provider must emit the cookie with
+`SameSite=None; Secure`, answer with `Access-Control-Allow-Credentials: true`
+and the exact origin, and list `set-auth-jwt` in `Access-Control-Expose-Headers`.
+Without that last header `response.headers.get()` returns null and the client
+silently falls back to `/get-session`. Better Auth documents that Safari ITP
+blocks third-party cookies entirely, which would break rehydration after a
+reload while leaving sign-in working.
+
+Not verified: the emitted cookie flags, the expose-headers list, the CORS
+credentials answer and third-party-cookie behaviour. See
+[Verification status](#verification-status).
 
 ## Input validation and abuse controls
 
@@ -191,12 +253,25 @@ migration in PGlite:
   data and cannot change the schema;
 - uuid-typed arguments reject non-uuid text;
 - the client adapter rejects hostile operators, identifiers and values before
-  sending anything.
+  sending anything;
+- `in.(...)` output is checked against a replica of PostgREST's own
+  `pSingleVal`/`pListVal`/`pListElement`/`pQuotedValue` parsers, so the tests
+  assert grammar, not only percent-encoding;
+- unfiltered `update` and `delete` are rejected with zero requests sent;
+- the raw `request()` helper is not reachable from the returned client;
+- the auth client keeps the JWT in memory, refreshes through `/get-session` only
+  near expiry, clears it on 401 and on sign-out, never persists it in
+  `localStorage`/`sessionStorage`/`document.cookie`/the URL, and sends the Data
+  API only a bearer token with `credentials: "omit"`.
 
 **NOT YET VERIFIED** (no staging identity was created, by design):
 
 - Auth session cookie attributes (`Secure`, `HttpOnly`, `SameSite`) on a real
   browser session against the staging Auth endpoint.
+- Whether `set-auth-jwt` is listed in `Access-Control-Expose-Headers`, and
+  whether the Auth endpoint answers credentialed requests with
+  `Access-Control-Allow-Credentials: true` and the exact origin.
+- Third-party-cookie survival across a page reload, and Safari ITP behaviour.
 - JWT → `auth.user_id()` mapping and RLS enforcement through the live Data API
   (as opposed to the PGlite harness, which simulates the claim switch).
 - Live CORS behaviour and trusted-origin rejection for a disallowed origin.

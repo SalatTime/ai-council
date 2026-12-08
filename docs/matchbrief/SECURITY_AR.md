@@ -31,19 +31,27 @@
 الصيغة المقبولة:
 
 ```text
-https://ep-<endpoint-id>.neonauth.<labels>.neon.tech/<path>   (authUrl)
-https://ep-<endpoint-id>.apirest.<labels>.neon.tech/<path>    (dataApiUrl)
+https://ep-<id>.neonauth.<labels>.aws.neon.tech/<path>     (authUrl)   تجربة هذا المشروع
+https://ep-<id>.apirest.<labels>.aws.neon.tech/<path>      (dataApiUrl)
+https://ep-<id>.neonauth.<labels>.aws.neon.build/<path>    (authUrl)   اشتقاق SDK الرسمي
+https://ep-<id>.apirest.<labels>.aws.neon.build/<path>     (dataApiUrl)
+https://ep-<id>.neonauth.neon.tech/<path>                  (authUrl)   مضيف خدمة مجرد
+https://ep-<id>.apirest.neon.tech/<path>                   (dataApiUrl)
 ```
 
 ما تفرضه `parseNeonPublicUrl()` و`validatePublicConfig()`:
 
 - المخطط `https` فقط، بلا اسم مستخدم أو كلمة مرور أو سلسلة استعلام أو جزء؛
-- كل تسمية في المضيف تسمية DNS صالحة، ويجب أن ينتهي المضيف بـ `.neon.tech`
-  (مثبتًا في النهاية)، لذلك يُرفض `ep-x.neonauth.attacker.example` و
-  `ep-x.neonauth.neon.tech.attacker.example`؛
+- يجب أن ينتهي المضيف بـ `.neon.tech` أو `.neon.build` (لواحق طرف أول مثبتة في
+  النهاية)، لذلك يُرفض `ep-x.neonauth.attacker.example` و
+  `ep-x.neonauth.neon.tech.attacker.example` و
+  `ep-x.neonauth.aws.neon.build.attacker.example`؛
+- كل تسمية في المضيف تسمية DNS صالحة؛
 - التسمية الأولى تبدأ بـ `ep-`، والثانية `neonauth` لرابط المصادقة و`apirest`
   لرابط Data API بالضبط؛
-- الرابطان يحملان معرّف نقطة النهاية نفسه، فلا يختلط فرع بآخر.
+- الرابطان يحملان معرّف نقطة النهاية نفسه **ولاحقة التوجيه المتبقية نفسها**
+  (`<labels>` أعلاه). يشتق SDK الرابطين من رابط أساس واحد، لذلك اختلاف اللاحقة
+  يعني خلط نشرين.
 
 الإعداد المرفوض ينتج حالة «Configuration blocked» ويرفع `createServices()`
 استثناءً قبل إنشاء أي عميل، فلا تُرسل أي كلمة مرور أو رمز OTP أو JWT إلى المضيف
@@ -54,9 +62,11 @@ https://ep-<endpoint-id>.apirest.<labels>.neon.tech/<path>    (dataApiUrl)
 البيانات محفوظة في قاعدة البيانات. ولا تتحول الحالة إلى `live` إلا بعد أن يجيب
 Data API فعليًا (مثل `current_profile` بعد الدخول أو قراءة عامة مسموحة).
 
-عدم اليقين: توثق Neon أصولًا (origins) مخصصة لـ CORS، لا أسماء مضيفين مخصصة
-لواجهات API. لا يُقبل أي مضيف مخصص اليوم. وإذا نشرت Neon هذه الميزة فيجب إضافتها
-كمدخل صريح في القائمة مع اختبارات خاصة به، لا كـ«أي رابط https».
+عدم اليقين: يوفر SDK الرسمي خيار `deriveUrls` وصيغة كائن تسمحان لأغلفة خارجية
+(مثل وكيل مستضاف ذاتيًا) باختيار مضيفين آخرين. هذه قدرة مكتبة، وليست تصريحًا بأن
+هذا التطبيق يثق بأي مضيف بكلمات المرور ورموز JWT. لا يُقبل أي مضيف مخصص اليوم.
+وإذا احتاج المشروع وكيلًا في المستقبل فيجب إضافته كمدخل صريح في القائمة مع اختبارات
+خاصة به، لا كـ«أي رابط https».
 
 ## الهوية والجلسات (Neon Managed Auth / Better Auth)
 

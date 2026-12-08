@@ -111,6 +111,9 @@ test("lookalike host suffixes never pass the endpoint check", () => {
     ["https://ep-x.neonauth.neon.tech.attacker.example/auth", "https://ep-x.apirest.neon.tech.attacker.example/rest/v1"],
     ["https://ep-x.neonauth.attacker.example.neon.tech.attacker.example/auth", "https://ep-x.apirest.attacker.example/rest/v1"],
     ["https://neonauth.neon.tech.attacker.example/auth", "https://apirest.neon.tech.attacker.example/rest/v1"],
+    ["https://ep-x.neonauth.aws.neon.build.attacker.example/auth", "https://ep-x.apirest.aws.neon.build.attacker.example/rest/v1"],
+    ["https://ep-x.neonauth.c-2.us-east-2.aws.neon.build.attacker.example/auth", "https://ep-x.apirest.c-2.us-east-2.aws.neon.build.attacker.example/rest/v1"],
+    ["https://ep-x.neonauth.neon.build.attacker.example/auth", "https://ep-x.apirest.neon.build.attacker.example/rest/v1"],
   ]) {
     assert.equal(validatePublicConfig({ mode: "neon", neon: { authUrl, dataApiUrl } }).ok, false, authUrl);
   }
@@ -153,7 +156,48 @@ test("a known staging-shaped endpoint pair is accepted", () => {
   const parsed = parseNeonPublicUrl(STAGING.neon.authUrl);
   assert.equal(parsed.endpointId, "ep-lucky-shape-bhptx11e");
   assert.equal(parsed.service, "neonauth");
+  assert.equal(parsed.suffix, "c-10.eu-central-1.aws.neon.tech");
   assert.equal(parseNeonPublicUrl(STAGING.neon.dataApiUrl).service, "apirest");
+});
+
+test("both first-party Neon suffixes are accepted: neon.tech and neon.build", () => {
+  // The official SDK derives ep-<id>.<service>.<region>.aws.neon.build
+  // (packages/neon-js/src/client/derive-urls.ts), while this project's staging
+  // branch uses .aws.neon.tech. Both are Neon-managed and must keep working.
+  const shapes = [
+    ["staging aws.neon.tech", STAGING.neon.authUrl, STAGING.neon.dataApiUrl, "c-10.eu-central-1.aws.neon.tech"],
+    [
+      "sdk aws.neon.build",
+      "https://ep-xxx.neonauth.c-2.us-east-2.aws.neon.build/dbname/auth",
+      "https://ep-xxx.apirest.c-2.us-east-2.aws.neon.build/dbname/rest/v1",
+      "c-2.us-east-2.aws.neon.build",
+    ],
+    [
+      "bare neon.tech service host",
+      "https://ep-host.neonauth.neon.tech/neondb/auth",
+      "https://ep-host.apirest.neon.tech/neondb/rest/v1",
+      "neon.tech",
+    ],
+  ];
+  for (const [label, authUrl, dataApiUrl, suffix] of shapes) {
+    const config = { mode: "neon", neon: { authUrl, dataApiUrl }, flags: { PAYMENT_ENABLED: false } };
+    assert.deepEqual(validatePublicConfig(config), { ok: true, problems: [] }, label);
+    assert.equal(isNeonConfigured(config), true, label);
+    assert.equal(parseNeonPublicUrl(authUrl).suffix, suffix, label);
+    assert.equal(parseNeonPublicUrl(authUrl).suffix, parseNeonPublicUrl(dataApiUrl).suffix, `${label}: same routing suffix`);
+  }
+});
+
+test("auth and data URLs must share the full routing suffix, not only the endpoint id", () => {
+  const result = validatePublicConfig({
+    mode: "neon",
+    neon: {
+      authUrl: "https://ep-x.neonauth.c-2.us-east-2.aws.neon.build/dbname/auth",
+      dataApiUrl: "https://ep-x.apirest.c-3.us-east-2.aws.neon.build/dbname/rest/v1",
+    },
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.problems.join(" "), /different Neon domains/);
 });
 
 test("no request leaves the browser for a rejected host", async () => {

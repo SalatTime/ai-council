@@ -120,6 +120,12 @@ export function findPublicConfigSecrets(value, path = "MATCHBRIEF_CONFIG", found
 const NEON_HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const NEON_ENDPOINT_LABEL = /^ep-[a-z0-9][a-z0-9-]*$/;
 const NEON_SERVICE = { auth: "neonauth", dataApi: "apirest" };
+// First-party service suffixes. The official SDK derives
+// `ep-<id>.neonauth.<region>.aws.neon.build` / `ep-<id>.apirest.<region>.aws.neon.build`
+// (packages/neon-js/src/client/derive-urls.ts), while the staging project here
+// uses `ep-<id>.<service>.<cell>.<region>.aws.neon.tech`. Both end in one of
+// these suffixes, which only Neon controls.
+const NEON_SERVICE_SUFFIXES = [".neon.tech", ".neon.build"];
 
 /**
  * The browser sends the user's email and password to `neon.authUrl` and the
@@ -128,13 +134,16 @@ const NEON_SERVICE = { auth: "neonauth", dataApi: "apirest" };
  * as `ep-x.neonauth.attacker.example`, or a host with credentials, a query or a
  * fragment - fails closed before a client is constructed.
  *
- * Shape (Neon-managed): https://ep-<id>.<neonauth|apirest>.<...>.neon.tech/<path>
- * The registrable domain must end at `neon.tech`, the service label must match
- * the URL's role, and both URLs must share one endpoint id.
+ * Shape (Neon-managed): https://ep-<id>.<neonauth|apirest>.<labels>.neon.tech|neon.build/<path>
+ * The host must end at a first-party Neon suffix, the service label must match
+ * the URL's role, both URLs must share one endpoint id and the same remaining
+ * suffix (the SDK derives both from one base URL, so a mismatch means two
+ * deployments were mixed).
  *
- * Uncertainty: Neon documents custom origins for CORS, not custom API
- * hostnames. If Neon ever publishes a custom-hostname feature it must be added
- * here as an explicit allowlist entry, never as "any https URL".
+ * Uncertainty: the SDK's `deriveUrls` option and object form let wrappers such
+ * as a self-hosted proxy choose other hosts. That is not authority for this app
+ * to send passwords and JWTs to an arbitrary host. A custom proxy would need an
+ * explicit, separately tested allowlist entry; "any https URL" is never enough.
  */
 export function parseNeonPublicUrl(value) {
   let url;
@@ -145,13 +154,14 @@ export function parseNeonPublicUrl(value) {
   }
   if (url.protocol !== "https:") return null;
   if (url.username || url.password || url.search || url.hash) return null;
-  const labels = url.hostname.toLowerCase().split(".");
+  const hostname = url.hostname.toLowerCase();
+  if (!NEON_SERVICE_SUFFIXES.some((suffix) => hostname.endsWith(suffix))) return null;
+  const labels = hostname.split(".");
   if (labels.length < 4) return null;
   if (!labels.every((label) => NEON_HOST_LABEL.test(label))) return null;
-  if (labels[labels.length - 2] !== "neon" || labels[labels.length - 1] !== "tech") return null;
   const endpointId = labels[0];
   if (!NEON_ENDPOINT_LABEL.test(endpointId)) return null;
-  return { endpointId, service: labels[1], hostname: url.hostname.toLowerCase() };
+  return { endpointId, service: labels[1], suffix: labels.slice(2).join("."), hostname };
 }
 
 function isCleanPublicUrl(value) {
@@ -218,6 +228,11 @@ export function validatePublicConfig(raw = {}) {
     if (authHost && dataHost && authHost.endpointId !== dataHost.endpointId) {
       problems.push(
         `NEON_AUTH_URL and NEON_DATA_API_URL point at different Neon endpoints (${authHost.endpointId} and ${dataHost.endpointId}). Use the same staging branch for both, or the app will mix branches.`,
+      );
+    }
+    if (authHost && dataHost && authHost.suffix !== dataHost.suffix) {
+      problems.push(
+        `NEON_AUTH_URL and NEON_DATA_API_URL sit on different Neon domains (${authHost.suffix} and ${dataHost.suffix}). Both must come from the same Neon deployment.`,
       );
     }
   }

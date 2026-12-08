@@ -31,32 +31,41 @@ receives the user's email, password and session cookie, and `neon.dataApiUrl`
 receives the session JWT. Both are therefore restricted to Neon-managed
 hostnames, not merely to "a clean https URL".
 
-Accepted shape:
+Accepted shapes (both first-party suffixes are valid):
 
 ```text
-https://ep-<endpoint-id>.neonauth.<labels>.neon.tech/<path>   (authUrl)
-https://ep-<endpoint-id>.apirest.<labels>.neon.tech/<path>    (dataApiUrl)
+https://ep-<id>.neonauth.<labels>.aws.neon.tech/<path>     (authUrl)   this project's staging
+https://ep-<id>.apirest.<labels>.aws.neon.tech/<path>      (dataApiUrl)
+https://ep-<id>.neonauth.<labels>.aws.neon.build/<path>    (authUrl)   official SDK derivation
+https://ep-<id>.apirest.<labels>.aws.neon.build/<path>     (dataApiUrl)
+https://ep-<id>.neonauth.neon.tech/<path>                  (authUrl)   bare service host
+https://ep-<id>.apirest.neon.tech/<path>                   (dataApiUrl)
 ```
 
 Enforced by `parseNeonPublicUrl()` and `validatePublicConfig()`:
 
 - scheme must be `https`, with no username, password, query string or fragment;
-- every host label must be a valid DNS label, and the host must end at
-  `.neon.tech` (anchored), so `ep-x.neonauth.attacker.example` and
-  `ep-x.neonauth.neon.tech.attacker.example` are refused;
+- the host must end at `.neon.tech` or `.neon.build` (anchored first-party
+  suffixes), so `ep-x.neonauth.attacker.example`,
+  `ep-x.neonauth.neon.tech.attacker.example` and
+  `ep-x.neonauth.aws.neon.build.attacker.example` are refused;
+- every host label must be a valid DNS label;
 - the first label must start with `ep-`, the second label must be exactly
   `neonauth` for the Auth URL and `apirest` for the Data API URL;
-- both URLs must carry the same endpoint id, so one branch cannot be mixed with
-  another.
+- both URLs must carry the same endpoint id **and the same remaining routing
+  suffix** (`<labels>` above). The SDK derives both URLs from one base URL, so a
+  differing suffix means two deployments were mixed.
 
 A rejected configuration raises a "Configuration blocked" state and
 `createServices()` throws before any client is constructed, so no password, OTP
 or JWT request is ever sent to the rejected host.
 
-Uncertainty: Neon documents custom **origins** for CORS, not custom API
-**hostnames**. No custom hostname is accepted today. If Neon publishes one, it
-must be added as an explicit allowlist entry with its own tests, never as
-"any https URL".
+Uncertainty: the official SDK exposes a `deriveUrls` option and an object form
+so wrappers (for example a self-hosted proxy) can choose other hosts. That is a
+library capability, not a statement that this app should trust an arbitrary
+host with passwords and JWTs. No custom hostname is accepted today. If a proxy
+is ever needed, it must be added as an explicit, separately tested allowlist
+entry, never as "any https URL".
 
 ## Identity and sessions (Neon Managed Auth / Better Auth)
 

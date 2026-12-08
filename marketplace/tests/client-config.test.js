@@ -200,6 +200,110 @@ test("auth and data URLs must share the full routing suffix, not only the endpoi
   assert.match(result.problems.join(" "), /different Neon domains/);
 });
 
+test("isNeonConfigured agrees with validatePublicConfig on every pair", () => {
+  // A divergence here is a validation bypass for internal callers, so both must
+  // be driven by the same predicate.
+  const pairs = [
+    [STAGING.neon.authUrl, STAGING.neon.dataApiUrl],
+    ["https://ep-xxx.neonauth.c-2.us-east-2.aws.neon.build/dbname/auth", "https://ep-xxx.apirest.c-2.us-east-2.aws.neon.build/dbname/rest/v1"],
+    ["https://ep-host.neonauth.neon.tech/neondb/auth", "https://ep-host.apirest.neon.tech/neondb/rest/v1"],
+    ["https://ep-x.neonauth.c-2.us-east-2.aws.neon.build/dbname/auth", "https://ep-x.apirest.c-3.us-east-2.aws.neon.build/dbname/rest/v1"],
+    ["https://ep-x.neonauth.c-2.aws.neon.build/db1/auth", "https://ep-x.apirest.c-2.aws.neon.build/db2/rest/v1"],
+    ["https://ep-x.neonauth.c-2.aws.neon.build/dbname", "https://ep-x.apirest.c-2.aws.neon.build/dbname/rest/v1"],
+    ["https://ep-x.neonauth.c-2.aws.neon.build:8443/db/auth", "https://ep-x.apirest.c-2.aws.neon.build:8443/db/rest/v1"],
+    ["https://evil.example/auth", "https://evil.example/rest/v1"],
+    ["https://ep-a.neonauth.c-2.aws.neon.build/d/auth", "https://ep-b.apirest.c-2.aws.neon.build/d/rest/v1"],
+  ];
+  for (const [authUrl, dataApiUrl] of pairs) {
+    const config = { mode: "neon", neon: { authUrl, dataApiUrl }, flags: { PAYMENT_ENABLED: false } };
+    assert.equal(
+      isNeonConfigured(config),
+      validatePublicConfig(config).ok,
+      `disagreement for ${authUrl} / ${dataApiUrl}`,
+    );
+  }
+});
+
+test("isNeonConfigured rejects the same endpoint id on a different routing suffix", () => {
+  const config = {
+    mode: "neon",
+    neon: {
+      authUrl: "https://ep-x.neonauth.c-2.us-east-2.aws.neon.build/dbname/auth",
+      dataApiUrl: "https://ep-x.apirest.c-3.us-east-2.aws.neon.build/dbname/rest/v1",
+    },
+  };
+  assert.equal(isNeonConfigured(config), false, "the endpoint id alone is not enough");
+  assert.equal(assertProductionSafe({ ...config, flags: { PAYMENT_ENABLED: false } }).ok, false);
+});
+
+test("services refuse a suffix-mismatched pair without contacting anything", async () => {
+  const calls = [];
+  await assert.rejects(
+    () =>
+      createServices({
+        overrides: {
+          mode: "neon",
+          neon: {
+            authUrl: "https://ep-x.neonauth.c-2.us-east-2.aws.neon.build/dbname/auth",
+            dataApiUrl: "https://ep-x.apirest.c-3.us-east-2.aws.neon.build/dbname/rest/v1",
+          },
+        },
+        fetchImpl: async (url) => {
+          calls.push(url);
+          return new Response("{}", { status: 200 });
+        },
+      }),
+    /different Neon domains/,
+  );
+  assert.deepEqual(calls, []);
+});
+
+test("the database path and the documented service path endings are enforced", () => {
+  const cases = [
+    [
+      "different database",
+      "https://ep-x.neonauth.c-2.aws.neon.build/db1/auth",
+      "https://ep-x.apirest.c-2.aws.neon.build/db2/rest/v1",
+      /different databases/,
+    ],
+    [
+      "missing /auth",
+      "https://ep-x.neonauth.c-2.aws.neon.build/dbname",
+      "https://ep-x.apirest.c-2.aws.neon.build/dbname/rest/v1",
+      /must end with the \/auth path/,
+    ],
+    [
+      "missing /rest\/v1",
+      "https://ep-x.neonauth.c-2.aws.neon.build/dbname/auth",
+      "https://ep-x.apirest.c-2.aws.neon.build/dbname",
+      /must end with the \/rest\/v1 path/,
+    ],
+    [
+      "custom port",
+      "https://ep-x.neonauth.c-2.aws.neon.build:8443/db/auth",
+      "https://ep-x.apirest.c-2.aws.neon.build:8443/db/rest/v1",
+      /default https port/,
+    ],
+  ];
+  for (const [label, authUrl, dataApiUrl, expected] of cases) {
+    const result = validatePublicConfig({ mode: "neon", neon: { authUrl, dataApiUrl } });
+    assert.equal(result.ok, false, label);
+    assert.match(result.problems.join(" "), expected, label);
+  }
+
+  // An explicit :443 normalises to the default port and stays valid.
+  assert.equal(
+    validatePublicConfig({
+      mode: "neon",
+      neon: {
+        authUrl: "https://ep-x.neonauth.c-2.aws.neon.build:443/db/auth",
+        dataApiUrl: "https://ep-x.apirest.c-2.aws.neon.build:443/db/rest/v1",
+      },
+    }).ok,
+    true,
+  );
+});
+
 test("no request leaves the browser for a rejected host", async () => {
   const calls = [];
   const fetchImpl = async (url) => {

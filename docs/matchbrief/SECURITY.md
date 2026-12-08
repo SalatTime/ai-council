@@ -54,7 +54,21 @@ Enforced by `parseNeonPublicUrl()` and `validatePublicConfig()`:
   `neonauth` for the Auth URL and `apirest` for the Data API URL;
 - both URLs must carry the same endpoint id **and the same remaining routing
   suffix** (`<labels>` above). The SDK derives both URLs from one base URL, so a
-  differing suffix means two deployments were mixed.
+  differing suffix means two deployments were mixed;
+- the Auth path must end at `/auth` and the Data API path at `/rest/v1`, with the
+  same database segment in front of both (`/<database>/auth` and
+  `/<database>/rest/v1`), which is the shape the official SDK derives and the
+  shape the console prints;
+- a non-default port is refused. The SDK can derive `:8443` for local split-port
+  setups, but a public deployment serves both services on 443 and a custom port
+  would be a configuration mistake here.
+
+`validatePublicConfig()` and `isNeonConfigured()` both call one exported
+predicate, `neonPublicConfigProblems()`, so the startup message and the internal
+"is Neon usable" answer cannot drift apart. An earlier revision compared only
+the endpoint id in `isNeonConfigured()`, which let a pair with different routing
+suffixes be treated as configured; a regression test now asserts the two
+functions agree on every fixture pair.
 
 A rejected configuration raises a "Configuration blocked" state and
 `createServices()` throws before any client is constructed, so no password, OTP

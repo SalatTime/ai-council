@@ -126,6 +126,7 @@ const NEON_SERVICE = { auth: "neonauth", dataApi: "apirest" };
 // uses `ep-<id>.<service>.<cell>.<region>.aws.neon.tech`. Both end in one of
 // these suffixes, which only Neon controls.
 const NEON_SERVICE_SUFFIXES = [".neon.tech", ".neon.build"];
+const NEON_SERVICE_PATH = { neonauth: "/auth", apirest: "/rest/v1" };
 
 /**
  * The browser sends the user's email and password to `neon.authUrl` and the
@@ -161,7 +162,79 @@ export function parseNeonPublicUrl(value) {
   if (!labels.every((label) => NEON_HOST_LABEL.test(label))) return null;
   const endpointId = labels[0];
   if (!NEON_ENDPOINT_LABEL.test(endpointId)) return null;
-  return { endpointId, service: labels[1], suffix: labels.slice(2).join("."), hostname };
+  const service = labels[1];
+  const pathname = url.pathname.replace(/\/+$/, "");
+  const expectedPath = NEON_SERVICE_PATH[service];
+  const pathBase = expectedPath && pathname.endsWith(expectedPath) ? pathname.slice(0, -expectedPath.length) : null;
+  return {
+    endpointId,
+    service,
+    suffix: labels.slice(2).join("."),
+    pathname,
+    pathBase,
+    port: url.port,
+    hostname,
+  };
+}
+
+/**
+ * Single source of truth for "these two public URLs form one usable Neon
+ * endpoint pair". Both `validatePublicConfig()` and `isNeonConfigured()` call
+ * it, so the startup message and the internal predicate can never drift apart.
+ */
+export function neonPublicConfigProblems(neon = {}) {
+  const authUrl = String(neon.authUrl || "").trim();
+  const dataApiUrl = String(neon.dataApiUrl || "").trim();
+  const problems = [];
+  const auth = parseNeonPublicUrl(authUrl);
+  const data = parseNeonPublicUrl(dataApiUrl);
+
+  if (authUrl && !auth) {
+    problems.push(
+      "NEON_AUTH_URL must be a Neon-managed Auth endpoint (https://ep-<id>.neonauth.<region>.neon.tech/...). The browser sends the user's email, password and session to this host, so an arbitrary or lookalike host is refused.",
+    );
+  }
+  if (dataApiUrl && !data) {
+    problems.push(
+      "NEON_DATA_API_URL must be a Neon-managed Data API endpoint (https://ep-<id>.apirest.<region>.neon.tech/...). The browser sends the session JWT to this host, so an arbitrary or lookalike host is refused.",
+    );
+  }
+  if (auth && auth.service !== NEON_SERVICE.auth) {
+    problems.push("NEON_AUTH_URL must use the neonauth host label, not another Neon service.");
+  }
+  if (data && data.service !== NEON_SERVICE.dataApi) {
+    problems.push("NEON_DATA_API_URL must use the apirest host label, not another Neon service.");
+  }
+  if (auth && auth.service === NEON_SERVICE.auth && auth.pathBase === null) {
+    problems.push("NEON_AUTH_URL must end with the /auth path of its database, for example /<database>/auth.");
+  }
+  if (data && data.service === NEON_SERVICE.dataApi && data.pathBase === null) {
+    problems.push("NEON_DATA_API_URL must end with the /rest/v1 path of its database, for example /<database>/rest/v1.");
+  }
+  if (auth && auth.port && auth.port !== "443") {
+    problems.push("NEON_AUTH_URL must use the default https port; a public deployment does not need a custom port.");
+  }
+  if (data && data.port && data.port !== "443") {
+    problems.push("NEON_DATA_API_URL must use the default https port; a public deployment does not need a custom port.");
+  }
+  if (auth && data) {
+    if (auth.endpointId !== data.endpointId) {
+      problems.push(
+        `NEON_AUTH_URL and NEON_DATA_API_URL point at different Neon endpoints (${auth.endpointId} and ${data.endpointId}). Use the same staging branch for both, or the app will mix branches.`,
+      );
+    }
+    if (auth.suffix !== data.suffix) {
+      problems.push(
+        `NEON_AUTH_URL and NEON_DATA_API_URL sit on different Neon domains (${auth.suffix} and ${data.suffix}). Both must come from the same Neon deployment.`,
+      );
+    }
+    if (auth.pathBase !== null && data.pathBase !== null && auth.pathBase !== data.pathBase) {
+      problems.push(
+        `NEON_AUTH_URL and NEON_DATA_API_URL point at different databases (${auth.pathBase || "/"} and ${data.pathBase || "/"}). Both must use the same database path.`,
+      );
+    }
+  }
+  return problems;
 }
 
 function isCleanPublicUrl(value) {
@@ -207,34 +280,7 @@ export function validatePublicConfig(raw = {}) {
     if (!dataApiUrl) problems.push("NEON_DATA_API_URL is missing. Neon cannot start without the public Data API URL.");
     else if (!isCleanPublicUrl(dataApiUrl)) problems.push("NEON_DATA_API_URL must be a public https URL without credentials, a query string or a fragment.");
 
-    const authHost = parseNeonPublicUrl(authUrl);
-    const dataHost = parseNeonPublicUrl(dataApiUrl);
-    if (authUrl && isCleanPublicUrl(authUrl) && !authHost) {
-      problems.push(
-        "NEON_AUTH_URL must be a Neon-managed Auth endpoint (https://ep-<id>.neonauth.<region>.neon.tech/...). The browser sends the user's email, password and session to this host, so an arbitrary or lookalike host is refused.",
-      );
-    }
-    if (dataApiUrl && isCleanPublicUrl(dataApiUrl) && !dataHost) {
-      problems.push(
-        "NEON_DATA_API_URL must be a Neon-managed Data API endpoint (https://ep-<id>.apirest.<region>.neon.tech/...). The browser sends the session JWT to this host, so an arbitrary or lookalike host is refused.",
-      );
-    }
-    if (authHost && authHost.service !== NEON_SERVICE.auth) {
-      problems.push("NEON_AUTH_URL must use the neonauth host label, not another Neon service.");
-    }
-    if (dataHost && dataHost.service !== NEON_SERVICE.dataApi) {
-      problems.push("NEON_DATA_API_URL must use the apirest host label, not another Neon service.");
-    }
-    if (authHost && dataHost && authHost.endpointId !== dataHost.endpointId) {
-      problems.push(
-        `NEON_AUTH_URL and NEON_DATA_API_URL point at different Neon endpoints (${authHost.endpointId} and ${dataHost.endpointId}). Use the same staging branch for both, or the app will mix branches.`,
-      );
-    }
-    if (authHost && dataHost && authHost.suffix !== dataHost.suffix) {
-      problems.push(
-        `NEON_AUTH_URL and NEON_DATA_API_URL sit on different Neon domains (${authHost.suffix} and ${dataHost.suffix}). Both must come from the same Neon deployment.`,
-      );
-    }
+    problems.push(...neonPublicConfigProblems(neon));
   }
 
   return { ok: problems.length === 0, problems };
@@ -243,14 +289,10 @@ export function validatePublicConfig(raw = {}) {
 export function isNeonConfigured(config) {
   const neon = config?.neon;
   if (!neon) return false;
-  const auth = parseNeonPublicUrl(neon.authUrl);
-  const data = parseNeonPublicUrl(neon.dataApiUrl);
-  if (!auth || !data) return false;
-  return (
-    auth.service === NEON_SERVICE.auth &&
-    data.service === NEON_SERVICE.dataApi &&
-    auth.endpointId === data.endpointId
-  );
+  const authUrl = String(neon.authUrl || "").trim();
+  const dataApiUrl = String(neon.dataApiUrl || "").trim();
+  if (!authUrl || !dataApiUrl) return false;
+  return neonPublicConfigProblems(neon).length === 0;
 }
 
 export function hasNeonIntent(config) {

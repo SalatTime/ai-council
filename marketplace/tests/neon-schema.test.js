@@ -73,7 +73,12 @@ test("providers see only anonymised eligible opportunities and the public direct
     await seedVerifiedProvider(t, { userId: "prov1", slug: "test-studio", profile: validProvider });
     await seedProfile(t, "prov2", "provider", "Second Studio");
     await t.db.query("select matchbrief.submit_provider_profile($1::jsonb)", [JSON.stringify(secondProvider)]);
-    await createBrief(t, "buyer1", validBrief, validContact);
+    const sensitiveBrief = {
+      ...validBrief,
+      projectTitle: "Acme Holdings confidential acquisition",
+      projectSummary: "Jane Doe at Acme Holdings is planning a confidential platform. Contact jane.doe@example.com or +1 415 555 0199. Internal portal: https://acme.example/private.",
+    };
+    await createBrief(t, "buyer1", sensitiveBrief, validContact);
 
     await t.asUser("prov1");
     const feed = (await t.db.query("select matchbrief.provider_opportunities_feed() as result")).rows[0].result;
@@ -84,9 +89,19 @@ test("providers see only anonymised eligible opportunities and the public direct
     assert.equal(serialised.includes(validContact.contactEmail), false);
     assert.equal(serialised.includes(validContact.contactName), false);
     assert.equal(serialised.includes(validContact.companyName), false);
+    for (const secret of ["Jane Doe", "Acme Holdings", "jane.doe@example.com", "+1 415 555 0199", "acme.example/private"]) {
+      assert.equal(serialised.includes(secret), false, `provider projection leaked buyer free text: ${secret}`);
+    }
     assert.equal("companyName" in feed[0].brief, false);
     assert.equal("website" in feed[0].brief, false);
     assert.equal("notes" in feed[0].brief, false);
+    assert.equal("projectTitle" in feed[0].brief, false);
+    assert.equal("projectSummary" in feed[0].brief, false);
+
+    await t.asUser("buyer1");
+    const owned = (await t.db.query("select matchbrief.buyer_requests() as result")).rows[0].result;
+    assert.equal(owned[0].projectTitle, sensitiveBrief.projectTitle);
+    assert.equal(owned[0].projectSummary, sensitiveBrief.projectSummary);
 
     await t.asUser("prov2");
     const otherFeed = (await t.db.query("select matchbrief.provider_opportunities_feed() as result")).rows[0].result;
@@ -254,6 +269,42 @@ test("a provider allowance of zero records the match but creates no opportunity"
     await t.asUser("prov1");
     const feed = (await t.db.query("select matchbrief.provider_opportunities_feed() as result")).rows[0].result;
     assert.equal(feed.length, 0);
+  } finally {
+    await t.close();
+  }
+});
+
+test("account deletion removes profiles and linked data while retaining no user identifier", async () => {
+  const t = await createTestDatabase();
+  try {
+    await seedProfile(t, "buyer-delete", "buyer", "Delete Me");
+    await seedVerifiedProvider(t, { userId: "provider-for-delete", slug: "delete-test-studio", profile: validProvider });
+    await createBrief(t, "buyer-delete", validBrief, validContact);
+
+    await t.asUser("buyer-delete");
+    const deleted = (await t.db.query("select matchbrief.delete_my_data() as result")).rows[0].result;
+    assert.equal(deleted.ok, true);
+    assert.equal(deleted.deletedRequests, 1);
+
+    await t.asOwner();
+    for (const [table, column] of [
+      ["profiles", "user_id"],
+      ["buyer_requests", "buyer_user_id"],
+      ["request_contacts", "buyer_user_id"],
+      ["memberships", "provider_user_id"],
+      ["abuse_reports", "reporter_user_id"],
+    ]) {
+      const rows = await t.db.query(`select 1 from matchbrief.${table} where ${column} = 'buyer-delete'`);
+      assert.equal(rows.rows.length, 0, `${table} retained deleted account data`);
+    }
+    const linkedAudit = await t.db.query(
+      "select 1 from matchbrief.audit_log where actor_user_id = 'buyer-delete' or target_id = 'buyer-delete'",
+    );
+    assert.equal(linkedAudit.rows.length, 0, "audit log retained a direct account identifier");
+    const marker = await t.db.query(
+      "select 1 from matchbrief.audit_log where action = 'account.data_deleted' and actor_user_id is null and target_id is null",
+    );
+    assert.equal(marker.rows.length, 1, "minimal non-identifying deletion audit event should remain");
   } finally {
     await t.close();
   }

@@ -212,8 +212,16 @@ create table if not exists matchbrief.contact_messages (
   topic text not null check (topic in ('general', 'provider', 'privacy', 'security', 'press')),
   message text not null check (length(message) between 20 and 2000),
   status text not null default 'new' check (status in ('new', 'reviewing', 'resolved')),
+  sender_user_id text,
+  resolved_at timestamptz,
+  resolved_by text,
   created_at timestamptz not null default now()
 );
+alter table matchbrief.contact_messages add column if not exists sender_user_id text;
+alter table matchbrief.contact_messages add column if not exists resolved_at timestamptz;
+alter table matchbrief.contact_messages add column if not exists resolved_by text;
+create index if not exists contact_messages_sender_user_id_idx
+  on matchbrief.contact_messages(sender_user_id, created_at desc);
 
 create table if not exists matchbrief.audit_log (
   id bigint generated always as identity primary key,
@@ -1560,6 +1568,7 @@ set search_path = matchbrief, pg_temp
 as $$
 declare
   v_id uuid;
+  v_sender_user_id text := null;
 begin
   if p_topic not in ('general', 'provider', 'privacy', 'security', 'press')
      or length(coalesce(p_name, '')) < 2 or length(coalesce(p_name, '')) > 80
@@ -1570,8 +1579,11 @@ begin
   if not matchbrief.consume_rate_limit('contact_message:' || md5(lower(p_email)), 3, 3600) then
     perform matchbrief.raise_app('RATE_LIMITED', 'Too many messages. Try again later.');
   end if;
-  insert into matchbrief.contact_messages (name, email, topic, message)
-  values (left(p_name, 80), lower(left(p_email, 254)), p_topic, left(p_message, 2000))
+  if auth.jwt() ->> 'role' = 'authenticated' then
+    v_sender_user_id := auth.user_id();
+  end if;
+  insert into matchbrief.contact_messages (name, email, topic, message, sender_user_id)
+  values (left(p_name, 80), lower(left(p_email, 254)), p_topic, left(p_message, 2000), v_sender_user_id)
   returning id into v_id;
   return jsonb_build_object('ok', true, 'message', jsonb_build_object('id', v_id, 'status', 'new'));
 end;
@@ -1617,6 +1629,65 @@ begin
   return v_result;
 end;
 $$;
+
+create or replace function matchbrief.admin_contact_messages()
+returns jsonb
+language plpgsql
+security definer
+set search_path = matchbrief, pg_temp
+as $
+declare
+  v_uid text := matchbrief.require_admin();
+  v_messages jsonb;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', m.id,
+    'name', m.name,
+    'email', m.email,
+    'topic', m.topic,
+    'message', m.message,
+    'status', m.status,
+    'createdAt', m.created_at,
+    'resolvedAt', m.resolved_at
+  ) order by m.created_at desc), '[]'::jsonb)
+  into v_messages
+  from (
+    select * from matchbrief.contact_messages
+    order by case status when 'new' then 0 when 'reviewing' then 1 else 2 end, created_at desc
+    limit 100
+  ) m;
+  return v_messages;
+end;
+$;
+
+create or replace function matchbrief.admin_resolve_contact_message(p_message_id uuid, p_status text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = matchbrief, pg_temp
+as $
+declare
+  v_uid text := matchbrief.require_admin();
+  v_message matchbrief.contact_messages%rowtype;
+begin
+  if p_status not in ('new', 'reviewing', 'resolved') then
+    perform matchbrief.raise_app('VALIDATION', 'Choose a valid support message status.');
+  end if;
+  update matchbrief.contact_messages
+    set status = p_status,
+        resolved_at = case when p_status = 'resolved' then now() else null end,
+        resolved_by = case when p_status = 'resolved' then v_uid else null end
+    where id = p_message_id
+    returning * into v_message;
+  if v_message.id is null then
+    perform matchbrief.raise_app('NOT_FOUND', 'The support message was not found.');
+  end if;
+  perform matchbrief.write_audit(
+    'contact_message.status_changed', v_uid, 'contact_message', p_message_id::text, p_status
+  );
+  return jsonb_build_object('ok', true, 'id', v_message.id, 'status', v_message.status);
+end;
+$;
 
 create or replace function matchbrief.admin_set_provider_status(p_provider_id uuid, p_status text)
 returns jsonb
@@ -1698,6 +1769,13 @@ begin
     'intros', matchbrief.buyer_intros(),
     'opportunities', matchbrief.provider_opportunities_feed(),
     'providerProfile', matchbrief.provider_profile(),
+    'contactMessages', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'name', c.name, 'email', c.email, 'topic', c.topic,
+        'message', c.message, 'status', c.status, 'createdAt', c.created_at
+      ) order by c.created_at desc)
+      from matchbrief.contact_messages c where c.sender_user_id = v_uid
+    ), '[]'::jsonb),
     'auditEvents', v_audit
   );
 end;
@@ -1719,6 +1797,7 @@ declare
   v_rate_limits integer := 0;
   v_audit_events integer := 0;
   v_profiles integer := 0;
+  v_contact_messages integer := 0;
 begin
   -- Participant rows first so the caller's consent records disappear even if a
   -- future foreign key stops cascading.
@@ -1737,6 +1816,9 @@ begin
   delete from matchbrief.memberships where provider_user_id = v_uid;
   delete from matchbrief.abuse_reports where reporter_user_id = v_uid;
   get diagnostics v_abuse_reports = row_count;
+
+  delete from matchbrief.contact_messages where sender_user_id = v_uid;
+  get diagnostics v_contact_messages = row_count;
 
   delete from matchbrief.rate_limits
   where key in ('buyer_request:' || v_uid, 'intro:' || v_uid, 'abuse:' || v_uid);
@@ -1763,6 +1845,7 @@ begin
     'deletedOpportunities', v_opportunities,
     'deletedIntros', v_intros,
     'deletedAbuseReports', v_abuse_reports,
+    'deletedContactMessages', v_contact_messages,
     'deletedRateLimits', v_rate_limits,
     'deletedAuditEvents', v_audit_events,
     'deletedProfile', v_profiles > 0
@@ -1881,6 +1964,8 @@ grant execute on function matchbrief.approve_intro(uuid) to authenticated;
 grant execute on function matchbrief.decline_intro(uuid) to authenticated;
 grant execute on function matchbrief.submit_abuse_report(text, text, text, text, text) to authenticated;
 grant execute on function matchbrief.admin_dashboard() to authenticated;
+grant execute on function matchbrief.admin_contact_messages() to authenticated;
+grant execute on function matchbrief.admin_resolve_contact_message(uuid, text) to authenticated;
 grant execute on function matchbrief.admin_set_provider_status(uuid, text) to authenticated;
 grant execute on function matchbrief.admin_resolve_abuse(uuid, text) to authenticated;
 grant execute on function matchbrief.export_my_data() to authenticated;

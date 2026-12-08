@@ -9,7 +9,7 @@ function fakeFetch(sequence = []) {
     const next = sequence.shift() || { status: 200, body: {} };
     return new Response(JSON.stringify(next.body), {
       status: next.status || 200,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(next.headers || {}) },
     });
   };
   return { calls, fetchImpl };
@@ -48,7 +48,7 @@ test("sign-up posts to the Better Auth email endpoint and never sends a database
 test("sign-in keeps the JWT in memory and getAccessToken reuses it", async () => {
   const token = jwt({ sub: "user_1", exp: Math.floor(Date.now() / 1000) + 3600 });
   const { calls, fetchImpl } = fakeFetch([
-    { body: { session: { access_token: token }, user: { id: "user_1", email: "buyer@example.com", emailVerified: true } } },
+    { body: { session: { id: "session_1" }, user: { id: "user_1", email: "buyer@example.com", emailVerified: true } }, headers: { "set-auth-jwt": token } },
   ]);
   const auth = createNeonAuthClient({ authUrl: AUTH_URL, fetchImpl });
   const result = await auth.signIn({ email: "buyer@example.com", password: "secret" });
@@ -61,7 +61,7 @@ test("sign-in keeps the JWT in memory and getAccessToken reuses it", async () =>
 test("get-session restores a session after a page reload", async () => {
   const token = jwt({ sub: "user_1", exp: Math.floor(Date.now() / 1000) + 3600 });
   const { calls, fetchImpl } = fakeFetch([
-    { body: { session: { access_token: token }, user: { id: "user_1", email: "buyer@example.com", name: "Buyer", emailVerified: true } } },
+    { body: { session: { id: "session_1" }, user: { id: "user_1", email: "buyer@example.com", name: "Buyer", emailVerified: true } }, headers: { "set-auth-jwt": token } },
   ]);
   const auth = createNeonAuthClient({ authUrl: AUTH_URL, fetchImpl });
   const session = await auth.getSession();
@@ -84,7 +84,7 @@ test("email OTP verification, resend and password reset use the managed endpoint
   const token = jwt({ sub: "user_1", exp: Math.floor(Date.now() / 1000) + 3600 });
   const { calls, fetchImpl } = fakeFetch([
     { body: { user: { id: "user_1", emailVerified: true } } },
-    { body: { session: { access_token: token }, user: { id: "user_1", emailVerified: true } } },
+    { body: { session: { id: "session_1" }, user: { id: "user_1", emailVerified: true } }, headers: { "set-auth-jwt": token } },
     { body: {} },
     { body: {} },
     { body: {} },

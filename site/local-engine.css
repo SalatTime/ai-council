@@ -200,3 +200,46 @@ html.command-mode .local-engine-card select:focus-visible {
   .local-stage { padding: 7px; gap: 5px; }
   .local-stage-name { font-size: 8px; }
 }
+
+.local-stage-model-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+  margin: 13px 0 0;
+  padding: 12px;
+  border: 1px solid rgba(222, 231, 244, .1);
+  border-radius: 11px;
+}
+.local-stage-model-grid:disabled { opacity: .58; }
+.local-stage-model-grid legend {
+  padding: 0 7px;
+  color: #aeb9ca;
+  font-size: 9px;
+}
+.local-stage-model-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: #8998ac;
+  font-size: 9px;
+}
+.local-stage-model-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 9px;
+  overflow: hidden;
+  border: 1px solid rgba(222, 231, 244, .13);
+  border-radius: 8px;
+  color: #e9eff7;
+  background: rgba(4, 7, 12, .45);
+  font: 10px/1.4 ui-monospace, monospace;
+  direction: ltr;
+  text-overflow: ellipsis;
+}
+.local-stage-model-field select:disabled { opacity: .55; }
+@media (max-width: 420px) {
+  .local-stage-model-grid { grid-template-columns: minmax(0, 1fr); padding: 10px; }
+  .local-stage-model-field select { min-height: 38px; }
+}

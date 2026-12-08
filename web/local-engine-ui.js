@@ -123,6 +123,7 @@ function humanizeError(error) {
     LOCAL_ENGINE_INVALID_MODEL_LIST: "لم يُرجع المحرك قائمة نماذج متوافقة.",
     LOCAL_ENGINE_NO_MODELS: "اتصل الخادم المحلي لكنه لا يعرض أي نموذج جاهز.",
     LOCAL_ENGINE_EMPTY_RESPONSE: "اكتمل الطلب دون نص إجابة. لم يتم تشغيل مرحلة بديلة.",
+    LOCAL_ENGINE_CLOUD_MODEL_BLOCKED: "تم منع هذا النموذج لأنه نموذج Cloud وليس نموذجًا محليًا خالصًا. نزّل نسخة محلية وأوقف Ollama Cloud أولًا.",
     LOCAL_ENGINE_SECURE_CONTEXT_REQUIRED: "يلزم فتح AI Council عبر HTTPS أو localhost قبل الاتصال بعنوان محلي.",
     LOCAL_ENGINE_PERMISSION_DENIED_LOCAL_NETWORK: "رفض المتصفح إذن الشبكة المحلية. افتح إعدادات الموقع في المتصفح واسمح بـ Local Network، ثم أعد المحاولة.",
     LOCAL_ENGINE_PERMISSION_DENIED_LOOPBACK_NETWORK: "رفض المتصفح إذن loopback. افتح إعدادات الموقع في المتصفح واسمح بـ Loopback Network، ثم أعد المحاولة.",
@@ -327,6 +328,7 @@ function initialize() {
 
   endpointInput.addEventListener("input", () => {
     if (client && endpointInput.value.trim().replace(/\/$/, "") !== client.endpoint) {
+      abortController?.abort();
       client = null;
       models = [];
       modelSelect.replaceChildren(new Option("اختبر الاتصال أولًا", ""));

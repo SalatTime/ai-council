@@ -130,6 +130,64 @@ test("runs all four Council stages sequentially on the same explicitly selected 
   ]);
 });
 
+test("assigns a different preselected local model to each Council role", async () => {
+  const calls = [];
+  const models = {
+    analysis: "qwen3:8b",
+    critique: "deepseek-r1:8b",
+    alternatives: "llama3.2:3b",
+    synthesis: "qwen3:8b",
+  };
+  const client = {
+    async complete(request) {
+      calls.push(request);
+      return "إجابة " + request.model;
+    },
+  };
+
+  const results = await runCouncilStages({
+    client,
+    model: "qwen3:8b",
+    models,
+    prompt: "اختبر توزيع النماذج.",
+  });
+
+  assert.deepEqual(calls.map((call) => call.model), [
+    "qwen3:8b",
+    "deepseek-r1:8b",
+    "llama3.2:3b",
+    "qwen3:8b",
+  ]);
+  assert.deepEqual(results.map((result) => result.model), [
+    "qwen3:8b",
+    "deepseek-r1:8b",
+    "llama3.2:3b",
+    "qwen3:8b",
+  ]);
+  assert.equal(calls.length, 4);
+});
+
+test("rejects a cloud model in any Council role before the first local request", async () => {
+  let calls = 0;
+  const client = { async complete() { calls += 1; return "unexpected"; } };
+
+  await assert.rejects(
+    runCouncilStages({
+      client,
+      model: "qwen3:8b",
+      models: {
+        analysis: "qwen3:8b",
+        critique: "gemma4:cloud",
+        alternatives: "llama3.2:3b",
+        synthesis: "qwen3:8b",
+      },
+      prompt: "تحقق من الحظر المسبق.",
+    }),
+    /LOCAL_ENGINE_CLOUD_MODEL_BLOCKED/,
+  );
+  assert.equal(calls, 0);
+});
+
 test("stops the Council sequence immediately when a local stage fails", async () => {
   let calls = 0;
   const client = {

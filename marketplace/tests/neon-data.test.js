@@ -31,6 +31,7 @@ test("authenticated RPC sends the JWT and never a database URL", async () => {
   assert.equal(calls[0].url, `${DATA_URL}/rpc/buyer_requests`);
   assert.equal(calls[0].init.method, "POST");
   assert.equal(calls[0].init.headers.Authorization, "Bearer jwt-token");
+  assert.equal(calls[0].init.headers["Content-Profile"], "matchbrief");
   assert.equal(calls[0].init.credentials, "omit");
   assert.equal(JSON.parse(calls[0].init.body) && true, true);
 });
@@ -88,6 +89,7 @@ test("select builds PostgREST filters without exposing secrets", async () => {
     limit: 5,
   });
   const url = decodeURIComponent(calls[0].url);
+  assert.equal(calls[0].init.headers["Accept-Profile"], "matchbrief");
   assert.match(url, /select=id,name/);
   assert.match(url, /verification_status=eq\.verified/);
   assert.match(url, /id=in\.\(a,b\)/);

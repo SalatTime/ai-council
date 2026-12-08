@@ -247,6 +247,22 @@
     <button type="button" data-screen="activity">سجل النشاط</button>
     <button type="button" data-screen="settings">الإعدادات</button>
   </div>
+  <script id="site-status" type="application/json">{
+  "service": "ai-council",
+  "source": "deployment_snapshot",
+  "websitePublished": true,
+  "apiReady": false,
+  "councilReady": false,
+  "bindings": {
+    "database": false,
+    "workersAi": false,
+    "oidc": false,
+    "schema": false
+  },
+  "activeFreeProviders": 0,
+  "liveProviderCalls": "disabled",
+  "message": "The public static site is published. D1, OIDC, and an approved free-only provider are not connected yet."
+}</script>
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
 </body>
 </html>

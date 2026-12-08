@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101a2d">
+  <meta name="description" content="AIVendorMap helps growing teams review AI tool requests, approve permitted uses, and keep a clear record of decisions.">
+  <meta property="og:title" content="AIVendorMap — Approve AI at work">
+  <meta property="og:description" content="A simple AI tool request and approval workflow for growing teams.">
+  <meta property="og:type" content="website">
+  <title>AIVendorMap — Approve AI at work</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../aivendormap.css">
+  <script type="module" src="../aivendormap.js"></script>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark">AV</div>
+      <div><div class="brand-name">AIVendorMap</div><div class="brand-sub">AI USE GOVERNANCE</div></div>
+    </div>
+    <div class="workspace">
+      <small>WORKSPACE</small>
+      <strong><span class="dot"></span>Northstar Studio</strong>
+    </div>
+    <nav class="nav-group" aria-label="Main navigation">
+      <div class="nav-label">WORKSPACE</div>
+      <button class="nav-link active" data-page="overview" data-label="overview"><span class="nav-icon">▦</span><span class="nav-text">Overview</span></button>
+      <button class="nav-link" data-page="requests" data-label="requests"><span class="nav-icon">↗</span><span class="nav-text">Requests</span><span class="pill pending" style="margin-left:auto">4</span></button>
+      <button class="nav-link" data-page="catalogue" data-label="catalogue"><span class="nav-icon">✓</span><span class="nav-text">Approved tools</span></button>
+      <button class="nav-link" data-page="reviews" data-label="reviews"><span class="nav-icon">↻</span><span class="nav-text">Reviews</span></button>
+    </nav>
+    <nav class="nav-group" aria-label="Administration">
+      <div class="nav-label">ADMINISTRATION</div>
+      <button class="nav-link" data-page="policy" data-label="policy"><span class="nav-icon">⌑</span><span class="nav-text">Data policy</span></button>
+      <button class="nav-link" data-page="audit" data-label="audit"><span class="nav-icon">≡</span><span class="nav-text">Audit trail</span></button>
+      <button class="nav-link" data-page="pricing" data-label="pricing"><span class="nav-icon">◇</span><span class="nav-text">Plans</span></button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="help-card">
+        <strong>Need a hand?</strong>
+        <p>Learn how to set practical rules for AI tool use across your team.</p>
+        <button type="button" id="help-button">Read the quick guide →</button>
+      </div>
+      <div class="user-row">
+        <div class="avatar">JL</div>
+        <div class="user-meta"><strong>Jordan Lee</strong><small>Workspace reviewer · Demo</small></div>
+      </div>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div style="display:flex;align-items:center;gap:13px">
+        <button class="icon-button mobile-menu" id="menu-toggle" aria-label="Open navigation">☰</button>
+        <div class="crumb" id="crumb">AIVendorMap / <strong>Workspace overview</strong></div>
+      </div>
+      <div class="top-actions">
+        <input class="search" id="search" type="search" placeholder="Search requests, tools..." aria-label="Search requests and tools">
+        <select id="language" class="lang-select" aria-label="Language">
+          <option value="en">EN</option><option value="fr">FR</option><option value="ar">عربي</option>
+        </select>
+        <button class="icon-button" id="connect-button" aria-label="Backend status" title="Backend not connected">⌘</button>
+      </div>
+    </header>
+    <div class="content">
+      <div class="demo-banner">
+        <div><strong id="demo-label">Guided demo — sample data only</strong><br><span id="demo-copy">Actions change this temporary preview in memory. Nothing is sent or saved to a workspace.</span></div>
+        <button class="button secondary small" id="connect-button-secondary" type="button" onclick="document.getElementById('connect-button').click()">Connect backend</button>
+      </div>
+      <div class="demo-banner" style="margin-top:-12px;background:#f5f8ff;border-color:#dfe7fa;color:#3558a7">
+        <div><strong id="connect-title">Connect workspace backend</strong><br><span id="connect-copy">Live accounts and cloud data are not connected yet.</span></div>
+        <span class="pill blue">Demo mode</span>
+      </div>
+      <section class="page-head">
+        <div><div class="eyebrow">AI USE · REQUESTS · APPROVALS</div><h1 id="page-title">Workspace overview</h1><p id="page-description">A clear view of how AI is being used across your team.</p></div>
+        <button class="button primary" id="primary-action">＋ New request</button>
+      </section>
+      <div id="page-content" aria-live="polite"></div>
+      <footer style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:26px 2px 0;color:#8d98aa;font-size:9px">
+        <span>© 2026 AIVendorMap · Workflow aid, not legal or security advice.</span>
+        <span>Privacy · Terms · Security · Contact</span>
+      </footer>
+    </div>
+  </main>
+</div>
+</body>
+</html>

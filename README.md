@@ -48,7 +48,7 @@ The registry starts fail-closed: newly discovered providers are quarantined as `
 
 ## تشغيل المجلس بمحرك محلي
 
-أضيف مسار تشغيل محلي لأربع مراحل عبر Ollama أو أي خادم OpenAI-compatible على الجهاز أو الشبكة الخاصة، دون Cloudflare أو مفاتيح API أو إرسال إلى مزود سحابي. راجع [دليل إعداد المحرك المحلي](docs/LOCAL_ENGINE_SETUP_AR.md) لمعرفة متطلبات CORS وإذن Local Network Access والقيود الأمنية. المراحل تستخدم نموذجًا محليًا واحدًا بالتتابع ولا تمثل إجماع مزودين مستقلين.
+أضيف مسار تشغيل محلي لأربع مراحل بنماذج مستقلة لكل دور عبر Ollama أو أي خادم OpenAI-compatible على الجهاز أو الشبكة الخاصة، دون Cloudflare أو مفاتيح API أو إرسال إلى مزود سحابي. راجع [دليل إعداد المحرك المحلي](docs/LOCAL_ENGINE_SETUP_AR.md) لمعرفة متطلبات CORS وإذن Local Network Access والقيود الأمنية. المراحل تستخدم نموذجًا محليًا واحدًا بالتتابع ولا تمثل إجماع مزودين مستقلين.
 
 ## معاينة الواجهة محليًا
 

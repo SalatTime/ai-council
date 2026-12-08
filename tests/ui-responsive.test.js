@@ -42,13 +42,13 @@ test("layout supports reduced motion and keyboard-visible focus", () => {
   assert.match(html, /class="skip-link"/);
 });
 
-test("published site reads only its static status snapshot and never dispatches models", () => {
-  assert.match(js, /fetch\\("\\/site-status\\.json"/);
-  assert.doesNotMatch(js, /fetch\\(["'`].*\\/v1\\//);
-  assert.doesNotMatch(js, /fetch\\(["'`].*\\/api\\//);
+test("published site renders the static status snapshot without any network requests", () => {
+  assert.doesNotMatch(js, /\\bfetch\\s*\\(/);
   assert.doesNotMatch(js, /\\bXMLHttpRequest\\b/);
   assert.doesNotMatch(js, /\\bWebSocket\\b/);
-  assert.match(js, /health\\?\\.apiReady === true/);
+  assert.match(html, /id="site-status" type="application\\/json"/);
+  assert.match(html, /"apiReady": false/);
+  assert.match(html, /"liveProviderCalls": "disabled"/);
   assert.match(html, /id="service-live-status"/);
   assert.match(html, /id="service-live-detail"/);
   assert.match(html, /لا يتم إرسال أي طلب/);

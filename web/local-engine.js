@@ -240,7 +240,6 @@ export async function runCouncilStages({
   onStage,
 } = {}) {
   if (!client || typeof client.complete !== "function") throw new Error("LOCAL_ENGINE_CLIENT_REQUIRED");
-  if (typeof model !== "string" || !model.trim()) throw new Error("LOCAL_ENGINE_MODEL_REQUIRED");
   if (typeof prompt !== "string" || !prompt.trim()) throw new Error("PROMPT_REQUIRED");
   if (prompt.length > MAX_PROMPT_CHARS) throw new Error("PROMPT_TOO_LARGE");
   if (!["normal", "deepthink"].includes(mode)) throw new Error("LOCAL_ENGINE_MODE_INVALID");

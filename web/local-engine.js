@@ -86,8 +86,10 @@ export function normalizeLocalEndpoint(value) {
 }
 
 function isCloudModel(model) {
-  const identity = String(model?.id || "") + " " + String(model?.ownedBy || "");
-  return /(^|[/:_-])cloud($|[/:_-])/i.test(identity);
+  const cloudToken = /(^|[/:_-])cloud($|[/:_-])/i;
+  const modelId = String(model?.id || "");
+  const owner = String(model?.ownedBy || "");
+  return cloudToken.test(modelId) || cloudToken.test(owner);
 }
 
 function normalizeModelList(payload) {

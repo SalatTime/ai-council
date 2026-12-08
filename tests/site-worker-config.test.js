@@ -163,7 +163,10 @@ test("site status doc records the public URL, scope, and safe redeploy command",
   assert.match(siteDoc, /OIDC/);
   assert.match(siteDoc, /D1/);
   assert.match(siteDoc, /غير منشور/);
-  assert.match(siteDoc, /الإصدار النشط:\s*\*\*4\*\*/);\n  assert.match(siteDoc, /1c82bff1-5e21-4423-a61c-f2159eefd2f2/);\n  assert.match(siteDoc, /59d5a252-b355-4ee3-90b8-fd682920c1c9/);\n  assert.match(siteDoc, /100% من الحركة/);
+  assert.match(siteDoc, /الإصدار النشط:\s*\*\*4\*\*/);
+  assert.match(siteDoc, /1c82bff1-5e21-4423-a61c-f2159eefd2f2/);
+  assert.match(siteDoc, /59d5a252-b355-4ee3-90b8-fd682920c1c9/);
+  assert.match(siteDoc, /100% من الحركة/);
 });
 
 test("npm check and site:check cover the static site entry point", () => {

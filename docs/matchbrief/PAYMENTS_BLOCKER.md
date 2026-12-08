@@ -14,6 +14,31 @@
 
 The payment module in `marketplace/js/payments.js` always returns a disabled result unless a provider is explicitly configured. Even if the flag were changed, the service returns `PAYMENT_PROVIDER_NOT_CONFIGURED` because no provider integration exists. This is intentional.
 
+## Paid plans never buy matching priority
+
+This is a product rule, not a pricing tactic:
+
+- Every provider must match the buyer's stated criteria.
+- Every opportunity uses the same rules-based score.
+- No plan changes the order, the score, eligibility or which buyer sees a provider.
+- Every introduction still requires the buyer's explicit approval.
+- Paid plans may only unlock higher limits, extra opportunities, analytics, saved presets and workflow tools.
+
+The pricing page states this in public. The database has no plan-dependent matching branch.
+
+## Published competitor benchmarks
+
+These are third-party prices, not MatchBrief prices. They are recorded to keep
+the pilot's hypotheses honest and must be re-checked before any public claim.
+
+| Service | Published benchmark | Source |
+| --- | --- | --- |
+| Sortlist | Free provider profile; Sortlist+ from €129/month; opportunity fees from 20 credits. | <https://www.sortlist.fr/providers/pricing> |
+| Clutch | Free Basic profile; Verified at $499/year; advertising packages require a 12-month initial commitment. | <https://clutch.co/get-listed> |
+
+MatchBrief is not affiliated with either service. Its Growth and Scale prices
+remain pilot hypotheses and are not a live offer.
+
 ## Why billing is blocked
 
 ### 1. Payment-provider acceptance is not confirmed

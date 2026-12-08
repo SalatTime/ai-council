@@ -30,6 +30,13 @@ export const DEFAULT_CONFIG = Object.freeze({
   siteUrl: PRODUCT.siteUrl,
   supportEmail: PRODUCT.supportEmail,
   mode: "auto",
+  neon: {
+    // Public values only. The browser never receives a database connection
+    // string, a database password, a service key or a Neon API key.
+    authUrl: "",
+    dataApiUrl: "",
+    providerDirectoryPageSize: 100,
+  },
   appwrite: {
     endpoint: "",
     projectId: "",
@@ -57,6 +64,7 @@ export function mergeConfig(overrides = {}) {
   return {
     ...DEFAULT_CONFIG,
     ...overrides,
+    neon: { ...DEFAULT_CONFIG.neon, ...(overrides.neon || {}) },
     appwrite: {
       ...DEFAULT_CONFIG.appwrite,
       ...(overrides.appwrite || {}),
@@ -66,6 +74,32 @@ export function mergeConfig(overrides = {}) {
     flags: { ...DEFAULT_CONFIG.flags, ...(overrides.flags || {}) },
     limits: { ...DEFAULT_CONFIG.limits, ...(overrides.limits || {}) },
   };
+}
+
+/**
+ * Static sites cannot read process environment variables at runtime. A
+ * deployment may inject a small, public-only object before the modules load:
+ *   window.MATCHBRIEF_CONFIG = { mode: "neon", neon: { authUrl, dataApiUrl } }
+ * Nothing secret may be placed there.
+ */
+export function readRuntimeConfig(globalObject = globalThis) {
+  const injected = globalObject?.MATCHBRIEF_CONFIG;
+  return injected && typeof injected === "object" && !Array.isArray(injected) ? injected : {};
+}
+
+function isHttpsUrl(value) {
+  return /^https:\/\/[^\s]+$/i.test(String(value || "").trim());
+}
+
+export function isNeonConfigured(config) {
+  const neon = config?.neon;
+  if (!neon) return false;
+  return isHttpsUrl(neon.authUrl) && isHttpsUrl(neon.dataApiUrl);
+}
+
+export function hasNeonIntent(config) {
+  if (config?.mode === "neon") return true;
+  return Boolean(String(config?.neon?.authUrl || "").trim() || String(config?.neon?.dataApiUrl || "").trim());
 }
 
 export function isAppwriteConfigured(config) {
@@ -83,16 +117,22 @@ export function isAppwriteConfigured(config) {
 }
 
 export function resolveMode(config) {
-  if (config?.mode === "appwrite") return "appwrite";
   if (config?.mode === "demo") return "demo";
+  if (config?.mode === "neon") return "neon";
+  if (config?.mode === "appwrite") return "appwrite";
+  if (hasNeonIntent(config)) return "neon";
   return isAppwriteConfigured(config) ? "appwrite" : "demo";
 }
 
 export function assertProductionSafe(config) {
   const problems = [];
   if (config?.flags?.PAYMENT_ENABLED !== false) problems.push("PAYMENT_ENABLED must remain false until billing is approved.");
-  if (config?.mode === "demo" && config?.flags?.DEMO_SANDBOX_ENABLED !== true) problems.push("Demo sandbox is disabled but no backend is configured.");
+  const mode = resolveMode(config);
+  if (mode === "demo" && config?.flags?.DEMO_SANDBOX_ENABLED !== true) problems.push("Demo sandbox is disabled but no backend is configured.");
+  if (mode === "neon" && !isNeonConfigured(config)) {
+    problems.push("Neon is selected but NEON_AUTH_URL and NEON_DATA_API_URL are not both valid https URLs. The app must fail closed, not fall back to demo data.");
+  }
   return { ok: problems.length === 0, problems };
 }
 
-export const config = mergeConfig();
+export const config = mergeConfig(readRuntimeConfig());

@@ -37,7 +37,25 @@ The engine is deterministic and explainable. It uses no model call and no extern
 | Availability | 5 | Provider must be able to start by the requested window. |
 | Verification | 5 | Only verified providers are eligible. |
 
-Tie-break is deterministic: higher score first, then provider ID ascending. The same brief and provider set always produce the same result.
+Tie-break is deterministic: higher score first, then provider ID ascending. The same brief and provider set always produce the same result. A paid plan never changes the score, the order or eligibility.
+
+## Neon staging backend
+
+The current staging path uses Neon Managed Auth plus the Neon Data API
+(PostgREST-compatible) against a separate `matchbrief` PostgreSQL schema. It
+uses the child branch `matchbrief-staging` (`br-broad-dream-bhmo7ajm`), not the
+default AIVendorMap branch. The browser receives only public URLs and
+`PAYMENT_ENABLED: false`. It never receives `DATABASE_URL`, a Neon API key or a
+service-role token.
+
+All writes go through `SECURITY DEFINER` RPCs that use `auth.user_id()` as the
+only identity source. RLS is default deny. Provider opportunities are
+anonymised and contain structured fields only; the buyer-written title and
+summary stay private. Contact details are released only after the buyer
+approves a specific intro.
+
+See [NEON_STAGING.md](NEON_STAGING.md) for the runbook and the exact
+trusted-origin update.
 
 ## Pages
 
@@ -61,16 +79,23 @@ Tie-break is deterministic: higher score first, then provider ID ascending. The 
 - `marketplace/js/schemas.js` — categories, capabilities, enums, plans and disclaimers.
 - `marketplace/js/validation.js` — runtime validators, normalizers, rate limiter, spam and duplicate detection.
 - `marketplace/js/matching.js` — deterministic scoring, explanations and public provider projection.
-- `marketplace/js/permissions.js` — Appwrite permission helpers, contact stripping and ownership checks.
+- `marketplace/js/permissions.js` — permission helpers, contact stripping, anonymised brief projection and ownership checks.
+- `marketplace/js/config.js` — public runtime config and fail-closed mode resolution.
+- `marketplace/js/neon-auth.js` — Neon Managed Auth client. Keeps the JWT in memory; no browser secret.
+- `marketplace/js/neon-data.js` — Neon Data API / PostgREST-compatible client.
+- `marketplace/js/neon-store.js` — Neon repository adapter. Fails closed; no demo fallback.
 - `marketplace/js/store.js` — local demo repository with the same privacy rules.
-- `marketplace/js/appwrite.js` — browser REST client. No API key.
-- `marketplace/js/appwrite-store.js` — fail-closed production repository contract.
-- `marketplace/js/layout.js` — shared header/footer, modal, toast and accessible DOM helpers.
+- `marketplace/js/appwrite.js` — legacy browser REST client. No API key.
+- `marketplace/js/appwrite-store.js` — legacy fail-closed repository contract.
+- `marketplace/js/layout.js` — shared header/footer, pilot/demo banners, modal, toast and accessible DOM helpers.
 - `marketplace/js/page-*.js` — page controllers.
-- `marketplace/appwrite/schema.json` — separate MatchBrief database schema.
-- `marketplace/functions/matchbrief-api/` — protected function for matching, intro approval and moderation.
-- `scripts/build-marketplace-functions.mjs` — copies the pure core into the function bundle.
-- `scripts/provision-matchbrief-appwrite.mjs` — optional additive provisioning, dry-run by default.
+- `marketplace/neon/migrations/0001_matchbrief_schema.sql` — idempotent `matchbrief` schema, RLS, grants and RPCs.
+- `marketplace/neon/runtime-config.example.js` — public browser config example; no secrets.
+- `marketplace/tests/neon-*.test.js` — adapter, config and PGlite RLS tests.
+- `marketplace/appwrite/schema.json` — legacy separate MatchBrief database schema.
+- `marketplace/functions/matchbrief-api/` — legacy protected function for matching, intro approval and moderation.
+- `scripts/build-marketplace-functions.mjs` — copies the pure core into the legacy function bundle.
+- `scripts/provision-matchbrief-appwrite.mjs` — legacy optional additive provisioning, dry-run by default.
 
 ## What is intentionally out of scope
 

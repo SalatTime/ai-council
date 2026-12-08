@@ -7,15 +7,16 @@ const form = document.getElementById("reset-form");
 const alertRegion = document.getElementById("reset-alert");
 const submit = document.getElementById("reset-submit");
 const params = new URLSearchParams(window.location.search);
-const userId = params.get("userId") || "";
-const secret = params.get("secret") || "";
+const email = (params.get("email") || "").trim().toLowerCase();
 
-if (!userId || !secret) {
+if (email) {
+  document.getElementById("reset-email").textContent = email;
+} else {
   alertRegion.hidden = false;
   alertRegion.replaceChildren(alertBox({
     variant: "danger",
-    title: "Recovery link is incomplete",
-    message: "Open the recovery link from your email again, or request a new one.",
+    title: "Reset email is missing",
+    message: "Request a new reset code from the forgot-password page and open the reset page from there.",
   }));
   submit.disabled = true;
 }
@@ -23,7 +24,11 @@ if (!userId || !secret) {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   alertRegion.hidden = true;
-  const errors = validatePassword(form.password.value);
+  const errors = [];
+  if (!form.otp.value.trim()) {
+    errors.push({ field: "otp", code: "required", message: "Enter the reset code from your email." });
+  }
+  errors.push(...validatePassword(form.password.value));
   if (form.password.value !== form.confirmPassword.value) {
     errors.push({ field: "confirmPassword", code: "mismatch", message: "Passwords do not match." });
   }
@@ -34,17 +39,16 @@ form.addEventListener("submit", async (event) => {
   setButtonLoading(submit, true, "Updating…");
   try {
     const result = await services.store.resetPassword({
-      userId,
-      secret,
+      email,
+      otp: form.otp.value.trim(),
       password: form.password.value,
-      passwordAgain: form.confirmPassword.value,
     });
     if (!result.ok) {
       alertRegion.hidden = false;
       alertRegion.replaceChildren(alertBox({
         variant: "danger",
         title: "Password not updated",
-        message: result.message || "The recovery link may have expired. Request a new one.",
+        message: result.errors?.[0]?.message || result.message || "The reset code may have expired. Request a new one.",
       }));
       return;
     }
@@ -56,7 +60,7 @@ form.addEventListener("submit", async (event) => {
     alertRegion.replaceChildren(alertBox({
       variant: "danger",
       title: "Password not updated",
-      message: "The recovery link may have expired or the backend is not configured. Request a new link.",
+      message: error?.message || "The reset code may have expired or the backend is unavailable. Request a new code.",
     }));
   } finally {
     setButtonLoading(submit, false);

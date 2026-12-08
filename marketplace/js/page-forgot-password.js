@@ -1,6 +1,6 @@
 import { boot, setButtonLoading } from "./page-utils.js";
 import { isValidEmail } from "./validation.js";
-import { alertBox, showErrors } from "./layout.js";
+import { alertBox, createEl, showErrors } from "./layout.js";
 
 const { services } = await boot({ active: "sign-in.html" });
 const form = document.getElementById("recovery-form");
@@ -37,6 +37,13 @@ form.addEventListener("submit", async (event) => {
       title: result.demo ? "Demo mode" : "Check your email",
       message: result.message,
     }));
+    if (!result.demo) {
+      alertRegion.append(createEl("a", {
+        class: "btn btn-primary btn-sm",
+        href: `reset-password.html?email=${encodeURIComponent(form.email.value)}`,
+        text: "Enter reset code",
+      }));
+    }
   } catch (error) {
     console.error(error);
     alertRegion.hidden = false;

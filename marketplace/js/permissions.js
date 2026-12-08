@@ -17,6 +17,30 @@ export const CONTACT_FIELDS = Object.freeze([
   "phone",
 ]);
 
+// Fields a provider may see in an opportunity. Company name, website, notes,
+// the buyer-written title/summary and every contact field are deliberately
+// excluded. Free-text can contain names, company identifiers, email, phone or
+// URLs even when the structured contact fields are empty.
+export const ANON_BRIEF_FIELDS = Object.freeze([
+  "category",
+  "capabilities",
+  "budgetBand",
+  "timeline",
+  "coverage",
+  "region",
+  "language",
+  "availability",
+]);
+
+export function toAnonymizedBrief(brief) {
+  const source = brief && typeof brief === "object" ? brief : {};
+  const result = {};
+  for (const field of ANON_BRIEF_FIELDS) {
+    if (source[field] !== undefined) result[field] = source[field];
+  }
+  return result;
+}
+
 export function ownerPermissions(userId) {
   if (!userId) throw new Error("userId is required");
   return [`read("user:${userId}")`, `update("user:${userId}")`, `delete("user:${userId}")`];
@@ -61,7 +85,7 @@ export function toProviderOpportunityView(opportunity, introShare = null) {
     id: source.id || source.$id,
     requestId: source.requestId,
     providerUserId: undefined,
-    brief: source.brief,
+    brief: toAnonymizedBrief(source.brief),
     score: source.score,
     reasons: source.reasons || [],
     uncertainties: source.uncertainties || [],

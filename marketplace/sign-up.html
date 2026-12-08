@@ -7,7 +7,7 @@
   <meta name="description" content="Create a free MatchBrief account as a buyer or provider. Buyers submit briefs and approve intros; providers publish verified profiles and receive qualified opportunities.">
   <meta name="theme-color" content="#0b1220">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="canonical" href="https://matchbrief.example/sign-up.html">
+  <link rel="canonical" href="https://matchbrief-pilot.onrender.com/sign-up.html">
   <meta name="robots" content="noindex,follow">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
@@ -67,6 +67,21 @@
           <div class="honeypot" aria-hidden="true"><label for="signup-hp">Leave blank</label><input id="signup-hp" name="honeypot" type="text" tabindex="-1" autocomplete="off"></div>
           <button class="btn btn-primary btn-block" type="submit" id="sign-up-submit">Create account</button>
         </form>
+
+        <div id="verify-panel" class="panel panel-soft" style="margin-top: 22px" hidden>
+          <h2 style="font-size: 1.2rem">Verify your email</h2>
+          <p class="small muted" style="margin-top: 8px">Neon Managed Auth requires email verification. Enter the 6-digit code sent to <strong id="verify-email"></strong>.</p>
+          <div id="verify-alert" class="stack-sm" style="margin-top: 12px" hidden></div>
+          <form id="verify-form" class="stack" novalidate style="margin-top: 14px">
+            <div class="field">
+              <label for="verify-otp">Verification code</label>
+              <input id="verify-otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required>
+            </div>
+            <button class="btn btn-primary btn-block" type="submit" id="verify-submit">Verify email</button>
+            <button class="btn btn-ghost btn-block" type="button" id="resend-otp">Resend code</button>
+          </form>
+          <p class="tiny muted" style="margin-top: 12px">Codes are delivered by Neon's shared sender. If the code does not arrive, check spam or resend after a short wait.</p>
+        </div>
 
         <div class="panel panel-soft" style="margin-top: 22px">
           <strong class="small">Just exploring?</strong>

@@ -8,4 +8,4 @@ Disallow: /sign-up.html
 Disallow: /forgot-password.html
 Disallow: /reset-password.html
 Disallow: /provider.html?
-Sitemap: https://matchbrief.example/sitemap.xml
+Sitemap: https://matchbrief-pilot.onrender.com/sitemap.xml

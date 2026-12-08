@@ -42,10 +42,19 @@ test("buyer submission creates a contact-free request, private contact, matches 
   }
 });
 
-test("a provider sees an anonymised opportunity with no contact before approval", async () => {
+test("a provider sees an anonymised opportunity with no contact or raw free-text before approval", async () => {
   const store = createStore();
   await store.startDemoSession("buyer");
-  assert.equal(store.createBuyerRequest(validSubmission).ok, true);
+  const piiSummary = "Acme Robotics Ltd is planning a confidential launch. Contact Jane Doe at jane@acme.example or +44 20 7946 0000. Internal wiki: https://acme.example/secret";
+  const submission = {
+    ...validSubmission,
+    brief: {
+      ...validSubmission.brief,
+      projectTitle: "Acme Robotics Ltd confidential launch",
+      projectSummary: piiSummary,
+    },
+  };
+  assert.equal(store.createBuyerRequest(submission).ok, true);
   await store.startDemoSession("provider");
   const opportunities = store.listProviderOpportunities();
   assert.ok(opportunities.length >= 1);
@@ -53,8 +62,20 @@ test("a provider sees an anonymised opportunity with no contact before approval"
     assert.equal(opportunity.contactUnlocked, false);
     assert.equal(opportunity.contact, null);
     assert.equal(opportunity.brief.contactEmail, undefined);
-    assert.equal(JSON.stringify(opportunity).includes("alex@buyer.example"), false);
+    assert.equal(opportunity.brief.projectTitle, undefined);
+    assert.equal(opportunity.brief.projectSummary, undefined);
+    const serialised = JSON.stringify(opportunity);
+    assert.equal(serialised.includes("alex@buyer.example"), false);
+    assert.equal(serialised.includes("Acme Robotics"), false);
+    assert.equal(serialised.includes("Jane Doe"), false);
+    assert.equal(serialised.includes("jane@acme.example"), false);
+    assert.equal(serialised.includes("+44 20 7946 0000"), false);
+    assert.equal(serialised.includes("https://acme.example/secret"), false);
   }
+  await store.startDemoSession("buyer");
+  const [ownRequest] = store.listBuyerRequests();
+  assert.equal(ownRequest.projectTitle, "Acme Robotics Ltd confidential launch");
+  assert.equal(ownRequest.projectSummary, piiSummary);
 });
 
 test("provider cannot express interest in another provider's opportunity", async () => {

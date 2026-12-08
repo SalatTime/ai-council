@@ -1,18 +1,77 @@
 # Deployment notes
 
-## Status: not deployed
+## Status: Neon staging prepared, not launched
 
-This branch does **not** deploy anything. The following are intentionally untouched:
+This branch prepares a Neon-backed staging path. It does **not** change remote
+Neon settings, deploy a production service, enable billing or write production
+data. The exact Neon runbook, public configuration and the trusted-origin update
+are in [NEON_STAGING.md](NEON_STAGING.md).
 
-- no Appwrite database or collection was created
-- no Appwrite site was replaced or repurposed
-- no Appwrite Function was deployed
+The following remain intentionally untouched:
+
+- no remote Neon project, branch, role, trusted origin or Data API setting was changed
+- no Appwrite database, collection, site or function was created or modified
+- no Render service was repointed or restarted
 - no domain was purchased
-- no paid hosting or paid API was enabled
-- no payment provider was connected
-- no production or staging deployment was run
+- no paid hosting, paid tier, paid AI provider or billing setting was enabled
+- no Cloudflare change was made
+- no production or destructive database operation was run
 
-The existing Appwrite project is reported to be at its free resource limit and contains the old AI Council staging database. Do not add MatchBrief collections to it. Do not use `council-core` tables.
+The existing Appwrite project is on the free tier and holds the old AI Council
+resources. Do not add MatchBrief collections to it and do not use
+`council-core` tables. The Appwrite sections below are legacy reference only.
+
+## Neon staging path (current)
+
+Use only the child branch `matchbrief-staging` (`br-broad-dream-bhmo7ajm`).
+Never run the MatchBrief migration or enable the Data API on the default
+AIVendorMap branch (`br-rapid-cell-bhjsgto7`).
+
+1. Provision a compute endpoint on `matchbrief-staging`, then apply
+   `marketplace/neon/migrations/0001_matchbrief_schema.sql` with a server-side
+   connection string from that child branch and `psql -v ON_ERROR_STOP=1`. The
+   migration is idempotent and only adds the `matchbrief` schema.
+2. Provision Neon Auth / Better Auth on `matchbrief-staging`, then enable the
+   Data API on that child branch. Expose only the `matchbrief` schema. Do not
+   expose `neon_auth` or `public`.
+3. Copy `marketplace/neon/runtime-config.example.js` to
+   `marketplace/runtime-config.js`, fill in the child branch's public Auth and
+   Data API URLs from the Neon console, and keep `PAYMENT_ENABLED: false`.
+4. Add `https://matchbrief-pilot.onrender.com` to the child branch's Auth
+   trusted origins. Do not use a wildcard. The old
+   `https://aivendormap-preview.onrender.com` entry belongs to the default
+   branch; do not add it to the child unless the old preview is intentionally
+   served by this branch.
+5. Serve `marketplace/` as the separate `matchbrief-pilot` Render Free Static
+   Site. Set the build command to
+   `npm ci && npm run marketplace:check && npm run marketplace:test`. Do not
+   repoint `aivendormap-preview`. Its current build command has no `npm ci` and
+   would fail once the PGlite tests are deployed; create a second free preview
+   service instead of changing the existing demo.
+6. Run the smoke test in [NEON_STAGING.md](NEON_STAGING.md).
+
+Public browser configuration:
+
+```js
+window.MATCHBRIEF_CONFIG = {
+  mode: "neon",
+  neon: {
+    authUrl: "https://<matchbrief-staging-auth-host>/aivendormap/auth",
+    dataApiUrl: "https://<matchbrief-staging-data-api-host>/aivendormap/rest/v1",
+  },
+  flags: { PAYMENT_ENABLED: false, CONTACT_UNLOCK_ENABLED: true },
+};
+```
+
+Never put `DATABASE_URL`, `MATCHBRIEF_STAGING_DATABASE_URL`, `NEON_API_KEY`,
+`PGPASSWORD` or a service-role token in this file. The browser must never
+receive a database connection string.
+
+## Legacy Appwrite path (do not provision)
+
+The following notes describe the previous reference design. They are retained
+so the old AIVendorMap/AI Council paths remain intact. Do not provision new
+Appwrite resources for this pilot.
 
 ## Preconditions before any deployment
 

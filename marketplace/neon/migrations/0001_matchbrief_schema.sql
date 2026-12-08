@@ -140,6 +140,20 @@ create table if not exists matchbrief.provider_opportunities (
   created_at timestamptz not null default now()
 );
 
+update matchbrief.provider_opportunities
+set brief = brief - 'projectTitle' - 'projectSummary'
+where brief ? 'projectTitle' or brief ? 'projectSummary';
+
+alter table matchbrief.provider_opportunities
+  drop constraint if exists provider_opportunities_brief_anon_check;
+alter table matchbrief.provider_opportunities
+  add constraint provider_opportunities_brief_anon_check check (
+    not (brief ? 'projectTitle') and not (brief ? 'projectSummary')
+    and not (brief ? 'contactEmail') and not (brief ? 'contactName') and not (brief ? 'contactPhone')
+    and not (brief ? 'buyerEmail') and not (brief ? 'buyerPhone') and not (brief ? 'buyerUserId')
+    and not (brief ? 'companyName') and not (brief ? 'website') and not (brief ? 'notes')
+  );
+
 create table if not exists matchbrief.intro_requests (
   id uuid primary key default gen_random_uuid(),
   opportunity_id uuid not null references matchbrief.provider_opportunities(id) on delete cascade,
@@ -1700,7 +1714,20 @@ declare
   v_requests integer := 0;
   v_providers integer := 0;
   v_opportunities integer := 0;
+  v_intros integer := 0;
+  v_abuse_reports integer := 0;
+  v_rate_limits integer := 0;
+  v_audit_events integer := 0;
+  v_profiles integer := 0;
 begin
+  -- Participant rows first so the caller's consent records disappear even if a
+  -- future foreign key stops cascading.
+  delete from matchbrief.intro_shares
+  where buyer_user_id = v_uid or provider_user_id = v_uid;
+  delete from matchbrief.intro_requests
+  where buyer_user_id = v_uid or provider_user_id = v_uid;
+  get diagnostics v_intros = row_count;
+
   delete from matchbrief.buyer_requests where buyer_user_id = v_uid;
   get diagnostics v_requests = row_count;
   delete from matchbrief.provider_opportunities where provider_user_id = v_uid;
@@ -1709,7 +1736,14 @@ begin
   get diagnostics v_providers = row_count;
   delete from matchbrief.memberships where provider_user_id = v_uid;
   delete from matchbrief.abuse_reports where reporter_user_id = v_uid;
+  get diagnostics v_abuse_reports = row_count;
+
+  delete from matchbrief.rate_limits
+  where key in ('buyer_request:' || v_uid, 'intro:' || v_uid, 'abuse:' || v_uid);
+  get diagnostics v_rate_limits = row_count;
+
   delete from matchbrief.profiles where user_id = v_uid;
+  get diagnostics v_profiles = row_count;
 
   -- Remove the link between the account and its prior audit events. Keep only
   -- the minimal fact that deletion occurred, without retaining a user id.
@@ -1718,9 +1752,21 @@ begin
         target_id = case when target_type = 'user' and target_id = v_uid then null else target_id end
     where actor_user_id = v_uid
        or (target_type = 'user' and target_id = v_uid);
+  get diagnostics v_audit_events = row_count;
   perform matchbrief.write_audit('account.data_deleted', null, 'account', null,
     v_requests || ' briefs, ' || v_providers || ' provider profiles');
-  return jsonb_build_object('ok', true, 'deletedRequests', v_requests, 'deletedProviders', v_providers, 'deletedOpportunities', v_opportunities);
+
+  return jsonb_build_object(
+    'ok', true,
+    'deletedRequests', v_requests,
+    'deletedProviders', v_providers,
+    'deletedOpportunities', v_opportunities,
+    'deletedIntros', v_intros,
+    'deletedAbuseReports', v_abuse_reports,
+    'deletedRateLimits', v_rate_limits,
+    'deletedAuditEvents', v_audit_events,
+    'deletedProfile', v_profiles > 0
+  );
 end;
 $$;
 

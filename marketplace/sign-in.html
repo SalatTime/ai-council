@@ -7,7 +7,7 @@
   <meta name="description" content="Sign in to MatchBrief to submit briefs, review matches and approve intros, or to manage your provider profile and opportunities.">
   <meta name="theme-color" content="#0b1220">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="canonical" href="https://matchbrief.example/sign-in.html">
+  <link rel="canonical" href="https://matchbrief-pilot.onrender.com/sign-in.html">
   <meta name="robots" content="noindex,follow">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
@@ -63,6 +63,20 @@
             <div class="honeypot" aria-hidden="true"><label for="signin-hp">Leave blank</label><input id="signin-hp" name="honeypot" type="text" tabindex="-1" autocomplete="off"></div>
             <button class="btn btn-primary btn-block" type="submit" id="sign-in-submit">Sign in</button>
           </form>
+
+          <div id="signin-verify-panel" class="panel panel-soft" style="margin-top: 22px" hidden>
+            <h2 style="font-size: 1.2rem">Verify your email</h2>
+            <p class="small muted" style="margin-top: 8px">This account needs email verification. Enter the 6-digit code sent to <strong id="signin-verify-email"></strong>.</p>
+            <div id="signin-verify-alert" class="stack-sm" style="margin-top: 12px" hidden></div>
+            <form id="signin-verify-form" class="stack" novalidate style="margin-top: 14px">
+              <div class="field">
+                <label for="signin-verify-otp">Verification code</label>
+                <input id="signin-verify-otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required>
+              </div>
+              <button class="btn btn-primary btn-block" type="submit" id="signin-verify-submit">Verify and sign in</button>
+              <button class="btn btn-ghost btn-block" type="button" id="signin-resend-otp">Resend code</button>
+            </form>
+          </div>
 
           <div class="panel panel-soft" style="margin-top: 22px">
             <strong class="small">Explore without an account</strong>

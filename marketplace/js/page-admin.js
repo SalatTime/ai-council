@@ -19,7 +19,7 @@ if (authorized) {
       alertRegion.replaceChildren(alertBox({
         variant: "warning",
         title: "Connected moderation is disabled",
-        message: "The protected moderation function is not enabled. Admin actions fail closed until the Appwrite free-tier function quota and permissions are verified.",
+        message: "The protected moderation function is not available. Admin actions fail closed unless the account has the database-owned admin flag.",
       }));
     }
   } else {

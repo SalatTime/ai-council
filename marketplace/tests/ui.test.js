@@ -186,13 +186,14 @@ test("product pages do not reference old AI Council, poultry or local inference 
   }
 });
 
-test("SEO support files exist and point at the placeholder domain", async () => {
+test("SEO support files exist and point at the Render preview URL", async () => {
   const robots = await readFile(new URL("robots.txt", root), "utf8");
   const sitemap = await readFile(new URL("sitemap.xml", root), "utf8");
   const manifest = JSON.parse(await readFile(new URL("manifest.webmanifest", root), "utf8"));
-  assert.match(robots, /Sitemap: https:\/\/matchbrief\.example\/sitemap\.xml/);
+  assert.match(robots, /Sitemap: https:\/\/matchbrief-pilot\.onrender\.com\/sitemap\.xml/);
   assert.match(sitemap, /<urlset/);
   assert.match(sitemap, /buyer-request\.html/);
+  assert.match(sitemap, /https:\/\/matchbrief-pilot\.onrender\.com\//);
   assert.equal(manifest.name, "MatchBrief");
   assert.equal(manifest.theme_color, "#0b1220");
 });

@@ -1,5 +1,13 @@
-import { DEFAULT_CONFIG, isAppwriteConfigured, mergeConfig, resolveMode } from "./config.js";
+import {
+  DEFAULT_CONFIG,
+  assertProductionSafe,
+  isAppwriteConfigured,
+  mergeConfig,
+  readRuntimeConfig,
+  resolveMode,
+} from "./config.js";
 import { createAppwriteStore } from "./appwrite-store.js";
+import { createNeonStore } from "./neon-store.js";
 import { createBrowserStorage, createDemoStore } from "./store.js";
 import { createPaymentService } from "./payments.js";
 
@@ -10,10 +18,15 @@ async function loadSeed(fetchImpl) {
 }
 
 export async function createServices({ overrides = {}, fetchImpl = globalThis.fetch, storage, seed } = {}) {
-  const config = mergeConfig({ ...DEFAULT_CONFIG, ...overrides });
+  const config = mergeConfig({ ...readRuntimeConfig(), ...overrides });
+  const safety = assertProductionSafe(config);
+  if (!safety.ok) throw new Error(safety.problems.join(" "));
   const mode = resolveMode(config);
   let store;
-  if (mode === "appwrite" && isAppwriteConfigured(config)) {
+  if (mode === "neon") {
+    // Throws when the public Neon URLs are incomplete. It never falls back to demo data.
+    store = createNeonStore({ config, fetchImpl });
+  } else if (mode === "appwrite" && isAppwriteConfigured(config)) {
     store = createAppwriteStore({ config, fetchImpl });
   } else {
     const seedData = seed || (await loadSeed(fetchImpl));

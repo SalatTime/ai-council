@@ -4,13 +4,45 @@
 
 MatchBrief must stay inside the free tier. No paid upgrade, paid add-on, overage purchase or paid fallback is allowed. If a required quota is unknown, stale or exhausted, the feature must fail closed.
 
-## Current reported constraint
+## Current staging: Neon Free
 
-The owner reports that the existing Appwrite project is already at its free database/site allowance. That project also contains the old AI Council staging database. It must not be used for MatchBrief.
+The pilot uses the existing Neon Free project `aivendormap-cloud`
+(`curly-mode-97320160`), default branch `br-rapid-cell-bhjsgto7`, database
+`aivendormap`. It adds one schema, `matchbrief`, and does not create a new
+project, branch or paid add-on.
 
-Do not assume that creating a second database in the same project is available. Verify it in the Appwrite console before provisioning anything.
+Neon Managed Auth and the Neon Data API are part of the existing project. The
+pilot uses Neon's shared sender for verification and password-reset OTPs. No
+paid email provider is connected.
 
-## What to verify before provisioning
+Verify these values in the Neon console before inviting real pilot users:
+
+- [ ] Plan name and billing status (must be Free; no payment method).
+- [ ] Project storage used by `matchbrief`.
+- [ ] Compute hours and autosuspend behaviour.
+- [ ] Data API request quota and rate limits.
+- [ ] Auth monthly active users and session limits.
+- [ ] Email OTP delivery quota on the shared sender.
+- [ ] Branch and database limits.
+- [ ] Any platform-level abuse protection.
+
+Official reference: <https://neon.com/pricing> (verify the current page; do not
+rely on this document for numeric limits).
+
+The `matchbrief` schema adds 13 tables and a set of functions. It is small
+compared with the free storage allowance, but the practical limits for a pilot
+are Data API requests, Auth users and OTP delivery.
+
+## Legacy: Appwrite free tier
+
+The owner reports that the existing Appwrite project is already at its free
+database/site allowance and has only 1 TablesDB, 2 Functions and 1 Site. It also
+contains the old AI Council staging database. It must not be used for MatchBrief.
+
+Do not provision or modify Appwrite. The Appwrite sections below are legacy
+reference only.
+
+## What to verify before provisioning (legacy Appwrite)
 
 Record the current values from the Appwrite console and the official pricing page. Do not copy stale numbers from a blog post.
 
@@ -33,36 +65,39 @@ Official reference: <https://appwrite.io/pricing> (verify the current page; do n
 
 ## MatchBrief resource estimate
 
-The schema contains 14 collections and roughly 150 attributes plus indexes. This is a moderate schema. The practical limits for a pilot are usually:
+The Neon `matchbrief` schema contains 13 tables and a set of RPCs. The legacy
+Appwrite schema contained 14 collections and roughly 150 attributes plus
+indexes. The practical limits for a pilot are usually:
 
-- function executions and bandwidth
-- database documents and operations
-- site bandwidth and deployments
-- auth users
+- Data API requests and function execution time
+- database storage and compute hours
+- Auth users and OTP delivery
+- site bandwidth and deployments (Render free static)
 
-The pilot must not claim a production launch until these are measured with fictitious test data.
+The pilot must not claim a production launch until these are measured with
+fictitious test data.
 
 ## Fail-closed behaviour when a quota is unknown
 
 | Feature | Behaviour |
 | --- | --- |
 | Provider directory read | May remain read-only. |
-| Buyer brief distribution | Disabled unless the function quota is verified. |
-| Contact unlock | Disabled unless the function quota is verified. |
-| Moderation | Disabled unless the function quota is verified. |
-| Password recovery email | Disabled if email delivery is not configured. |
-| Site deployment | Not performed. |
+| Buyer brief distribution | Disabled if the Data API or RPC quota is unavailable. |
+| Contact unlock | Disabled if the Data API or RPC quota is unavailable. |
+| Moderation | Disabled unless the database-owned admin flag is set. |
+| Password recovery email | Disabled if the Neon shared sender is unavailable. |
+| Site deployment | Not performed by this branch. |
 
 ## Verification record
 
 | Item | Verified value | Date | Verified by | Notes |
 | --- | --- | --- | --- | --- |
-| Appwrite plan |  |  |  |  |
-| Separate database allowed |  |  |  |  |
-| Function quota |  |  |  |  |
-| Site quota |  |  |  |  |
-| Auth user quota |  |  |  |  |
-| Email quota |  |  |  |  |
+| Neon plan |  |  |  | Must be Free; no payment method. |
+| Project storage |  |  |  | `matchbrief` schema only. |
+| Data API quota |  |  |  | Requests and rate limits. |
+| Auth users |  |  |  | Monthly active users. |
+| OTP delivery |  |  |  | Shared sender. |
+| Render static site |  |  |  | `matchbrief-pilot`, free plan. |
 
 Do not fill this table with guesses. Leave it blank until the owner checks the console.
 

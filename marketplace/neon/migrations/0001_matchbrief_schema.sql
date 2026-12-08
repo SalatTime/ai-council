@@ -1635,7 +1635,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = matchbrief, pg_temp
-as $
+as $$
 declare
   v_uid text := matchbrief.require_admin();
   v_messages jsonb;
@@ -1658,14 +1658,14 @@ begin
   ) m;
   return v_messages;
 end;
-$;
+$$;
 
 create or replace function matchbrief.admin_resolve_contact_message(p_message_id uuid, p_status text)
 returns jsonb
 language plpgsql
 security definer
 set search_path = matchbrief, pg_temp
-as $
+as $$
 declare
   v_uid text := matchbrief.require_admin();
   v_message matchbrief.contact_messages%rowtype;
@@ -1687,7 +1687,7 @@ begin
   );
   return jsonb_build_object('ok', true, 'id', v_message.id, 'status', v_message.status);
 end;
-$;
+$$;
 
 create or replace function matchbrief.admin_set_provider_status(p_provider_id uuid, p_status text)
 returns jsonb

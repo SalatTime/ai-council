@@ -17,6 +17,8 @@ test("accepts loopback and private endpoints but rejects public model APIs", () 
   assert.equal(normalizeLocalEndpoint("http://ollama.local:11434").addressSpace, "local");
   assert.throws(() => normalizeLocalEndpoint("https://api.example.com"), /LOCAL_ENDPOINT_REQUIRED/);
   assert.throws(() => normalizeLocalEndpoint("http://8.8.8.8:11434"), /LOCAL_ENDPOINT_REQUIRED/);
+  assert.throws(() => normalizeLocalEndpoint("http://169.254.169.254"), /LOCAL_ENDPOINT_REQUIRED/);
+  assert.throws(() => normalizeLocalEndpoint("http://[fe80::1]"), /LOCAL_ENDPOINT_REQUIRED/);
   assert.throws(() => normalizeLocalEndpoint("http://localhost.evil.example:11434"), /LOCAL_ENDPOINT_REQUIRED/);
   assert.throws(() => normalizeLocalEndpoint("file:///tmp/model"), /LOCAL_ENDPOINT_INVALID/);
   assert.throws(() => normalizeLocalEndpoint("http://user:pass@localhost:11434"), /LOCAL_ENDPOINT_INVALID/);
@@ -35,6 +37,8 @@ test("lists local models through the local-network browser boundary without cred
           data: [
             { id: "qwen3:8b", owned_by: "library" },
             { id: "llama3.2:3b", owned_by: "library" },
+            { id: "gemma4:cloud", owned_by: "ollama" },
+            { id: "deepseek-v3:32b-cloud", owned_by: "cloud" },
           ],
         }),
       };
@@ -44,6 +48,7 @@ test("lists local models through the local-network browser boundary without cred
   const models = await client.listModels();
 
   assert.deepEqual(models.map((model) => model.id), ["qwen3:8b", "llama3.2:3b"]);
+  assert.equal(models.some((model) => /cloud/i.test(model.id)), false);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].url, "http://127.0.0.1:11434/v1/models");
   assert.equal(requests[0].options.method, "GET");
@@ -156,6 +161,26 @@ test("rejects empty or oversized prompts before invoking the local model", async
   await assert.rejects(
     runCouncilStages({ client, model: "qwen3:8b", prompt: "س".repeat(8001) }),
     /PROMPT_TOO_LARGE/,
+  );
+  assert.equal(calls, 0);
+});
+
+test("cloud model identifiers are rejected before any local completion request", async () => {
+  let calls = 0;
+  const client = new LocalModelClient({
+    endpoint: "http://127.0.0.1:11434",
+    fetchImpl: async () => {
+      calls += 1;
+      throw new Error("Unexpected request");
+    },
+  });
+
+  await assert.rejects(
+    client.complete({
+      model: "gemma4:cloud",
+      messages: [{ role: "user", content: "hello" }],
+    }),
+    /LOCAL_ENGINE_CLOUD_MODEL_BLOCKED/,
   );
   assert.equal(calls, 0);
 });

@@ -88,6 +88,15 @@ export function renderLayout({ active = "", session = null, mode = "demo", statu
           ]),
         ]),
       );
+    } else if (environment === "auth-only") {
+      bannerRegion.append(
+        el("div", { class: "setup-banner", role: "status", "data-environment": "auth-only" }, [
+          el("div", {
+            class: "container",
+            text: "Neon Auth is reachable. Database access is verified when you sign in or perform a permitted action; nothing has been read from or written to the database yet.",
+          }),
+        ]),
+      );
     } else if (mode === "neon") {
       bannerRegion.append(
         el("div", { class: "setup-banner", role: "status", "data-environment": "live" }, [

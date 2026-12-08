@@ -29,9 +29,9 @@ npm run marketplace:build:functions
 | Neon client modules against the real RPCs in PGlite (anonymous access, signup/OTP, buyer brief, provider feed, intro approval, cross-user denial) | `neon-e2e.test.js` |
 | Neon auth/data adapters and error mapping | `neon-auth.test.js`, `neon-data.test.js`, `neon-store.test.js` |
 | Migration, RLS, grants and RPC contracts in PGlite | `neon-schema.test.js` |
-| Startup config validation, environment states, public-config guard, match summary | `client-config.test.js` |
+| Startup config validation, environment states, public-config guard, Neon host allowlist (arbitrary hosts, lookalike suffixes, swapped services, cross-endpoint ids, bad schemes), no-request proof, match summary | `client-config.test.js` |
 | `search_path`, grants, RLS policies, hostile RPC arguments, admin escalation, direct table writes | `neon-security.test.js` |
-| Operator/identifier/value allowlists, PostgREST quoting (`in.(%22…)`, `\"`/`\\` escapes), scalar literal semantics and fail-closed filter values | `neon-query-guard.test.js` |
+| Operator/identifier/value allowlists, PostgREST quoting (`in.(%22…)`, `\"`/`\\` escapes), exact emitted URLs per reserved character, scalar literal semantics, type and non-finite rejection, fail-closed filter values | `neon-query-guard.test.js` |
 | Auth transport: JWT capture from `set-auth-jwt`, in-memory storage, refresh near expiry, 401/sign-out clearing, bearer-only Data API calls | `neon-auth-transport.test.js` |
 
 ## What the tests deliberately do not do

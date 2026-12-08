@@ -318,6 +318,114 @@ test("a rejected query maps to a safe application error", () => {
   assert.equal(mapped.errors[0].message, "The request was rejected before it was sent.");
 });
 
+test("every reserved character emits an exact, documented URL in a list value", async () => {
+  // Each expectation is the exact bytes on the wire. PostgREST reserved
+  // characters ( , . : * ( ) ) plus the quote/backslash escapes and the
+  // URL-significant & = # + % all keep their meaning.
+  const cases = [
+    ["comma", { in: ["a,b"] }, "name=in.(%22a%2Cb%22)"],
+    ["dot", { in: ["a.b"] }, "name=in.(%22a.b%22)"],
+    ["colon", { in: ["a:b"] }, "name=in.(%22a%3Ab%22)"],
+    ["asterisk", { in: ["a*b"] }, "name=in.(%22a*b%22)"],
+    ["open parenthesis", { in: ["a(b"] }, "name=in.(%22a(b%22)"],
+    ["close parenthesis", { in: ["a)b"] }, "name=in.(%22a)b%22)"],
+    ["double quote", { in: ['a"b'] }, "name=in.(%22a%5C%22b%22)"],
+    ["backslash", { in: ["a\\b"] }, "name=in.(%22a%5C%5Cb%22)"],
+    // URL-significant, not grammar-significant: percent-encoding alone is the
+    // correct and sufficient treatment, and the element needs no quotes.
+    ["ampersand", { in: ["a&b"] }, "name=in.(a%26b)"],
+    ["equals", { in: ["a=b"] }, "name=in.(a%3Db)"],
+    ["hash", { in: ["a#b"] }, "name=in.(a%23b)"],
+    ["plus", { in: ["a+b"] }, "name=in.(a%2Bb)"],
+    ["percent", { in: ["a%b"] }, "name=in.(a%25b)"],
+    ["space", { in: ["a b"] }, "name=in.(a%20b)"],
+    ["empty string", { in: [""] }, "name=in.(%22%22)"],
+    ["plain value", { in: ["ab"] }, "name=in.(ab)"],
+    ["number", { in: [1] }, "name=in.(1)"],
+    ["two values", { in: ["a,b", "c"] }, "name=in.(%22a%2Cb%22,c)"],
+  ];
+
+  for (const [label, filter, expected] of cases) {
+    const { rawQuery, query } = await sendOne((data) => data.select("providers", { filters: { name: filter } }));
+    assert.equal(rawQuery, `select=*&${expected}`, label);
+    assert.equal(rawQuery.split("&").length, 2, `${label}: a value cannot add a parameter`);
+    assert.deepEqual(parseFilterValue(filterPart(rawQuery, "name").slice(5)).value, filter.in.map(String), `${label}: grammar`);
+    assert.ok(query.length > 0);
+  }
+});
+
+test("scalar values stay literal and never gain grammar quotes", async () => {
+  const cases = [
+    ["comma", { eq: "a,b" }, "name=eq.a%2Cb"],
+    ["ampersand", { eq: "a&b" }, "name=eq.a%26b"],
+    ["equals", { eq: "a=b" }, "name=eq.a%3Db"],
+    ["hash", { eq: "a#b" }, "name=eq.a%23b"],
+    ["plus", { eq: "a+b" }, "name=eq.a%2Bb"],
+    ["percent", { eq: "a%b" }, "name=eq.a%25b"],
+    ["space", { eq: "a b" }, "name=eq.a%20b"],
+    ["double quote", { eq: 'a"b' }, "name=eq.a%22b"],
+    ["backslash", { eq: "a\\b" }, "name=eq.a%5Cb"],
+    ["parentheses", { eq: "a(b)c" }, "name=eq.a(b)c"],
+    ["dot", { eq: "a.b" }, "name=eq.a.b"],
+    ["colon", { eq: "a:b" }, "name=eq.a%3Ab"],
+    ["asterisk", { eq: "a*b" }, "name=eq.a*b"],
+    ["like wildcard", { like: "*MS*" }, "name=like.*MS*"],
+    ["ilike wildcard", { ilike: "*studio*" }, "name=ilike.*studio*"],
+  ];
+
+  for (const [label, filter, expected] of cases) {
+    const { rawQuery, query } = await sendOne((data) => data.select("providers", { filters: { name: filter } }));
+    assert.equal(rawQuery, `select=*&${expected}`, label);
+    assert.equal(rawQuery.split("&").length, 2, `${label}: a value cannot add a parameter`);
+    assert.equal(query.includes('=eq."'), false, `${label}: no grammar quotes on a scalar`);
+    const operator = Object.keys(filter)[0];
+    const parsed = parseFilterValue(filterPart(rawQuery, "name").slice("name=".length));
+    assert.equal(parsed.op, operator, label);
+    assert.equal(parsed.value, filter[operator], `${label}: the value is unchanged`);
+  }
+});
+
+test("non-finite numbers and non-literal types are rejected before any request", async () => {
+  await rejectsBeforeSending((data) => data.select("providers", { filters: { name: { eq: NaN } } }));
+  await rejectsBeforeSending((data) => data.select("providers", { filters: { name: { eq: Infinity } } }));
+  await rejectsBeforeSending((data) => data.select("providers", { filters: { name: { eq: -Infinity } } }));
+  await rejectsBeforeSending((data) => data.select("providers", { filters: { name: { eq: () => "x" } } }));
+  await rejectsBeforeSending((data) => data.select("providers", { filters: { name: { eq: Symbol("x") } } }));
+  await rejectsBeforeSending((data) => data.select("providers", { filters: { name: { in: [NaN] } } }));
+  await rejectsBeforeSending((data) => data.select("providers", { filters: { name: { in: [Infinity] } } }));
+  await rejectsBeforeSending((data) => data.select("providers", { filters: { name: { in: [() => "x"] } } }));
+
+  // bigint and finite numbers are legitimate literals
+  const { rawQuery } = await sendOne((data) => data.select("providers", { filters: { rank: { in: [1n, 2] }, score: { gte: 1.5 } } }));
+  assert.match(rawQuery, /rank=in\.\(1,2\)/);
+  assert.match(rawQuery, /score=gte\.1\.5/);
+});
+
+test("is accepts the documented trilean values only", async () => {
+  const { rawQuery } = await sendOne((data) =>
+    data.select("providers", { filters: { a: { is: null }, b: { is: true }, c: { is: false }, d: { is: "unknown" } } }),
+  );
+  assert.match(rawQuery, /a=is\.null/);
+  assert.match(rawQuery, /b=is\.true/);
+  assert.match(rawQuery, /c=is\.false/);
+  assert.match(rawQuery, /d=is\.unknown/);
+  await rejectsBeforeSending((data) => data.select("providers", { filters: { a: { is: 1 } } }));
+  await rejectsBeforeSending((data) => data.select("providers", { filters: { a: { is: "" } } }));
+});
+
+test("RPC arguments stay JSON literals and never leak into the URL", async () => {
+  const { calls, fetchImpl } = fakeFetch();
+  const data = client(fetchImpl);
+  const args = { p_brief: { title: "a,b&c=d#e", notes: "'; drop table matchbrief.profiles; --" }, p_contact: { name: 'x"y\\z' } };
+  await data.rpc("create_buyer_request", args);
+
+  assert.equal(calls[0].url, `${DATA_URL}/rpc/create_buyer_request`, "no query string on an RPC call");
+  assert.equal(calls[0].init.headers["Content-Type"], "application/json");
+  assert.equal(calls[0].init.headers["Content-Profile"], "matchbrief");
+  assert.equal(calls[0].init.body, JSON.stringify(args), "the body is the JSON encoding, byte for byte");
+  assert.deepEqual(JSON.parse(calls[0].init.body), args);
+});
+
 test("the parser replica itself follows the documented grammar", () => {
   assert.deepEqual(parseList('("Hebdon,John","Williams,Mary")'), ["Hebdon,John", "Williams,Mary"]);
   assert.deepEqual(parseList('("Quote:\\"","Backslash:\\\\")'), ['Quote:"', "Backslash:\\"]);

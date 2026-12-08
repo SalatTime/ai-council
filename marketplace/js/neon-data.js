@@ -96,24 +96,35 @@ function assertOrder(order) {
   return parts.join(",");
 }
 
+// Only these types have a PostgREST literal representation we are willing to
+// emit. Everything else (object, function, symbol, undefined, NaN, Infinity)
+// is a caller bug, and guessing a representation would silently change the
+// filter, so it fails closed before the request is built.
+const LITERAL_TYPES = new Set(["string", "number", "boolean", "bigint"]);
+
+function literalText(value, label) {
+  const type = typeof value;
+  if (!LITERAL_TYPES.has(type)) {
+    throw queryError(`${label} must be a string, number, boolean or bigint.`);
+  }
+  if (type === "number" && !Number.isFinite(value)) {
+    throw queryError(`${label} must be a finite number.`);
+  }
+  return String(value);
+}
+
 function encodeScalarValue(value) {
   if (value === null) {
     throw queryError('A null filter value needs the "is" operator, for example { is: null }.');
   }
-  if (typeof value === "object") {
-    throw queryError("A scalar filter value must be a string, number or boolean.");
-  }
-  return encodeURIComponent(String(value));
+  return encodeURIComponent(literalText(value, "A scalar filter value"));
 }
 
 function encodeListElement(value) {
   if (value === null || value === undefined) {
     throw queryError('null inside an "in" list is unsupported. Use { is: null } for a null comparison.');
   }
-  if (typeof value === "object") {
-    throw queryError('An "in" list accepts only strings, numbers and booleans.');
-  }
-  const text = String(value);
+  const text = literalText(value, 'An "in" list value');
   if (text !== "" && !LIST_RESERVED.test(text)) return encodeURIComponent(text);
   const escaped = text.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   return `%22${encodeURIComponent(escaped)}%22`;

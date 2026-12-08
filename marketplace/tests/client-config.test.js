@@ -5,7 +5,9 @@ import {
   assertProductionSafe,
   describeEnvironment,
   findPublicConfigSecrets,
+  isNeonConfigured,
   mergeConfig,
+  parseNeonPublicUrl,
   validatePublicConfig,
 } from "../js/config.js";
 import { createServices } from "../js/services.js";
@@ -91,11 +93,113 @@ test("public URLs with credentials or query strings are rejected", () => {
   }
 });
 
+test("arbitrary https hosts are refused: credentials must only go to a Neon-managed endpoint", () => {
+  const arbitrary = {
+    mode: "neon",
+    neon: { authUrl: "https://evil.example/auth", dataApiUrl: "https://evil.example/rest/v1" },
+  };
+  const result = validatePublicConfig(arbitrary);
+  assert.equal(result.ok, false, "both URLs being valid https URLs is not enough");
+  assert.match(result.problems.join(" "), /NEON_AUTH_URL must be a Neon-managed Auth endpoint/);
+  assert.match(result.problems.join(" "), /NEON_DATA_API_URL must be a Neon-managed Data API endpoint/);
+  assert.equal(isNeonConfigured(arbitrary), false);
+});
+
+test("lookalike host suffixes never pass the endpoint check", () => {
+  for (const [authUrl, dataApiUrl] of [
+    ["https://ep-x.neonauth.attacker.example/auth", "https://ep-x.apirest.attacker.example/rest/v1"],
+    ["https://ep-x.neonauth.neon.tech.attacker.example/auth", "https://ep-x.apirest.neon.tech.attacker.example/rest/v1"],
+    ["https://ep-x.neonauth.attacker.example.neon.tech.attacker.example/auth", "https://ep-x.apirest.attacker.example/rest/v1"],
+    ["https://neonauth.neon.tech.attacker.example/auth", "https://apirest.neon.tech.attacker.example/rest/v1"],
+  ]) {
+    assert.equal(validatePublicConfig({ mode: "neon", neon: { authUrl, dataApiUrl } }).ok, false, authUrl);
+  }
+});
+
+test("each URL must use the host label for its own role", () => {
+  const swapped = {
+    mode: "neon",
+    neon: {
+      authUrl: "https://ep-lucky-shape-bhptx11e.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1",
+      dataApiUrl: "https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth",
+    },
+  };
+  const problems = validatePublicConfig(swapped).problems.join(" ");
+  assert.match(problems, /NEON_AUTH_URL must use the neonauth host label/);
+  assert.match(problems, /NEON_DATA_API_URL must use the apirest host label/);
+  assert.equal(isNeonConfigured(swapped), false);
+});
+
+test("cross-endpoint ids, bad schemes, userinfo, queries and fragments are refused", () => {
+  const cases = [
+    ["https://ep-a.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth", "https://ep-b.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1", /different Neon endpoints/],
+    ["http://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth", STAGING.neon.dataApiUrl, /NEON_AUTH_URL/],
+    ["https://user:pass@ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth", STAGING.neon.dataApiUrl, /NEON_AUTH_URL/],
+    ["https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth?token=1", STAGING.neon.dataApiUrl, /NEON_AUTH_URL/],
+    ["https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth#frag", STAGING.neon.dataApiUrl, /NEON_AUTH_URL/],
+    [STAGING.neon.authUrl, "javascript:alert(1)", /NEON_DATA_API_URL/],
+    [STAGING.neon.authUrl, "https://ep-lucky-shape-bhptx11e.apirest.c-10.eu-central-1.aws.neon.tech.attacker.example/x/rest/v1", /NEON_DATA_API_URL/],
+  ];
+  for (const [authUrl, dataApiUrl, expected] of cases) {
+    const result = validatePublicConfig({ mode: "neon", neon: { authUrl, dataApiUrl } });
+    assert.equal(result.ok, false, `${authUrl} / ${dataApiUrl}`);
+    assert.match(result.problems.join(" "), expected);
+  }
+});
+
+test("a known staging-shaped endpoint pair is accepted", () => {
+  assert.deepEqual(validatePublicConfig(STAGING), { ok: true, problems: [] });
+  assert.equal(isNeonConfigured(STAGING), true);
+  const parsed = parseNeonPublicUrl(STAGING.neon.authUrl);
+  assert.equal(parsed.endpointId, "ep-lucky-shape-bhptx11e");
+  assert.equal(parsed.service, "neonauth");
+  assert.equal(parseNeonPublicUrl(STAGING.neon.dataApiUrl).service, "apirest");
+});
+
+test("no request leaves the browser for a rejected host", async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+  };
+  await assert.rejects(
+    () =>
+      createServices({
+        overrides: { mode: "neon", neon: { authUrl: "https://evil.example/auth", dataApiUrl: "https://evil.example/rest/v1" } },
+        fetchImpl,
+      }),
+    /Neon-managed/,
+  );
+  assert.deepEqual(calls, [], "the password and JWT endpoints must never be contacted");
+
+  const environment = describeEnvironment(mergeConfig({
+    mode: "neon",
+    neon: { authUrl: "https://ep-x.neonauth.attacker.example/auth", dataApiUrl: "https://ep-x.apirest.attacker.example/rest/v1" },
+  }));
+  assert.equal(environment.state, "misconfigured");
+});
+
 test("services refuse to start from a credential-bearing public config", async () => {
   await assert.rejects(
     () => createServices({ overrides: { mode: "neon", neon: { ...STAGING.neon, serviceKey: "nope" } } }),
     /credential/i,
   );
+});
+
+test("a reachable Auth endpoint alone never claims the database is connected", () => {
+  const authOnly = describeEnvironment(mergeConfig(STAGING), { reachable: true, databaseVerified: false });
+  assert.equal(authOnly.state, "auth-only");
+  assert.match(authOnly.message, /Neon Auth is reachable/i);
+  assert.match(authOnly.message, /verified when you sign in or perform a permitted action/i);
+  assert.doesNotMatch(authOnly.message, /stored in the database/i);
+  assert.doesNotMatch(authOnly.message, /Neon staging is connected/i);
+
+  const verified = describeEnvironment(mergeConfig(STAGING), { reachable: true, databaseVerified: true });
+  assert.equal(verified.state, "live");
+  assert.match(verified.message, /stored in the database/i);
+
+  const unreachable = describeEnvironment(mergeConfig(STAGING), { reachable: false, databaseVerified: false });
+  assert.equal(unreachable.state, "unreachable");
 });
 
 test("an unreachable configured backend is reported instead of a live banner", () => {

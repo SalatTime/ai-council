@@ -24,6 +24,40 @@ password, a real customer contact or a real account. See
 Environment B/C use provider-managed authentication. No password is hashed,
 stored or compared by this repository's code.
 
+## Configuration host allowlist
+
+Two public URLs decide where the browser sends credentials: `neon.authUrl`
+receives the user's email, password and session cookie, and `neon.dataApiUrl`
+receives the session JWT. Both are therefore restricted to Neon-managed
+hostnames, not merely to "a clean https URL".
+
+Accepted shape:
+
+```text
+https://ep-<endpoint-id>.neonauth.<labels>.neon.tech/<path>   (authUrl)
+https://ep-<endpoint-id>.apirest.<labels>.neon.tech/<path>    (dataApiUrl)
+```
+
+Enforced by `parseNeonPublicUrl()` and `validatePublicConfig()`:
+
+- scheme must be `https`, with no username, password, query string or fragment;
+- every host label must be a valid DNS label, and the host must end at
+  `.neon.tech` (anchored), so `ep-x.neonauth.attacker.example` and
+  `ep-x.neonauth.neon.tech.attacker.example` are refused;
+- the first label must start with `ep-`, the second label must be exactly
+  `neonauth` for the Auth URL and `apirest` for the Data API URL;
+- both URLs must carry the same endpoint id, so one branch cannot be mixed with
+  another.
+
+A rejected configuration raises a "Configuration blocked" state and
+`createServices()` throws before any client is constructed, so no password, OTP
+or JWT request is ever sent to the rejected host.
+
+Uncertainty: Neon documents custom **origins** for CORS, not custom API
+**hostnames**. No custom hostname is accepted today. If Neon publishes one, it
+must be added as an explicit allowlist entry with its own tests, never as
+"any https URL".
+
 ## Identity and sessions (Neon Managed Auth / Better Auth)
 
 Verified from the child-branch Auth configuration and the client adapter:
@@ -157,6 +191,25 @@ Concretely:
 - The raw `request()` helper is internal. The client exposes only the validated
   `rpc`, `select`, `insert`, `update` and `remove` methods.
 
+Two character classes are deliberately treated differently, because quoting the
+wrong one is as wrong as quoting none:
+
+| Class | Characters | Treatment |
+| --- | --- | --- |
+| Grammar reserved | `,` `.` `:` `*` `(` `)` | quoted in `in.(...)` items; literal and unquoted in scalars |
+| Quote and backslash | `"` `\` | escaped inside the quotes (`\"`, `\\`); percent-encoded in scalars |
+| URL-significant only | `&` `=` `#` `+` `%`, space, non-ASCII | percent-encoded only, never quoted: they are not list delimiters, and the query string is split before decoding |
+
+Version note: the parser definitions (`pSingleVal`, `pListVal`, `pListElement`,
+`pQuotedValue`) are byte-identical in PostgREST v11.2.1 and v12.2.3, and the
+reserved-character rule is documented in the v16 URL grammar. The behaviour
+above is therefore stable across every version this project could target.
+
+Value types: only `string`, finite `number`, `boolean` and `bigint` are emitted.
+`NaN`, `Infinity`, functions, symbols, plain objects and arrays are rejected
+before the request is built, because any fallback representation would silently
+change what the filter means.
+
 ## Auth transport review (read-only)
 
 Flow implemented in `marketplace/js/neon-auth.js`:
@@ -228,6 +281,7 @@ prompts. The forms warn users not to submit secrets.
 | --- | --- |
 | No backend configured | Labelled demo sandbox only; no remote writes. |
 | Backend configured but unreachable | "Backend unavailable" banner; no demo fallback; no write. |
+| Auth reachable but the Data API never contacted (guest `401`) | "Neon Auth reachable" banner; no claim that data is stored. |
 | Public config incomplete, mixed or credential-bearing | "Configuration blocked"; the page stops before connecting. |
 | Invalid or expired session | Protected pages redirect to sign-in; calls fail with `AUTH_REQUIRED`. |
 | Email not verified | Sign-up stops at the OTP step; no profile write. |

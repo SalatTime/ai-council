@@ -9,17 +9,17 @@ create or replace function auth.user_id()
 returns text
 language sql
 stable
-as $
+as $$
   select nullif(nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'sub', '');
-$;
+$$;
 
 create or replace function auth.jwt()
 returns jsonb
 language sql
 stable
-as $
+as $$
   select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb);
-$;
+$$;
 `;
 
 export async function createTestDatabase() {

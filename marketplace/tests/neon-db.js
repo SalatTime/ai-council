@@ -9,9 +9,17 @@ create or replace function auth.user_id()
 returns text
 language sql
 stable
-as $$
+as $
   select nullif(nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'sub', '');
-$$;
+$;
+
+create or replace function auth.jwt()
+returns jsonb
+language sql
+stable
+as $
+  select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb);
+$;
 `;
 
 export async function createTestDatabase() {
@@ -28,16 +36,17 @@ export async function createTestDatabase() {
     db,
     async asUser(userId) {
       await reset();
-      await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: userId })]);
+      await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: userId, role: "authenticated" })]);
       await db.exec("set role authenticated;");
     },
     async asAnon() {
       await reset();
-      await db.query("select set_config('request.jwt.claims', '', false)");
+      await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ role: "anon" })]);
       await db.exec("set role anon;");
     },
     async asOwner() {
       await reset();
+      await db.query("select set_config('request.jwt.claims', '', false)");
     },
     async close() {
       await db.close();

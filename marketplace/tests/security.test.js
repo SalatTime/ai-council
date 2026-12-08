@@ -102,7 +102,7 @@ test(".env.example contains only blank placeholders", async () => {
     if (!line || line.trim().startsWith("#")) continue;
     const [key, ...valueParts] = line.split("=");
     const value = valueParts.join("=").trim();
-    if (["APPWRITE_ENDPOINT", "APPWRITE_PROJECT_ID", "APPWRITE_API_KEY", "MATCHBRIEF_PROVISION_ACK"].includes(key.trim())) {
+    if (["APPWRITE_ENDPOINT", "APPWRITE_PROJECT_ID", "APPWRITE_API_KEY", "DATABASE_URL", "NEON_API_KEY", "NEON_DATA_API_URL", "MATCHBRIEF_PROVISION_ACK"].includes(key.trim())) {
       assert.equal(value, "", `${key} must be blank in the example`);
     }
   }
@@ -125,4 +125,60 @@ test("buyer draft storage excludes contact fields", async () => {
   assert.doesNotMatch(draftBlock, /contactEmail/);
   assert.doesNotMatch(draftBlock, /contactPhone/);
   assert.doesNotMatch(draftBlock, /contactName/);
+});
+
+test("browser code never contains database connection secrets", async () => {
+  for (const file of jsFiles) {
+    const text = await readFile(file, "utf8");
+    assert.doesNotMatch(text, /DATABASE_URL/, file.pathname);
+    assert.doesNotMatch(text, /NEON_API_KEY/, file.pathname);
+    assert.doesNotMatch(text, /PGPASSWORD/, file.pathname);
+    assert.doesNotMatch(text, /postgres(ql)?:\/\//i, file.pathname);
+  }
+});
+
+test("browser modules do not import bare npm packages or deprecated Neon scopes", async () => {
+  for (const file of jsFiles) {
+    const text = await readFile(file, "utf8");
+    assert.doesNotMatch(text, /from\s+["']@neon\//, file.pathname);
+    assert.doesNotMatch(text, /from\s+["']@neondatabase\//, file.pathname);
+    assert.doesNotMatch(text, /from\s+["']@electric-sql\//, file.pathname);
+  }
+  const pkg = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8"));
+  for (const scope of ["@neondatabase/neon-js", "@neondatabase/auth"]) {
+    assert.equal(Boolean(pkg.dependencies?.[scope] || pkg.devDependencies?.[scope]), false, `${scope} is deprecated`);
+  }
+});
+
+test("CSP keeps scripts self-hosted and allows only Neon for API calls", async () => {
+  const headers = await readFile(new URL("../_headers", import.meta.url), "utf8");
+  assert.match(headers, /Content-Security-Policy:/);
+  assert.match(headers, /script-src 'self'/);
+  assert.match(headers, /object-src 'none'/);
+  assert.match(headers, /frame-ancestors 'none'/);
+  assert.match(headers, /connect-src 'self' https:\/\/\*\.neon\.tech/);
+  assert.doesNotMatch(headers, /unsafe-eval/);
+  assert.match(headers, /X-Content-Type-Options: nosniff/);
+  assert.match(headers, /X-Frame-Options: DENY/);
+});
+
+test("auth pages expose email OTP verification and a visible pilot label", async () => {
+  const signUp = await readFile(new URL("../sign-up.html", import.meta.url), "utf8");
+  const signIn = await readFile(new URL("../sign-in.html", import.meta.url), "utf8");
+  for (const page of [signUp, signIn]) {
+    assert.match(page, /autocomplete="one-time-code"/);
+    assert.match(page, /verify/i);
+  }
+  const layout = await readFile(new URL("../js/layout.js", import.meta.url), "utf8");
+  assert.match(layout, /Pilot preview/);
+  assert.match(layout, /payments are disabled/i);
+  assert.match(layout, /Demo data/);
+});
+
+test("no placeholder support mailbox is presented as a working contact route", async () => {
+  for (const file of sourceFiles) {
+    const text = await readFile(file, "utf8");
+    assert.doesNotMatch(text, /support@matchbrief\.example/i, file.pathname);
+    assert.doesNotMatch(text, /mailto:support@/i, file.pathname);
+  }
 });

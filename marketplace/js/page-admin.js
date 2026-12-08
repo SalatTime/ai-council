@@ -19,7 +19,7 @@ if (authorized) {
       alertRegion.replaceChildren(alertBox({
         variant: "warning",
         title: "Connected moderation is disabled",
-        message: "The protected moderation function is not enabled. Admin actions fail closed until the Appwrite free-tier function quota and permissions are verified.",
+        message: "The protected moderation function is not available. Admin actions fail closed unless the account has the database-owned admin flag.",
       }));
     }
   } else {
@@ -110,6 +110,41 @@ if (authorized) {
     ]);
   }
 
+  function supportMessageCard(message) {
+    const actions = createEl("div", { class: "actions" });
+    if (message.status !== "resolved") {
+      if (message.status === "new") {
+        const reviewing = createEl("button", { class: "btn btn-ghost btn-sm", type: "button", text: "Mark reviewing" });
+        reviewing.addEventListener("click", async () => {
+          const result = await services.store.adminResolveContactMessage(idOf(message), "reviewing");
+          if (!result.ok) return toast(result.errors?.[0]?.message || "The support message could not be updated.");
+          toast("Message marked as reviewing.");
+          refresh();
+        });
+        actions.append(reviewing);
+      }
+      const resolve = createEl("button", { class: "btn btn-primary btn-sm", type: "button", text: "Resolve" });
+      resolve.addEventListener("click", async () => {
+        const result = await services.store.adminResolveContactMessage(idOf(message), "resolved");
+        if (!result.ok) return toast(result.errors?.[0]?.message || "The support message could not be resolved.");
+        toast("Support message resolved.");
+        refresh();
+      });
+      actions.append(resolve);
+    }
+    return createEl("article", { class: "list-item" }, [
+      createEl("div", { style: "min-width:0" }, [
+        createEl("div", { class: "row" }, [
+          createEl("h4", { text: message.topic || "Support message" }),
+          createEl("span", { class: `badge ${message.status === "new" ? "badge-amber" : "badge-plain"}`, text: message.status || "new" }),
+        ]),
+        createEl("p", { text: message.message || "" }),
+        createEl("p", { class: "tiny muted", text: `${message.name || "Unknown"} · ${message.email || "No email"} · ${formatDate(message.createdAt, { withTime: true })}` }),
+      ]),
+      actions,
+    ]);
+  }
+
   function setupTabs() {
     const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
     tabs.forEach((tab) => {
@@ -142,6 +177,9 @@ if (authorized) {
       createEl("td", { text: `${event.targetType || ""} ${event.targetId || ""}`.trim() }),
       createEl("td", { text: event.detail || "" }),
     ])));
+    const supportMessages = data.contactMessages || [];
+    document.getElementById("support-messages").replaceChildren(...supportMessages.map(supportMessageCard));
+    document.getElementById("support-empty").hidden = supportMessages.length !== 0;
   }
 
   function init() {

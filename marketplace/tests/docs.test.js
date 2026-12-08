@@ -15,6 +15,7 @@ const docs = [
   "PAYMENTS_BLOCKER_AR.md",
   "TESTING.md",
   "APPWRITE_SCHEMA.md",
+  "NEON_STAGING.md",
 ];
 
 const contents = new Map();
@@ -49,7 +50,7 @@ test("documentation describes the privacy boundary and fail-closed design", () =
 
 test("deployment notes state that nothing was deployed or purchased", () => {
   const deployment = contents.get("DEPLOYMENT.md");
-  assert.match(deployment, /Status: not deployed/i);
+  assert.match(deployment, /Status: Neon staging prepared, not launched/i);
   assert.match(deployment, /no domain was purchased/i);
   assert.match(deployment, /no paid hosting/i);
   assert.match(deployment, /Do not add MatchBrief collections to it/i);
@@ -58,9 +59,19 @@ test("deployment notes state that nothing was deployed or purchased", () => {
   assert.match(arabic, /لم يتم النشر/);
 });
 
+test("Neon runbook documents the exact trusted origin and server-only secrets", () => {
+  const neon = contents.get("NEON_STAGING.md");
+  assert.match(neon, /https:\/\/matchbrief-pilot\.onrender\.com/);
+  assert.match(neon, /https:\/\/aivendormap-preview\.onrender\.com/);
+  assert.match(neon, /Do not use a wildcard/i);
+  assert.match(neon, /DATABASE_URL/);
+  assert.match(neon, /server-only/i);
+  assert.match(neon, /does \*\*not\*\* change the remote Neon configuration/i);
+});
+
 test("free-tier notes require verification and forbid paid fallback", () => {
   const quotas = contents.get("FREE_TIER_QUOTAS.md");
-  assert.match(quotas, /Verify it in the Appwrite console/i);
+  assert.match(quotas, /Verify these values in the Neon console/i);
   assert.match(quotas, /No paid upgrade/i);
   assert.match(quotas, /Do not fill this table with guesses/i);
   const arabic = contents.get("FREE_TIER_QUOTAS_AR.md");

@@ -41,13 +41,14 @@ test("contact fields are stripped from public request records", () => {
   assert.equal(stripContactFields(record).contactEmail, undefined);
 });
 
-test("provider opportunity view hides contact until a buyer-approved share exists", () => {
+test("provider opportunity view hides contact and raw free-text until a buyer-approved share exists", () => {
+  const piiSummary = "Acme Robotics Ltd. Contact Jane Doe at jane@acme.example or +44 20 7946 0000. https://acme.example/secret";
   const opportunity = {
     id: "opp_1",
     requestId: "req_1",
     providerUserId: "provider_1",
     buyerUserId: "buyer_1",
-    brief: { projectTitle: "A project" },
+    brief: { projectTitle: "Acme Robotics Ltd confidential launch", projectSummary: piiSummary },
     score: 90,
     reasons: ["Category match"],
     status: "new",
@@ -58,6 +59,13 @@ test("provider opportunity view hides contact until a buyer-approved share exist
   assert.equal(locked.buyerUserId, undefined);
   assert.equal(locked.providerUserId, undefined);
   assert.equal(locked.contactEmail, undefined);
+  assert.equal(locked.brief.projectTitle, undefined);
+  assert.equal(locked.brief.projectSummary, undefined);
+  assert.equal(JSON.stringify(locked).includes("Acme Robotics"), false);
+  assert.equal(JSON.stringify(locked).includes("Jane Doe"), false);
+  assert.equal(JSON.stringify(locked).includes("jane@acme.example"), false);
+  assert.equal(JSON.stringify(locked).includes("+44 20 7946 0000"), false);
+  assert.equal(JSON.stringify(locked).includes("https://acme.example/secret"), false);
 
   const approved = toProviderOpportunityView(opportunity, {
     approvedAt: "2026-12-08T10:00:00.000Z",

@@ -7,7 +7,7 @@
   <meta name="description" content="How MatchBrief handles buyer and provider data: what is collected, why, when contact details are shared, retention, processors and your rights.">
   <meta name="theme-color" content="#0b1220">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="canonical" href="https://matchbrief.example/privacy.html">
+  <link rel="canonical" href="https://matchbrief-pilot.onrender.com/privacy.html">
   <meta name="robots" content="index,follow">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
@@ -66,7 +66,7 @@
           <p>Buyers explicitly consent to contact sharing when submitting a brief, but consent alone does not release contact details. A provider must first express interest in the anonymised brief, and the buyer must then approve that specific intro. The provider receives only the contact fields needed for that conversation. Providers must not use those details for unrelated marketing or resale.</p>
 
           <h2>6. Processors and transfers</h2>
-          <p>When a backend is connected, authentication, database and hosting may be provided by Appwrite or another processor named in the deployment notes. We do not send data to AI model providers for matching; the matching engine is deterministic and runs on rules. If a processor is located outside your country, the operator must put appropriate transfer safeguards in place before real personal data is processed.</p>
+          <p>The current public preview uses Neon Managed Better Auth for authentication, Neon Postgres and its Data API for storage, and Render Static Site hosting. Appwrite is not used by this MatchBrief deployment, and matching does not send buyer briefs to AI model providers; matching is deterministic. The operator must complete a jurisdiction-specific privacy review and put appropriate processor and international-transfer safeguards in place before accepting production personal data.</p>
 
           <h2>7. Retention</h2>
           <ul>
@@ -77,10 +77,10 @@
           </ul>
 
           <h2>8. Your rights</h2>
-          <p>Depending on your jurisdiction, you may have the right to access, correct, delete, restrict or object to processing, request portability, withdraw consent, or complain to a supervisory authority. Signed-in users can export their data and use the deletion control in the dashboard. You can also contact us through the <a href="contact.html">contact page</a>.</p>
+          <p>Depending on your jurisdiction, you may have the right to access, correct, delete, restrict or object to processing, request portability, withdraw consent, or complain to a supervisory authority. Signed-in users can export their MatchBrief marketplace data and use the dashboard control to delete marketplace records and their MatchBrief profile. That action signs the user out but does not delete the separate Neon Auth login identity or email record. Until automated identity deletion is available, request full login-identity removal through the <a href="contact.html">contact page</a> using the “Privacy or data request” topic; an authorised administrator will verify the request before processing it.</p>
 
           <h2>9. Security</h2>
-          <p>We use encrypted transport, least-privilege access, separate collections for contact data, role-based document permissions and a fail-closed contact unlock design. No system is perfectly secure. Report a suspected vulnerability through the <a href="security.html">security page</a>.</p>
+          <p>We use encrypted transport, least-privilege access, PostgreSQL grants, row-level security and a fail-closed contact-unlock design. No system is perfectly secure. Report a suspected vulnerability through the <a href="security.html">security page</a>.</p>
 
           <h2>10. Children</h2>
           <p>MatchBrief is a business service for adults. It is not directed to children, and we do not knowingly collect data from anyone under 18.</p>
@@ -89,7 +89,7 @@
           <p>We may update this notice. Material changes will be posted with a new version date. Where required, we will ask for consent again.</p>
 
           <h2>12. Contact</h2>
-          <p>Privacy questions: <a href="mailto:support@matchbrief.example">support@matchbrief.example</a> or the <a href="contact.html">contact page</a>.</p>
+          <p>For privacy questions or identity-deletion requests, use the <a href="contact.html">contact form</a> and select “Privacy or data request”. A direct support email is not published for this pilot.</p>
         </div>
       </div>
     </section>

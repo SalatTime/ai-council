@@ -43,18 +43,19 @@ function opportunityCard(opportunity) {
   const brief = opportunity.brief || {};
   const id = idOf(opportunity);
   const card = createEl("article", { class: "card", style: "display:grid; gap:14px" });
+  const structuredTitle = `${label(CATEGORIES, brief.category)} · ${getBudgetBand(brief.budgetBand)?.shortLabel || label(BUDGET_BANDS, brief.budgetBand)} · ${label(TIMELINES, brief.timeline)}`;
   const parts = [
     createEl("div", { class: "row-between" }, [
       createEl("div", { style: "min-width:0" }, [
         createEl("div", { class: "row" }, [
-          createEl("h3", { text: brief.projectTitle || "Anonymised buyer brief" }),
+          createEl("h3", { text: structuredTitle }),
           statusBadge(opportunity.status),
         ]),
         createEl("p", { class: "tiny muted", text: `Matched ${formatDate(opportunity.createdAt)} · relevance ${opportunity.score ?? "—"} / 100` }),
       ]),
       createEl("span", { class: "badge badge-plain", text: "Buyer identity hidden" }),
     ]),
-    createEl("p", { class: "small muted", style: "white-space:pre-line", text: brief.projectSummary || "" }),
+    createEl("p", { class: "small muted", text: "This is a structured, anonymised brief. The buyer-written title and summary stay private until the buyer approves a specific intro." }),
     createEl("div", { class: "chip-row" }, [
       createEl("span", { class: "chip chip-teal", text: label(CATEGORIES, brief.category) }),
       createEl("span", { class: "chip", text: getBudgetBand(brief.budgetBand)?.shortLabel || label(BUDGET_BANDS, brief.budgetBand) }),
@@ -230,10 +231,11 @@ function setupDataActions() {
   });
   document.getElementById("export-csv").addEventListener("click", async () => {
     const opportunities = await services.store.listProviderOpportunities();
-    const header = ["id", "projectTitle", "category", "budgetBand", "timeline", "coverage", "region", "language", "availability", "score", "status", "createdAt", "contactUnlocked"];
+    const header = ["id", "description", "category", "budgetBand", "timeline", "coverage", "region", "language", "availability", "score", "status", "createdAt", "contactUnlocked"];
     const rows = opportunities.map((opportunity) => {
       const brief = opportunity.brief || {};
-      return [idOf(opportunity), brief.projectTitle, brief.category, brief.budgetBand, brief.timeline, brief.coverage, brief.region, brief.language, brief.availability, opportunity.score, opportunity.status, opportunity.createdAt, opportunity.contactUnlocked];
+      const description = `${label(CATEGORIES, brief.category)} · ${getBudgetBand(brief.budgetBand)?.shortLabel || label(BUDGET_BANDS, brief.budgetBand)} · ${label(TIMELINES, brief.timeline)}`;
+      return [idOf(opportunity), description, brief.category, brief.budgetBand, brief.timeline, brief.coverage, brief.region, brief.language, brief.availability, opportunity.score, opportunity.status, opportunity.createdAt, opportunity.contactUnlocked];
     });
     const csv = [header, ...rows].map((row) => row.map(csvEscape).join(",")).join("\n");
     downloadFile("matchbrief-opportunities.csv", csv, "text/csv;charset=utf-8");
@@ -242,9 +244,9 @@ function setupDataActions() {
   document.getElementById("print-data").addEventListener("click", () => window.print());
   document.getElementById("delete-data").addEventListener("click", async () => {
     const ok = await confirmDialog({
-      title: "Delete your data?",
-      message: "This removes your provider-side opportunities, intros and private profile data from this account where the backend permits. Audit events may be retained for integrity. This cannot be undone.",
-      confirmLabel: "Delete my data",
+      title: "Delete marketplace data?",
+      message: "This removes your MatchBrief profile, provider opportunities, intros and linked support messages, then signs you out. Your Neon Auth login identity and email remain; request their separate removal through the Privacy contact form.",
+      confirmLabel: "Delete marketplace data",
       danger: true,
     });
     if (!ok) return;
@@ -252,11 +254,12 @@ function setupDataActions() {
       ? await services.store.deleteMyDemoData()
       : await services.store.deleteMyData();
     if (!result.ok) {
-      toast("Your data could not be deleted. Contact support.");
+      toast("Your data could not be deleted. Use the contact form if this continues.");
       return;
     }
-    toast("Your data has been deleted.");
-    refresh();
+    toast("Your MatchBrief marketplace data has been deleted.");
+    try { await services.store.signOut(); } catch { /* Data deletion must not be undone by a sign-out failure. */ }
+    window.location.assign("index.html");
   });
 }
 

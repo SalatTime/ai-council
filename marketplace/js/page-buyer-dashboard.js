@@ -249,9 +249,9 @@ function setupDataActions() {
   document.getElementById("print-data").addEventListener("click", () => window.print());
   document.getElementById("delete-data").addEventListener("click", async () => {
     const ok = await confirmDialog({
-      title: "Delete your data?",
-      message: "This removes your briefs, private contact records, matches and intro history from this account. Audit events may be retained for integrity. This cannot be undone.",
-      confirmLabel: "Delete my data",
+      title: "Delete marketplace data?",
+      message: "This removes your MatchBrief profile, briefs, private contacts, matches, intro history and linked support messages, then signs you out. Your Neon Auth login identity and email remain; request their separate removal through the Privacy contact form.",
+      confirmLabel: "Delete marketplace data",
       danger: true,
     });
     if (!ok) return;
@@ -259,11 +259,12 @@ function setupDataActions() {
       ? await services.store.deleteMyDemoData()
       : await services.store.deleteMyData();
     if (!result.ok) {
-      toast("Your data could not be deleted. Contact support.");
+      toast("Your data could not be deleted. Use the contact form if this continues.");
       return;
     }
-    toast("Your data has been deleted.");
-    refresh();
+    toast("Your MatchBrief marketplace data has been deleted.");
+    try { await services.store.signOut(); } catch { /* Data deletion must not be undone by a sign-out failure. */ }
+    window.location.assign("index.html");
   });
 }
 

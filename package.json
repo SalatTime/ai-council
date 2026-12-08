@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "MatchBrief \u2014 global B2B service matching marketplace (pilot)",
+  "description": "MatchBrief — global B2B service matching marketplace (pilot)",
   "scripts": {
     "test": "node --test",
     "check": "bash -n .github/scripts/staging-migrator-call.sh && node --check src/oidc-auth.js && node --check src/free-only-guard.js && node --check src/free-only-gateway.js && node --check src/d1-quota-ledger.js && node --check src/d1-provider-repository.js && node --check src/provider-registry.js && node --check src/provider-adapters.js && node --check src/cloudflare-workers-ai-adapter.js && node --check src/council-orchestrator.js && node --check worker/index.js && node --check worker/staging-migrator.js && node --check worker/staging-migrator-auth.js && node --check worker/staging-migrator-migrations.js && node --check worker/staging-migrator-smoke.js && node --check scripts/check-provider-registry.js && node --check web/app.js",
@@ -12,9 +12,10 @@
     "android:sync": "cap sync android",
     "android:build:debug": "npm run android:sync && cd android && ./gradlew assembleDebug",
     "android:check": "node --test tests/android-packaging.test.js",
-    "marketplace:test": "node --test marketplace/tests/*.test.js",
-    "marketplace:check": "for f in marketplace/js/*.js; do node --check \"$f\" || exit 1; done",
-    "marketplace:build:functions": "node scripts/build-marketplace-functions.mjs"
+    "marketplace:test": "node scripts/run-marketplace-tests.mjs",
+    "marketplace:check": "node --check scripts/run-marketplace-tests.mjs && for f in marketplace/js/*.js; do node --check \"$f\" || exit 1; done",
+    "marketplace:build:functions": "node scripts/build-marketplace-functions.mjs",
+    "marketplace:test:core": "node --test marketplace/tests/*.test.js"
   },
   "engines": {
     "node": ">=18"
@@ -24,7 +25,8 @@
   },
   "devDependencies": {
     "@capacitor/android": "8.6.3",
-    "@capacitor/cli": "8.6.3"
+    "@capacitor/cli": "8.6.3",
+    "@electric-sql/pglite": "0.6.2"
   },
   "overrides": {
     "tar": "8.1.3"

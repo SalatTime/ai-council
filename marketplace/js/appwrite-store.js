@@ -293,7 +293,7 @@ export function createAppwriteStore({ config, client = null, fetchImpl = globalT
     async requestPasswordRecovery({ email }) {
       await appwrite.account.createRecovery({
         email,
-        url: `${config.siteUrl || "https://matchbrief.example"}/reset-password.html`,
+        url: `${config.siteUrl || "https://matchbrief-pilot.onrender.com"}/reset-password.html`,
       });
       return { ok: true, message: "If an account exists for that email, a recovery link will be sent. Email delivery depends on the Appwrite project configuration." };
     },

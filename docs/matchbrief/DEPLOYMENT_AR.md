@@ -14,6 +14,37 @@
 
 مشروع Appwrite الحالي مذكور أنه عند حد الموارد المجانية ويحتوي قاعدة بيانات AI Council التجريبية القديمة. لا تضف مجموعات MatchBrief إليه، ولا تستخدم جداول `council-core`.
 
+## مسار Neon التجريبي (الحالي)
+
+فرع MatchBrief التجريبي هو الفرع الفرعي `matchbrief-staging`
+(`br-broad-dream-bhmo7ajm`)، ونقطة النهاية `ep-lucky-shape-bhptx11e`، في مشروع
+`aivendormap-cloud` (`curly-mode-97320160`) وقاعدة البيانات `aivendormap`.
+والفرع الأب هو `br-rapid-cell-bhjsgto7`.
+
+الفرع `br-rapid-cell-bhjsgto7` مع نقطة النهاية `ep-winter-pond-bhi21lol` هو
+الفرع الافتراضي/الأب القديم الخاص بـ AIVendorMap. لا تشغّل ترحيل `matchbrief`
+عليه، ولا توجّه حركة Auth أو Data API الخاصة بـ MatchBrief إليه، ولا تكتب صفوف
+MatchBrief هناك.
+
+أظهرت فحوصات للقراءة فقط بتاريخ 2026-12-08 أن الفرع الفرعي يحتوي بالفعل على
+مخطط `matchbrief` وNeon Auth وواجهة Data API مع كشف `matchbrief` فقط. لا تزال
+المعاينة الثابتة على Render تخدم commit الأب `52a44d1`، لذلك PR #61 غير منشور.
+لم يغيّر هذا المستودع أي إعداد بعيد.
+
+عناوين المصادقة وواجهة البيانات العامة للفرع الفرعي:
+
+- `https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth`
+- `https://ep-lucky-shape-bhptx11e.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1`
+
+هذه قيم عامة وليست أسرارًا. لا تضع سلسلة اتصال قاعدة البيانات أو أي مفتاح في
+المتصفح. تبقى `PAYMENT_ENABLED` مساوية لـ `false`.
+
+تم تشديد `db_extra_search_path` إلى `matchbrief` فقط، وأكدت القراءة الخلفية
+بقاء `db_anon_role`=`anon` و`db_max_rows`=`100` و`db_schemas`=`[matchbrief]`
+وOpenAPI معطلاً وCORS على أصل Render الدقيق `https://matchbrief-pilot.onrender.com`
+والمجاميع معطلة وتوقيت الخادم معطلاً. لم يغيّر هذا المستودع أي إعداد بعيد. راجع
+[NEON_STAGING.md](NEON_STAGING.md) للتفاصيل الكاملة.
+
 ## الشروط المسبقة قبل أي نشر
 
 1. يؤكد المالك أن مشروع أو قاعدة MatchBrief منفصلة مسموحة ضمن حصة الطبقة المجانية.

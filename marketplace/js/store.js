@@ -8,6 +8,7 @@ import {
   canAccessAdmin,
   canApproveIntro,
   canViewOpportunity,
+  toAnonymizedBrief,
   toProviderOpportunityView,
 } from "./permissions.js";
 import {
@@ -448,7 +449,7 @@ export function createDemoStore({
             providerUserId: provider.providerUserId,
             requestId: request.id,
             matchId: record.id,
-            brief: { ...validation.value.brief },
+            brief: toAnonymizedBrief(validation.value.brief),
             score: match.score,
             reasons: match.reasons,
             uncertainties: match.uncertainties,

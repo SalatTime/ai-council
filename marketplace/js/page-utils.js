@@ -25,13 +25,23 @@ export async function boot({ active = "", requireAuth = false, roles = [], redir
   }
 
   let session = null;
+  let sessionError = null;
   try {
     session = await services.store.getSession();
   } catch (error) {
+    sessionError = error;
     console.warn("Session lookup failed", error);
   }
 
   renderLayout({ active, session, mode: services.mode });
+
+  if (sessionError) {
+    const notice = document.createElement("div");
+    notice.className = "alert alert-danger";
+    notice.setAttribute("role", "alert");
+    notice.textContent = "The MatchBrief backend is unavailable. Sign-in and saved data are disabled. Nothing was saved.";
+    document.body.prepend(notice);
+  }
 
   document.addEventListener("matchbrief:signout", async () => {
     try {
@@ -60,7 +70,8 @@ export async function boot({ active = "", requireAuth = false, roles = [], redir
 }
 
 export function refreshSessionUI(session) {
-  renderLayout({ active: document.body.dataset.active || "", session, mode: session ? "appwrite" : "demo" });
+  const mode = cached?.mode || (session ? "neon" : "demo");
+  renderLayout({ active: document.body.dataset.active || "", session, mode });
 }
 
 export function toast(message) {

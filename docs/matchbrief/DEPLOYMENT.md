@@ -1,18 +1,107 @@
 # Deployment notes
 
-## Status: not deployed
+## Status: Neon staging prepared, not launched
 
-This branch does **not** deploy anything. The following are intentionally untouched:
+This branch prepares a Neon-backed staging path. It does **not** change remote
+Neon settings, deploy a production service, enable billing or write production
+data. The exact Neon runbook, public configuration and the trusted-origin update
+are in [NEON_STAGING.md](NEON_STAGING.md).
 
-- no Appwrite database or collection was created
-- no Appwrite site was replaced or repurposed
-- no Appwrite Function was deployed
+MatchBrief staging is the child branch `matchbrief-staging`
+(`br-broad-dream-bhmo7ajm`, endpoint `ep-lucky-shape-bhptx11e`), not the legacy
+AIVendorMap default branch `br-rapid-cell-bhjsgto7` / `ep-winter-pond-bhi21lol`.
+Remote Auth, the Data API and the `matchbrief` schema are present on the child
+branch. The static Render preview still serves parent commit `52a44d1`, so PR
+#61 is not deployed.
+
+The following remain intentionally untouched:
+
+- no remote Neon project, branch, role, trusted origin or Data API setting was changed
+- no Appwrite database, collection, site or function was created or modified
+- no Render service was repointed or restarted
 - no domain was purchased
-- no paid hosting or paid API was enabled
-- no payment provider was connected
-- no production or staging deployment was run
+- no paid hosting, paid tier, paid AI provider or billing setting was enabled
+- no Cloudflare change was made
+- no production or destructive database operation was run
 
-The existing Appwrite project is reported to be at its free resource limit and contains the old AI Council staging database. Do not add MatchBrief collections to it. Do not use `council-core` tables.
+The existing Appwrite project is on the free tier and holds the old AI Council
+resources. Do not add MatchBrief collections to it and do not use
+`council-core` tables. The Appwrite sections below are legacy reference only.
+
+## Support inbox boundary
+
+`contact.html` is the supported contact path. Do not publish a placeholder
+support email address. Anonymous and signed-in submissions are stored in
+`matchbrief.contact_messages`; only an authenticated user JWT links
+`sender_user_id`, and only admins can read the inbox through
+`admin_contact_messages()` / `admin_resolve_contact_message()`. Client roles
+have no direct table access. Signed-in users can export and delete their own
+support messages through the normal data controls.
+
+## Neon staging path (current)
+
+MatchBrief staging is the dedicated **child** branch `matchbrief-staging`
+(`br-broad-dream-bhmo7ajm`), endpoint `ep-lucky-shape-bhptx11e`, in project
+`aivendormap-cloud` (`curly-mode-97320160`), database `aivendormap`. Its parent
+is `br-rapid-cell-bhjsgto7`.
+
+`br-rapid-cell-bhjsgto7` / `ep-winter-pond-bhi21lol` is the legacy AIVendorMap
+parent/default branch. Never run the `matchbrief` migration there, never point
+MatchBrief Auth or Data API traffic at it, and never write MatchBrief rows
+there. Never run a destructive statement on a branch you have not confirmed
+with the owner.
+
+Read-only checks on 2026-12-08 show the child branch already has the
+`matchbrief` schema, Neon Auth and the Data API with only `matchbrief` exposed.
+The static Render preview still serves parent commit `52a44d1`; PR #61 is not
+deployed. This repository did not change any remote setting.
+
+1. If the migration must be re-applied, use a server-side connection string from
+   the child branch (`br-broad-dream-bhmo7ajm`, endpoint
+   `ep-lucky-shape-bhptx11e`) and `psql -v ON_ERROR_STOP=1`. The migration is
+   idempotent and only adds the `matchbrief` schema.
+2. Confirm Neon Auth is configured on the child branch and the Data API exposes
+   only the `matchbrief` schema. Do not expose `neon_auth`, `auth` or `public`.
+   `db_extra_search_path` is `matchbrief` only; readback also confirms
+   `db_anon_role` `anon`, `db_max_rows` `100`, OpenAPI disabled, CORS exactly
+   the pilot origin, aggregates off and server timing off.
+3. Confirm `marketplace/runtime-config.js` contains the public child-branch Auth
+   and Data API URLs and `PAYMENT_ENABLED: false`.
+4. The child branch already lists exactly one trusted origin,
+   `https://matchbrief-pilot.onrender.com`, with localhost disabled. No origin
+   change is needed. Do not add `https://aivendormap-preview.onrender.com` or
+   use a wildcard.
+5. Serve `marketplace/` from the existing `matchbrief-pilot` Render Free Static
+   Site. Keep auto-deploy off and trigger the preview manually after the PR is
+   integrated. Use `npm run marketplace:check && npm run marketplace:test`; the
+   runner self-installs the locked PGlite dependency when it is missing. Do not
+   create a second Render service, do not change the service branch from this
+   task, and do not repoint or disrupt `aivendormap-preview`.
+6. Run the smoke test in [NEON_STAGING.md](NEON_STAGING.md) after a preview
+   deploy.
+
+Public browser configuration:
+
+```js
+window.MATCHBRIEF_CONFIG = {
+  mode: "neon",
+  neon: {
+    authUrl: "https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth",
+    dataApiUrl: "https://ep-lucky-shape-bhptx11e.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1",
+  },
+  flags: { PAYMENT_ENABLED: false, CONTACT_UNLOCK_ENABLED: true },
+};
+```
+
+Never put `DATABASE_URL`, `MATCHBRIEF_STAGING_DATABASE_URL`, `NEON_API_KEY`,
+`PGPASSWORD` or a service-role token in this file. The browser must never
+receive a database connection string.
+
+## Legacy Appwrite path (do not provision)
+
+The following notes describe the previous reference design. They are retained
+so the old AIVendorMap/AI Council paths remain intact. Do not provision new
+Appwrite resources for this pilot.
 
 ## Preconditions before any deployment
 

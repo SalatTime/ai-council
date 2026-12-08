@@ -105,7 +105,7 @@ function render(provider) {
   setMeta({
     title: `${provider.name} — Verified provider — MatchBrief`,
     description: `${provider.tagline || "Verified independent provider"} Explore capabilities, coverage, languages and availability. Contact details stay private until a buyer approves an intro.`,
-    canonical: `https://matchbrief.example/provider.html?slug=${encodeURIComponent(provider.slug)}`,
+    canonical: `https://matchbrief-pilot.onrender.com/provider.html?slug=${encodeURIComponent(provider.slug)}`,
     type: "profile",
   });
 
@@ -117,9 +117,9 @@ function render(provider) {
         {
           "@type": "BreadcrumbList",
           "itemListElement": [
-            { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://matchbrief.example/" },
-            { "@type": "ListItem", "position": 2, "name": "Provider directory", "item": "https://matchbrief.example/providers.html" },
-            { "@type": "ListItem", "position": 3, "name": provider.name, "item": `https://matchbrief.example/provider.html?slug=${encodeURIComponent(provider.slug)}` },
+            { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://matchbrief-pilot.onrender.com/" },
+            { "@type": "ListItem", "position": 2, "name": "Provider directory", "item": "https://matchbrief-pilot.onrender.com/providers.html" },
+            { "@type": "ListItem", "position": 3, "name": provider.name, "item": `https://matchbrief-pilot.onrender.com/provider.html?slug=${encodeURIComponent(provider.slug)}` },
           ],
         },
         {

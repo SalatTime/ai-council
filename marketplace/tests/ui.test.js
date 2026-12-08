@@ -143,7 +143,8 @@ test("provider onboarding covers profile, capabilities, commercial fit, coverage
 test("dashboards expose privacy controls and never publish contact details", async () => {
   const buyer = contents.get("buyer-dashboard.html");
   assert.match(buyer, /Approve contact sharing|approve/i);
-  assert.match(buyer, /Delete my data/);
+  assert.match(buyer, /Delete marketplace data/);
+  assert.match(buyer, /support messages/);
   assert.match(buyer, /Export JSON/);
   assert.match(buyer, /Print \/ save as PDF/);
   const provider = contents.get("provider-dashboard.html");
@@ -151,7 +152,8 @@ test("dashboards expose privacy controls and never publish contact details", asy
   assert.match(providerJs, /Buyer contact is locked/);
   assert.match(provider, /Billing is disabled/);
   assert.match(provider, /No card is requested/);
-  assert.match(provider, /Delete my data/);
+  assert.match(provider, /Delete marketplace data/);
+  assert.match(provider, /support messages/);
 });
 
 test("admin foundations are role-gated and exclude contact data", () => {
@@ -161,6 +163,8 @@ test("admin foundations are role-gated and exclude contact data", () => {
   assert.match(html, /Contact details are intentionally excluded/);
   assert.match(html, /Provider verification/);
   assert.match(html, /Abuse reports/);
+  assert.match(html, /Support inbox/);
+  assert.match(html, /Only admins can read this inbox|Access is restricted to the database-owned admin role/);
   assert.match(html, /Audit log/);
 });
 
@@ -173,6 +177,9 @@ test("legal, privacy and security pages include explicit disclaimers", () => {
   assert.match(privacy, /Contact sharing/i);
   assert.match(privacy, /retention/i);
   assert.match(privacy, /rights/i);
+  assert.match(privacy, /Neon Managed Better Auth/);
+  assert.match(privacy, /Neon Postgres/);
+  assert.match(privacy, /Render Static Site/);
   const security = contents.get("security.html");
   assert.match(security, /No certification claim/i);
   assert.match(security, /fails closed/i);
@@ -186,13 +193,14 @@ test("product pages do not reference old AI Council, poultry or local inference 
   }
 });
 
-test("SEO support files exist and point at the placeholder domain", async () => {
+test("SEO support files exist and point at the Render preview URL", async () => {
   const robots = await readFile(new URL("robots.txt", root), "utf8");
   const sitemap = await readFile(new URL("sitemap.xml", root), "utf8");
   const manifest = JSON.parse(await readFile(new URL("manifest.webmanifest", root), "utf8"));
-  assert.match(robots, /Sitemap: https:\/\/matchbrief\.example\/sitemap\.xml/);
+  assert.match(robots, /Sitemap: https:\/\/matchbrief-pilot\.onrender\.com\/sitemap\.xml/);
   assert.match(sitemap, /<urlset/);
   assert.match(sitemap, /buyer-request\.html/);
+  assert.match(sitemap, /https:\/\/matchbrief-pilot\.onrender\.com\//);
   assert.equal(manifest.name, "MatchBrief");
   assert.equal(manifest.theme_color, "#0b1220");
 });

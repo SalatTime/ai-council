@@ -60,6 +60,13 @@ export function renderLayout({ active = "", session = null, mode = "demo" } = {}
 
   if (bannerRegion) {
     bannerRegion.replaceChildren();
+    const pilot = el("div", { class: "setup-banner pilot-banner", role: "status" }, [
+      el("div", { class: "container" }, [
+        el("strong", { text: "Pilot preview" }),
+        " Not a production service. Provider plans are informational, payments are disabled and no card or checkout is available.",
+      ]),
+    ]);
+    bannerRegion.append(pilot);
     if (mode === "demo") {
       bannerRegion.append(
         el("div", { class: "demo-banner", role: "status" }, [
@@ -69,10 +76,16 @@ export function renderLayout({ active = "", session = null, mode = "demo" } = {}
           ]),
         ]),
       );
+    } else if (mode === "neon") {
+      bannerRegion.append(
+        el("div", { class: "setup-banner", role: "status" }, [
+          el("div", { class: "container", text: "Neon staging is connected. Accounts and briefs are persisted. Email verification is required, and contact details are shared only after you approve a specific intro." }),
+        ]),
+      );
     } else {
       bannerRegion.append(
         el("div", { class: "setup-banner", role: "status" }, [
-          el("div", { class: "container", text: "Connected workspace mode. Contact sharing and provider distribution remain disabled until the protected server functions are verified." }),
+          el("div", { class: "container", text: "Legacy connected workspace mode. Contact sharing and provider distribution remain disabled until the protected server functions are verified." }),
         ]),
       );
     }

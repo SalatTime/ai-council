@@ -403,9 +403,9 @@ export const PLANS = [
     features: [
       "Everything in Free",
       "15 matched opportunities per month",
-      "Priority placement in tie-breaks",
-      "Saved capability presets",
+      "Saved capability and search presets",
       "CSV export of your opportunity history",
+      "More detailed analytics",
     ],
   },
   {
@@ -419,19 +419,21 @@ export const PLANS = [
       "Everything in Growth",
       "60 matched opportunities per month",
       "Multiple team seats (manual pilot setup)",
-      "Priority support",
+      "Support response target",
       "Quarterly matching review",
     ],
   },
 ];
+
+export const PLAN_POLICY =
+  "Paid plans never change matching order, scores, eligibility or which buyer sees a provider. Every provider must match the buyer's criteria, and every introduction still requires the buyer's explicit approval.";
 
 export const PLAN_IDS = PLANS.map((plan) => plan.id);
 
 export const PRODUCT = {
   name: "MatchBrief",
   tagline: "Brief once. Meet the right providers.",
-  supportEmail: "support@matchbrief.example",
-  siteUrl: "https://matchbrief.example",
+  siteUrl: "https://matchbrief-pilot.onrender.com",
   version: "0.1.0-pilot",
 };
 

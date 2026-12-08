@@ -3,9 +3,19 @@ import { isValidEmail, validatePassword } from "./validation.js";
 import { alertBox, showErrors } from "./layout.js";
 
 const { services } = await boot({ active: "sign-up.html" });
+if (services.mode !== "demo") {
+  document.getElementById("demo-buyer")?.closest(".panel")?.remove();
+}
 const form = document.getElementById("sign-up-form");
 const alertRegion = document.getElementById("auth-alert");
 const submit = document.getElementById("sign-up-submit");
+const verifyPanel = document.getElementById("verify-panel");
+const verifyForm = document.getElementById("verify-form");
+const verifyEmail = document.getElementById("verify-email");
+const verifyAlert = document.getElementById("verify-alert");
+const verifySubmit = document.getElementById("verify-submit");
+const resendButton = document.getElementById("resend-otp");
+let pendingVerification = null;
 
 const params = new URLSearchParams(window.location.search);
 const requestedRole = params.get("role");
@@ -66,6 +76,25 @@ form.addEventListener("submit", async (event) => {
       showErrors(result.errors || [], form);
       return;
     }
+    if (result.requiresVerification) {
+      pendingVerification = { email: form.email.value, role, name: form.name.value };
+      form.hidden = true;
+      verifyPanel.hidden = false;
+      verifyEmail.textContent = pendingVerification.email;
+      verifyAlert.hidden = false;
+      verifyAlert.replaceChildren(alertBox({
+        variant: "info",
+        title: "Check your email",
+        message: result.message || "Enter the verification code sent to your email.",
+      }));
+      verifyForm.otp.focus();
+      return;
+    }
+    if (result.needsProfile) {
+      toast(result.message || "Account created. Sign in to finish setting up your profile.");
+      window.location.href = "sign-in.html";
+      return;
+    }
     toast("Account created.");
     const next = safeNext();
     if (next) window.location.href = next;
@@ -93,4 +122,58 @@ document.getElementById("demo-provider")?.addEventListener("click", async () => 
   const result = await services.store.startDemoSession("provider");
   if (result.ok) window.location.href = "provider-dashboard.html";
   else toast("The demo provider session could not be started.");
+});
+
+verifyForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!pendingVerification) return;
+  const otp = verifyForm.otp.value.trim();
+  if (!otp) {
+    showErrors([{ field: "otp", message: "Enter the code from your email." }], verifyForm);
+    return;
+  }
+  setButtonLoading(verifySubmit, true, "Verifying…");
+  try {
+    const result = await services.store.verifyEmail({
+      email: pendingVerification.email,
+      otp,
+      role: pendingVerification.role,
+      name: pendingVerification.name,
+    });
+    if (!result.ok) {
+      verifyAlert.hidden = false;
+      verifyAlert.replaceChildren(alertBox({
+        variant: "danger",
+        title: "Email not verified",
+        message: result.errors?.[0]?.message || "The code could not be verified. Request a new code and try again.",
+      }));
+      return;
+    }
+    toast("Email verified.");
+    const next = safeNext();
+    if (next) window.location.href = next;
+    else window.location.href = pendingVerification.role === "provider" ? "provider-onboarding.html" : "buyer-dashboard.html";
+  } catch (error) {
+    verifyAlert.hidden = false;
+    verifyAlert.replaceChildren(alertBox({
+      variant: "danger",
+      title: "Email not verified",
+      message: error?.message || "The code could not be verified. Please try again.",
+    }));
+  } finally {
+    setButtonLoading(verifySubmit, false);
+  }
+});
+
+resendButton?.addEventListener("click", async () => {
+  if (!pendingVerification) return;
+  setButtonLoading(resendButton, true, "Sending…");
+  try {
+    const result = await services.store.resendVerification({ email: pendingVerification.email });
+    toast(result.ok ? "A new code was requested." : (result.errors?.[0]?.message || "The code could not be resent."));
+  } catch (error) {
+    toast(error?.message || "The code could not be resent.");
+  } finally {
+    setButtonLoading(resendButton, false);
+  }
 });

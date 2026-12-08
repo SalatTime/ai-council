@@ -117,14 +117,128 @@ export function findPublicConfigSecrets(value, path = "MATCHBRIEF_CONFIG", found
   return found;
 }
 
-function neonEndpointId(value) {
+const NEON_HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const NEON_ENDPOINT_LABEL = /^ep-[a-z0-9][a-z0-9-]*$/;
+const NEON_SERVICE = { auth: "neonauth", dataApi: "apirest" };
+// First-party service suffixes. The official SDK derives
+// `ep-<id>.neonauth.<region>.aws.neon.build` / `ep-<id>.apirest.<region>.aws.neon.build`
+// (packages/neon-js/src/client/derive-urls.ts), while the staging project here
+// uses `ep-<id>.<service>.<cell>.<region>.aws.neon.tech`. Both end in one of
+// these suffixes, which only Neon controls.
+const NEON_SERVICE_SUFFIXES = [".neon.tech", ".neon.build"];
+const NEON_SERVICE_PATH = { neonauth: "/auth", apirest: "/rest/v1" };
+
+/**
+ * The browser sends the user's email and password to `neon.authUrl` and the
+ * session JWT to `neon.dataApiUrl`, so both hosts must be Neon-managed
+ * endpoints. Anything else - an arbitrary https host, a lookalike suffix such
+ * as `ep-x.neonauth.attacker.example`, or a host with credentials, a query or a
+ * fragment - fails closed before a client is constructed.
+ *
+ * Shape (Neon-managed): https://ep-<id>.<neonauth|apirest>.<labels>.neon.tech|neon.build/<path>
+ * The host must end at a first-party Neon suffix, the service label must match
+ * the URL's role, both URLs must share one endpoint id and the same remaining
+ * suffix (the SDK derives both from one base URL, so a mismatch means two
+ * deployments were mixed).
+ *
+ * Uncertainty: the SDK's `deriveUrls` option and object form let wrappers such
+ * as a self-hosted proxy choose other hosts. That is not authority for this app
+ * to send passwords and JWTs to an arbitrary host. A custom proxy would need an
+ * explicit, separately tested allowlist entry; "any https URL" is never enough.
+ */
+export function parseNeonPublicUrl(value) {
+  let url;
   try {
-    const host = new URL(String(value)).hostname;
-    const match = host.match(/^(ep-[a-z0-9-]+)\.(?:neonauth|apirest)\./i);
-    return match ? match[1].toLowerCase() : null;
+    url = new URL(String(value || "").trim());
   } catch {
     return null;
   }
+  if (url.protocol !== "https:") return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  const hostname = url.hostname.toLowerCase();
+  if (!NEON_SERVICE_SUFFIXES.some((suffix) => hostname.endsWith(suffix))) return null;
+  const labels = hostname.split(".");
+  if (labels.length < 4) return null;
+  if (!labels.every((label) => NEON_HOST_LABEL.test(label))) return null;
+  const endpointId = labels[0];
+  if (!NEON_ENDPOINT_LABEL.test(endpointId)) return null;
+  const service = labels[1];
+  const pathname = url.pathname.replace(/\/+$/, "");
+  const expectedPath = NEON_SERVICE_PATH[service];
+  const stripped = expectedPath && pathname.endsWith(expectedPath) ? pathname.slice(0, -expectedPath.length) : "";
+  // The documented shape is /<database>/auth and /<database>/rest/v1, so the
+  // database segment must be present: a root-only /auth or /rest/v1 names no
+  // database and is rejected.
+  const pathBase = /^\/[^/]/.test(stripped) ? stripped : null;
+  return {
+    endpointId,
+    service,
+    suffix: labels.slice(2).join("."),
+    pathname,
+    pathBase,
+    port: url.port,
+    hostname,
+  };
+}
+
+/**
+ * Single source of truth for "these two public URLs form one usable Neon
+ * endpoint pair". Both `validatePublicConfig()` and `isNeonConfigured()` call
+ * it, so the startup message and the internal predicate can never drift apart.
+ */
+export function neonPublicConfigProblems(neon = {}) {
+  const authUrl = String(neon.authUrl || "").trim();
+  const dataApiUrl = String(neon.dataApiUrl || "").trim();
+  const problems = [];
+  const auth = parseNeonPublicUrl(authUrl);
+  const data = parseNeonPublicUrl(dataApiUrl);
+
+  if (authUrl && !auth) {
+    problems.push(
+      "NEON_AUTH_URL must be a Neon-managed Auth endpoint (https://ep-<id>.neonauth.<region>.neon.tech/...). The browser sends the user's email, password and session to this host, so an arbitrary or lookalike host is refused.",
+    );
+  }
+  if (dataApiUrl && !data) {
+    problems.push(
+      "NEON_DATA_API_URL must be a Neon-managed Data API endpoint (https://ep-<id>.apirest.<region>.neon.tech/...). The browser sends the session JWT to this host, so an arbitrary or lookalike host is refused.",
+    );
+  }
+  if (auth && auth.service !== NEON_SERVICE.auth) {
+    problems.push("NEON_AUTH_URL must use the neonauth host label, not another Neon service.");
+  }
+  if (data && data.service !== NEON_SERVICE.dataApi) {
+    problems.push("NEON_DATA_API_URL must use the apirest host label, not another Neon service.");
+  }
+  if (auth && auth.service === NEON_SERVICE.auth && auth.pathBase === null) {
+    problems.push("NEON_AUTH_URL must include the database segment before /auth, for example /<database>/auth.");
+  }
+  if (data && data.service === NEON_SERVICE.dataApi && data.pathBase === null) {
+    problems.push("NEON_DATA_API_URL must include the database segment before /rest/v1, for example /<database>/rest/v1.");
+  }
+  if (auth && auth.port && auth.port !== "443") {
+    problems.push("NEON_AUTH_URL must use the default https port; a public deployment does not need a custom port.");
+  }
+  if (data && data.port && data.port !== "443") {
+    problems.push("NEON_DATA_API_URL must use the default https port; a public deployment does not need a custom port.");
+  }
+  if (auth && data) {
+    if (auth.endpointId !== data.endpointId) {
+      problems.push(
+        `NEON_AUTH_URL and NEON_DATA_API_URL point at different Neon endpoints (${auth.endpointId} and ${data.endpointId}). Use the same staging branch for both, or the app will mix branches.`,
+      );
+    }
+    if (auth.suffix !== data.suffix) {
+      problems.push(
+        `NEON_AUTH_URL and NEON_DATA_API_URL sit on different Neon domains (${auth.suffix} and ${data.suffix}). Both must come from the same Neon deployment.`,
+      );
+    }
+    if (auth.pathBase !== null && data.pathBase !== null && auth.pathBase !== data.pathBase) {
+      problems.push(
+        `NEON_AUTH_URL and NEON_DATA_API_URL point at different databases (${auth.pathBase || "/"} and ${data.pathBase || "/"}). Both must use the same database path.`,
+      );
+    }
+  }
+  return problems;
 }
 
 function isCleanPublicUrl(value) {
@@ -170,16 +284,7 @@ export function validatePublicConfig(raw = {}) {
     if (!dataApiUrl) problems.push("NEON_DATA_API_URL is missing. Neon cannot start without the public Data API URL.");
     else if (!isCleanPublicUrl(dataApiUrl)) problems.push("NEON_DATA_API_URL must be a public https URL without credentials, a query string or a fragment.");
 
-    const authEndpoint = neonEndpointId(authUrl);
-    const dataEndpoint = neonEndpointId(dataApiUrl);
-    if (authEndpoint && dataEndpoint && authEndpoint !== dataEndpoint) {
-      problems.push(
-        `NEON_AUTH_URL and NEON_DATA_API_URL point at different Neon endpoints (${authEndpoint} and ${dataEndpoint}). Use the same staging branch for both, or the app will mix branches.`,
-      );
-    }
-    if (Boolean(authEndpoint) !== Boolean(dataEndpoint) && authUrl && dataApiUrl) {
-      problems.push("One Neon URL is a Neon endpoint and the other is not. Both must come from the same staging branch.");
-    }
+    problems.push(...neonPublicConfigProblems(neon));
   }
 
   return { ok: problems.length === 0, problems };
@@ -188,7 +293,10 @@ export function validatePublicConfig(raw = {}) {
 export function isNeonConfigured(config) {
   const neon = config?.neon;
   if (!neon) return false;
-  return isHttpsUrl(neon.authUrl) && isHttpsUrl(neon.dataApiUrl);
+  const authUrl = String(neon.authUrl || "").trim();
+  const dataApiUrl = String(neon.dataApiUrl || "").trim();
+  if (!authUrl || !dataApiUrl) return false;
+  return neonPublicConfigProblems(neon).length === 0;
 }
 
 export function hasNeonIntent(config) {
@@ -224,7 +332,7 @@ export function assertProductionSafe(config) {
   const mode = resolveMode(config);
   if (mode === "demo" && config?.flags?.DEMO_SANDBOX_ENABLED !== true) problems.push("Demo sandbox is disabled but no backend is configured.");
   if (mode === "neon" && !isNeonConfigured(config)) {
-    problems.push("Neon is selected but NEON_AUTH_URL and NEON_DATA_API_URL are not both valid https URLs. The app must fail closed, not fall back to demo data.");
+    problems.push("Neon is selected but NEON_AUTH_URL and NEON_DATA_API_URL are not both valid Neon-managed endpoints on the same endpoint id. The app must fail closed, not fall back to demo data.");
   }
   for (const problem of validatePublicConfig(config).problems) {
     if (!problems.includes(problem)) problems.push(problem);
@@ -233,11 +341,16 @@ export function assertProductionSafe(config) {
 }
 
 /**
- * One honest environment message for the header banner. `reachable` is false
- * only when a configured backend failed its session call, so the UI never
- * claims a live database while the browser cannot reach it.
+ * One honest environment message for the header banner.
+ *
+ * `reachable` is false only when a configured backend failed its session call.
+ * `databaseVerified` is false when the Data API has not answered anything yet
+ * in this page session: a guest whose Auth call returned 401 has proved only
+ * that Auth is reachable, not that the database is. Claiming "stored in the
+ * database" at that point overstates the connection, so the banner says what
+ * was actually observed.
  */
-export function describeEnvironment(config, { reachable = true } = {}) {
+export function describeEnvironment(config, { reachable = true, databaseVerified = true } = {}) {
   const safety = assertProductionSafe(config);
   if (!safety.ok) {
     return {
@@ -261,6 +374,14 @@ export function describeEnvironment(config, { reachable = true } = {}) {
       state: "unreachable",
       title: "Backend unavailable",
       message: "A backend is configured but could not be reached. Sign-in and saved data are unavailable, and demo data is not shown while a backend is configured.",
+      problems: [],
+    };
+  }
+  if (mode === "neon" && !databaseVerified) {
+    return {
+      state: "auth-only",
+      title: "Neon Auth reachable",
+      message: "Neon Auth is reachable. Database access is verified when you sign in or perform a permitted action; nothing has been read from or written to the database yet.",
       problems: [],
     };
   }

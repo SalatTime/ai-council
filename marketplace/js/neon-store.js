@@ -79,8 +79,15 @@ export function createNeonStore({ config, fetchImpl = globalThis.fetch, auth = n
       getAnonymousToken: () => authClient.getAnonymousToken(),
     });
 
+  // True only once the Data API has answered a request in this page session.
+  // A guest session never reaches the Data API, so it stays false and the
+  // banner cannot claim the database is connected.
+  let databaseContacted = false;
+
   async function currentProfile() {
-    return dataClient.rpc("current_profile");
+    const profile = await dataClient.rpc("current_profile");
+    databaseContacted = true;
+    return profile;
   }
 
   async function ensureProfile(role, displayName) {
@@ -120,18 +127,26 @@ export function createNeonStore({ config, fetchImpl = globalThis.fetch, auth = n
   }
 
   async function publicRpc(name, args) {
+    let result;
     try {
-      return await dataClient.rpc(name, args, { auth: false });
+      result = await dataClient.rpc(name, args, { auth: false });
     } catch (error) {
       if (error instanceof NeonDataError && (error.status === 401 || error.status === 403)) {
-        return dataClient.rpc(name, args);
+        result = await dataClient.rpc(name, args);
+      } else {
+        throw error;
       }
-      throw error;
     }
+    databaseContacted = true;
+    return result;
   }
 
   return {
     mode: "neon",
+
+    hasDatabaseContact() {
+      return databaseContacted;
+    },
 
     async getSession() {
       return getSession();

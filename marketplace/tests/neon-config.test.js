@@ -13,8 +13,8 @@ import { config as previewConfig } from "../js/config.js";
 
 const completeNeon = {
   neon: {
-    authUrl: "https://auth.example",
-    dataApiUrl: "https://data.example/rest/v1",
+    authUrl: "https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth",
+    dataApiUrl: "https://ep-lucky-shape-bhptx11e.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1",
   },
 };
 
@@ -33,7 +33,7 @@ test("auto mode uses the labelled demo only when no backend is configured", () =
 });
 
 test("partial Neon configuration is treated as intent and fails safe, not as demo", () => {
-  const partial = mergeConfig({ neon: { authUrl: "https://auth.example", dataApiUrl: "" } });
+  const partial = mergeConfig({ neon: { authUrl: completeNeon.neon.authUrl, dataApiUrl: "" } });
   assert.equal(resolveMode(partial), "neon");
   assert.equal(isNeonConfigured(partial), false);
   const safety = assertProductionSafe(partial);
@@ -49,13 +49,13 @@ test("payments can never be enabled by configuration", () => {
 
 test("runtime config is read from a public-only global object", () => {
   const runtime = readRuntimeConfig({ MATCHBRIEF_CONFIG: completeNeon });
-  assert.equal(runtime.neon.authUrl, "https://auth.example");
+  assert.equal(runtime.neon.authUrl, completeNeon.neon.authUrl);
   assert.deepEqual(readRuntimeConfig({}), {});
 });
 
 test("services refuse to start with incomplete Neon configuration instead of falling back to demo", async () => {
   await assert.rejects(
-    () => createServices({ overrides: { mode: "neon", neon: { authUrl: "https://auth.example", dataApiUrl: "" } } }),
+    () => createServices({ overrides: { mode: "neon", neon: { authUrl: completeNeon.neon.authUrl, dataApiUrl: "" } } }),
     /fail closed|NEON_DATA_API_URL|https/i,
   );
 });

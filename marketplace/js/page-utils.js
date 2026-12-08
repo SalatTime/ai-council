@@ -59,7 +59,9 @@ export async function boot({ active = "", requireAuth = false, roles = [], redir
     console.warn("Session lookup failed", error);
   }
 
-  const environment = describeEnvironment(services.config, { reachable: !sessionError });
+  const databaseVerified =
+    typeof services.store.hasDatabaseContact === "function" ? services.store.hasDatabaseContact() : true;
+  const environment = describeEnvironment(services.config, { reachable: !sessionError, databaseVerified });
   environmentState = environment.state;
   renderLayout({ active, session, mode: services.mode, status: environmentState });
 

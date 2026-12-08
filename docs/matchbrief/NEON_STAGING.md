@@ -400,13 +400,22 @@ it:
 | State | When | Banner |
 | --- | --- | --- |
 | `demo` | No backend configured and the demo sandbox is enabled | **Demo data** — fictitious providers, nothing saved remotely |
-| `live` | Neon or legacy backend configured and the session call succeeded | **Neon connected** — accounts and briefs stored in the database |
-| `unreachable` | A backend is configured but the session call failed | **Backend unavailable** — nothing saved, demo data not shown |
+| `auth-only` | Neon Auth answered, but the Data API has not been contacted yet (a guest's `401` proves only that Auth is reachable) | **Neon Auth reachable** — database access is verified when you sign in or perform a permitted action |
+| `live` | Neon or legacy backend configured and a Data API call answered (signed-in `current_profile`, or a public read) | **Neon connected** — accounts and briefs stored in the database |
+| `unreachable` | A backend is configured but the session call failed with a real error | **Backend unavailable** — nothing saved, demo data not shown |
 | `misconfigured` | Validation failed | **Configuration blocked** — the page stops before connecting |
 
 `misconfigured` and `unreachable` never fall back to demo data. The page renders
 the blocking panel and stops instead of continuing with a null store, so a
 visitor is never told a database is connected when it is not.
+
+`auth-only` exists because a guest has no session: `/get-session` answers `401`,
+which is normal and is not an outage, and the store returns before touching the
+Data API. Reporting `live` at that moment would claim that briefs are "stored in
+the database" when the database was never contacted. The banner is computed at
+boot from `store.hasDatabaseContact()`, which only becomes true after a Data API
+response; a successful public directory load does not upgrade the banner until
+the next navigation.
 
 `npm run marketplace:check` also runs
 `scripts/check-marketplace-public-config.mjs`. It fails the build if a

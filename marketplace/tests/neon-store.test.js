@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { describeEnvironment } from "../js/config.js";
 import { createNeonStore, mapNeonError } from "../js/neon-store.js";
 import { NeonAuthError } from "../js/neon-auth.js";
 import { NeonDataError } from "../js/neon-data.js";
@@ -7,7 +8,10 @@ import { validSubmission } from "./helpers.js";
 
 const config = {
   mode: "neon",
-  neon: { authUrl: "https://auth.example", dataApiUrl: "https://data.example/rest/v1" },
+  neon: {
+    authUrl: "https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth",
+    dataApiUrl: "https://ep-lucky-shape-bhptx11e.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1",
+  },
   flags: { PAYMENT_ENABLED: false },
 };
 
@@ -54,6 +58,76 @@ function fakeData(handler = async () => ({})) {
     },
   };
 }
+
+test("a guest session never reaches the Data API and is not database contact", async () => {
+  const data = fakeData();
+  const store = createNeonStore({ config, auth: fakeAuth({ async getSession() { return null; } }), data });
+
+  assert.equal(await store.getSession(), null, "a guest has no session");
+  assert.deepEqual(data.calls, [], "no Data API request is made for a guest");
+  assert.equal(store.hasDatabaseContact(), false, "Auth answering does not prove the database is reachable");
+});
+
+test("an Auth 401 is a normal guest, while a network failure is a real outage", async () => {
+  const data = fakeData();
+  const guest = createNeonStore({
+    config,
+    auth: fakeAuth({ async getSession() { throw new NeonAuthError("Unauthorized", { status: 401 }); } }),
+    data,
+  });
+  assert.equal(await guest.getSession(), null, "401 means signed out, not unreachable");
+  assert.equal(guest.hasDatabaseContact(), false);
+
+  const offline = createNeonStore({
+    config,
+    auth: fakeAuth({ async getSession() { throw new Error("network down"); } }),
+    data,
+  });
+  await assert.rejects(() => offline.getSession(), /network down/, "a real failure must surface as unreachable");
+});
+
+test("a signed-in session verifies the database through current_profile", async () => {
+  const data = fakeData(async (name) =>
+    name === "current_profile" ? { role: "buyer", isAdmin: false, needsProfile: false, displayName: "Buyer One" } : {},
+  );
+  const store = createNeonStore({ config, auth: fakeAuth(), data });
+
+  const session = await store.getSession();
+  assert.ok(session, "the signed-in session is returned");
+  assert.equal(data.calls[0].name, "current_profile");
+  assert.equal(store.hasDatabaseContact(), true, "the Data API answered, so the banner may say connected");
+});
+
+test("the boot banner for a guest reports auth-only instead of a connected database", async () => {
+  const data = fakeData();
+  const store = createNeonStore({ config, auth: fakeAuth({ async getSession() { return null; } }), data });
+
+  let sessionError = null;
+  try {
+    await store.getSession();
+  } catch (error) {
+    sessionError = error;
+  }
+  const environment = describeEnvironment(config, {
+    reachable: !sessionError,
+    databaseVerified: store.hasDatabaseContact(),
+  });
+
+  assert.equal(environment.state, "auth-only");
+  assert.doesNotMatch(environment.message, /stored in the database/i);
+  assert.match(environment.message, /Database access is verified when you sign in/i);
+
+  const signedIn = createNeonStore({
+    config,
+    auth: fakeAuth(),
+    data: fakeData(async (name) => (name === "current_profile" ? { role: "buyer" } : {})),
+  });
+  await signedIn.getSession();
+  assert.equal(
+    describeEnvironment(config, { reachable: true, databaseVerified: signedIn.hasDatabaseContact() }).state,
+    "live",
+  );
+});
 
 test("session exposes the database role and admin label, never a browser-supplied role", async () => {
   const data = fakeData(async (name) => {

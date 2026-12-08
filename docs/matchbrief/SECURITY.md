@@ -24,6 +24,68 @@ password, a real customer contact or a real account. See
 Environment B/C use provider-managed authentication. No password is hashed,
 stored or compared by this repository's code.
 
+## Configuration host allowlist
+
+Two public URLs decide where the browser sends credentials: `neon.authUrl`
+receives the user's email, password and session cookie, and `neon.dataApiUrl`
+receives the session JWT. Both are therefore restricted to Neon-managed
+hostnames, not merely to "a clean https URL".
+
+Accepted shapes (both first-party suffixes are valid):
+
+```text
+https://ep-<id>.neonauth.<labels>.aws.neon.tech/<path>     (authUrl)   this project's staging
+https://ep-<id>.apirest.<labels>.aws.neon.tech/<path>      (dataApiUrl)
+https://ep-<id>.neonauth.<labels>.aws.neon.build/<path>    (authUrl)   official SDK derivation
+https://ep-<id>.apirest.<labels>.aws.neon.build/<path>     (dataApiUrl)
+https://ep-<id>.neonauth.neon.tech/<path>                  (authUrl)   bare service host
+https://ep-<id>.apirest.neon.tech/<path>                   (dataApiUrl)
+```
+
+Enforced by `parseNeonPublicUrl()` and `validatePublicConfig()`:
+
+- scheme must be `https`, with no username, password, query string or fragment;
+- the host must end at `.neon.tech` or `.neon.build` (anchored first-party
+  suffixes), so `ep-x.neonauth.attacker.example`,
+  `ep-x.neonauth.neon.tech.attacker.example` and
+  `ep-x.neonauth.aws.neon.build.attacker.example` are refused;
+- every host label must be a valid DNS label;
+- the first label must start with `ep-`, the second label must be exactly
+  `neonauth` for the Auth URL and `apirest` for the Data API URL;
+- both URLs must carry the same endpoint id **and the same remaining routing
+  suffix** (`<labels>` above). The SDK derives both URLs from one base URL, so a
+  differing suffix means two deployments were mixed;
+- the Auth path must end at `/auth` and the Data API path at `/rest/v1`, with the
+  same **non-empty** database segment in front of both (`/<database>/auth` and
+  `/<database>/rest/v1`), which is the shape the official SDK derives and the
+  shape the console prints. A root-only `/auth` with `/rest/v1` names no
+  database and is refused;
+- a non-default port is refused. The SDK can derive `:8443` for local split-port
+  setups, but a public deployment serves both services on 443 and a custom port
+  would be a configuration mistake here.
+
+`validatePublicConfig()` and `isNeonConfigured()` both call one exported
+predicate, `neonPublicConfigProblems()`, so the startup message and the internal
+"is Neon usable" answer cannot drift apart. An earlier revision compared only
+the endpoint id in `isNeonConfigured()`, which let a pair with different routing
+suffixes be treated as configured; a regression test now asserts the two
+functions agree on every fixture pair.
+
+A rejected configuration raises a "Configuration blocked" state and
+`createServices()` throws before any client is constructed, so no password, OTP
+or JWT request is ever sent to the rejected host.
+
+This parser supports the `ep-<id>.<neonauth|apirest>.<labels>` host form with a
+database path only. A no-path form on other host labels is not accepted here; it
+would need its own exact parser and its own tests rather than a relaxed rule.
+
+Uncertainty: the official SDK exposes a `deriveUrls` option and an object form
+so wrappers (for example a self-hosted proxy) can choose other hosts. That is a
+library capability, not a statement that this app should trust an arbitrary
+host with passwords and JWTs. No custom hostname is accepted today. If a proxy
+is ever needed, it must be added as an explicit, separately tested allowlist
+entry, never as "any https URL".
+
 ## Identity and sessions (Neon Managed Auth / Better Auth)
 
 Verified from the child-branch Auth configuration and the client adapter:
@@ -157,6 +219,25 @@ Concretely:
 - The raw `request()` helper is internal. The client exposes only the validated
   `rpc`, `select`, `insert`, `update` and `remove` methods.
 
+Two character classes are deliberately treated differently, because quoting the
+wrong one is as wrong as quoting none:
+
+| Class | Characters | Treatment |
+| --- | --- | --- |
+| Grammar reserved | `,` `.` `:` `*` `(` `)` | quoted in `in.(...)` items; literal and unquoted in scalars |
+| Quote and backslash | `"` `\` | escaped inside the quotes (`\"`, `\\`); percent-encoded in scalars |
+| URL-significant only | `&` `=` `#` `+` `%`, space, non-ASCII | percent-encoded only, never quoted: they are not list delimiters, and the query string is split before decoding |
+
+Version note: the parser definitions (`pSingleVal`, `pListVal`, `pListElement`,
+`pQuotedValue`) are byte-identical in PostgREST v11.2.1 and v12.2.3, and the
+reserved-character rule is documented in the v16 URL grammar. The behaviour
+above is therefore stable across every version this project could target.
+
+Value types: only `string`, finite `number`, `boolean` and `bigint` are emitted.
+`NaN`, `Infinity`, functions, symbols, plain objects and arrays are rejected
+before the request is built, because any fallback representation would silently
+change what the filter means.
+
 ## Auth transport review (read-only)
 
 Flow implemented in `marketplace/js/neon-auth.js`:
@@ -228,6 +309,7 @@ prompts. The forms warn users not to submit secrets.
 | --- | --- |
 | No backend configured | Labelled demo sandbox only; no remote writes. |
 | Backend configured but unreachable | "Backend unavailable" banner; no demo fallback; no write. |
+| Auth reachable but the Data API never contacted (guest `401`) | "Neon Auth reachable" banner; no claim that data is stored. |
 | Public config incomplete, mixed or credential-bearing | "Configuration blocked"; the page stops before connecting. |
 | Invalid or expired session | Protected pages redirect to sign-in; calls fail with `AUTH_REQUIRED`. |
 | Email not verified | Sign-up stops at the OTP step; no profile write. |

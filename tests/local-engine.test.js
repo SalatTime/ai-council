@@ -18,7 +18,7 @@ test("accepts loopback and private endpoints but rejects public model APIs", () 
   assert.throws(() => normalizeLocalEndpoint("https://api.example.com"), /LOCAL_ENDPOINT_REQUIRED/);
   assert.throws(() => normalizeLocalEndpoint("http://8.8.8.8:11434"), /LOCAL_ENDPOINT_REQUIRED/);
   assert.throws(() => normalizeLocalEndpoint("http://localhost.evil.example:11434"), /LOCAL_ENDPOINT_REQUIRED/);
-  assert.throws(() => normalizeLocalEndpoint("file:///tmp/model"), /LOCAL_ENDPOINT_REQUIRED/);
+  assert.throws(() => normalizeLocalEndpoint("file:///tmp/model"), /LOCAL_ENDPOINT_INVALID/);
   assert.throws(() => normalizeLocalEndpoint("http://user:pass@localhost:11434"), /LOCAL_ENDPOINT_INVALID/);
 });
 

@@ -44,6 +44,7 @@
             <button role="tab" id="tab-reports" aria-controls="panel-reports" aria-selected="false" type="button">Abuse reports</button>
             <button role="tab" id="tab-requests" aria-controls="panel-requests" aria-selected="false" type="button">Anonymised requests</button>
             <button role="tab" id="tab-audit" aria-controls="panel-audit" aria-selected="false" type="button">Audit log</button>
+            <button role="tab" id="tab-support" aria-controls="panel-support" aria-selected="false" type="button">Support inbox</button>
           </div>
 
           <div id="panel-providers" role="tabpanel" aria-labelledby="tab-providers">
@@ -81,6 +82,15 @@
                 <tbody id="audit-rows"></tbody>
               </table>
             </div>
+          </div>
+
+          <div id="panel-support" role="tabpanel" aria-labelledby="tab-support" hidden>
+            <div id="support-messages" class="list"></div>
+            <div id="support-empty" class="empty-state" hidden>
+              <h3>No support messages.</h3>
+              <p>Privacy requests and contact-form messages appear here for authorised administrators only.</p>
+            </div>
+            <p class="tiny muted" style="margin-top:10px">Support messages can contain personal contact details. Access is restricted to the database-owned admin role.</p>
           </div>
         </div>
       </div>

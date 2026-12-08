@@ -108,7 +108,7 @@ export function createNeonAuthClient({ authUrl, fetchImpl = globalThis.fetch, no
   }
 
   function tokenFrom(payload) {
-    return payload?.session?.access_token || payload?.access_token || null;
+    return payload?.session?.token || payload?.session?.access_token || payload?.access_token || payload?.token || null;
   }
 
   async function request(path, { method = "GET", body, token = null } = {}) {

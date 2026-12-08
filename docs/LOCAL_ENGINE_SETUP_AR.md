@@ -19,7 +19,7 @@
 - نموذج محمّل ويعمل محليًا.
 - متصفح حديث يدعم Local Network Access عند الاتصال من موقع HTTPS.
 
-مع Ollama، عنوان OpenAI-compatible المحلي الافتراضي هو `http://localhost:11434/v1`، ولا يحتاج الاستدعاء المحلي إلى API key. يضبط التطبيق الأساس `http://localhost:11434) ويضيف المسارات بنفسه.
+مع Ollama، عنوان OpenAI-compatible المحلي الافتراضي هو `http://localhost:11434/v1`، ولا يحتاج الاستدعاء المحلي إلى API key. يضبط التطبيق الأساس `http://localhost:11434` ويضيف المسارات بنفسه.
 
 ## الإعداد
 

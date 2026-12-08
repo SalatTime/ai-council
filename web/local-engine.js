@@ -15,19 +15,18 @@ function isPrivateIpv4(hostname) {
   const octets = parts.map(Number);
   if (octets.some((part) => part < 0 || part > 255)) return false;
   const [a, b] = octets;
+  // Reject IPv4 link-local space (including cloud metadata endpoints).
+  if (a === 169 && b === 254) return false;
   return a === 127 ||
     a === 10 ||
     (a === 192 && b === 168) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 169 && b === 254);
+    (a === 172 && b >= 16 && b <= 31);
 }
 
 function isPrivateIpv6(hostname) {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  return host === "::1" ||
-    host.startsWith("fc") ||
-    host.startsWith("fd") ||
-    /^fe[89ab][0-9a-f]:/i.test(host);
+  // Accept IPv6 loopback and unique-local addresses, but not link-local interfaces.
+  return host === "::1" || host.startsWith("fc") || host.startsWith("fd");
 }
 
 function isLoopbackHost(hostname) {
@@ -86,6 +85,11 @@ export function normalizeLocalEndpoint(value) {
   };
 }
 
+function isCloudModel(model) {
+  const identity = String(model?.id || "") + " " + String(model?.ownedBy || "");
+  return /(^|[/:_-])cloud($|[/:_-])/i.test(identity);
+}
+
 function normalizeModelList(payload) {
   const source = Array.isArray(payload?.data)
     ? payload.data
@@ -103,6 +107,7 @@ function normalizeModelList(payload) {
       return id ? { id, ownedBy: typeof item?.owned_by === "string" ? item.owned_by : "local" } : null;
     })
     .filter(Boolean)
+    .filter((model) => !isCloudModel(model))
     .slice(0, MAX_MODEL_COUNT);
 
   return models;
@@ -175,6 +180,9 @@ export class LocalModelClient {
   async complete({ model, messages, mode = "normal", signal } = {}) {
     if (typeof model !== "string" || !model.trim() || model.length > 256) {
       throw new Error("LOCAL_ENGINE_MODEL_REQUIRED");
+    }
+    if (isCloudModel({ id: model })) {
+      throw new Error("LOCAL_ENGINE_CLOUD_MODEL_BLOCKED");
     }
     if (!Array.isArray(messages) || messages.length < 1 || messages.length > 12) {
       throw new Error("LOCAL_ENGINE_MESSAGES_INVALID");

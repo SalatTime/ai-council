@@ -1,0 +1,23 @@
+{
+  "id": "./index.html",
+  "name": "AI Council — مجلس النماذج الذكي",
+  "short_name": "AI Council",
+  "description": "مجلس مداولات محلي متعدد المراحل مع خصوصية أولاً.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html#command",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d0f14",
+  "theme_color": "#0d0f14",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

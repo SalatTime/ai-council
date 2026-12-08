@@ -1,252 +1,76 @@
 <!doctype html>
-<html lang="ar" dir="rtl" data-theme="dark">
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#080b16">
-  <meta name="description" content="واجهة AI Council — مجلس نماذج متعدد مع سياسة مجانية صارمة وأمان أولاً.">
-  <title>AI Council | مجلس النماذج الذكي</title>
-  <link rel="stylesheet" href="./styles.css">
-  <script src="./app.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="AIVendorMap gives small teams a clear, human-led workflow to review AI tool requests and define safe, approved uses.">
+<meta property="og:title" content="AIVendorMap — Approve AI at work">
+<meta property="og:description" content="AI tool requests, human approvals and an approved-use directory without enterprise overhead.">
+<title>AIVendorMap — Approve AI at work</title>
+<style>
+:root{--ink:#12203a;--muted:#66758e;--line:#e6ebf3;--blue:#4668ee;--night:#0e1930;--white:#fff;--soft:#f4f7fc;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;color:var(--ink);background:#fff}a{color:inherit;text-decoration:none}.shell{max-width:1180px;margin:auto;padding:0 25px}.nav{height:76px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #eef1f6}.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;letter-spacing:-.5px}.mark{width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,#5176ff,#8766e9);color:#fff;display:grid;place-items:center;font-size:11px}.navlinks{display:flex;align-items:center;gap:28px;color:#64728a;font-size:11px}.navlinks a:hover{color:var(--ink)}.actions{display:flex;gap:9px}.btn{display:inline-flex;align-items:center;justify-content:center;border-radius:9px;padding:11px 16px;font-size:11px;font-weight:700;border:1px solid transparent}.btn.primary{background:var(--blue);color:white;box-shadow:0 7px 18px #4668ee2b}.btn.secondary{background:#fff;border-color:var(--line);color:#42506a}.hero{padding:82px 0 70px;display:grid;grid-template-columns:1fr 1fr;gap:54px;align-items:center}.eyebrow{display:flex;gap:8px;align-items:center;text-transform:uppercase;letter-spacing:1.4px;font-size:9px;font-weight:800;color:#526fe3}.eyebrow:before{content:"";width:20px;height:1px;background:#7890ef}.hero h1{font-size:clamp(39px,5.4vw,65px);line-height:1.02;letter-spacing:-2.7px;margin:18px 0 19px;font-weight:820}.hero h1 em{font-style:normal;color:var(--blue)}.hero p{font-size:14px;line-height:1.75;color:var(--muted);max-width:500px}.hero-actions{display:flex;gap:10px;margin-top:25px;flex-wrap:wrap}.proof{display:flex;gap:16px;flex-wrap:wrap;margin-top:25px;color:#77849a;font-size:9px}.proof span{display:flex;align-items:center;gap:6px}.proof i{font-style:normal;color:#1b9a6d}.preview{position:relative;min-height:410px;border:1px solid #e7ebf4;border-radius:18px;background:linear-gradient(160deg,#f8faff,#edf2ff);padding:21px;box-shadow:0 22px 65px rgba(30,51,99,.11);overflow:hidden}.preview:before{content:"";position:absolute;width:280px;height:280px;border-radius:50%;background:#7c97ff22;top:-110px;right:-80px}.window{position:relative;background:#fff;border:1px solid #e9edf4;border-radius:12px;box-shadow:0 12px 35px rgba(30,51,99,.09);overflow:hidden}.windowbar{height:34px;border-bottom:1px solid #eef1f6;display:flex;align-items:center;gap:5px;padding:0 12px}.windowbar i{width:6px;height:6px;border-radius:50%;background:#dce2ec}.windowbar span{margin-left:8px;font-size:8px;color:#8794a9}.dash{display:grid;grid-template-columns:104px 1fr;min-height:315px}.dashnav{background:#101a2e;color:#aebbd0;padding:15px 9px;font-size:8px}.dashbrand{color:white;font-weight:800;margin-bottom:24px;font-size:9px}.dashitem{padding:8px;border-radius:6px;margin:4px 0}.dashitem.on{background:#26375d;color:white}.dashmain{padding:17px 16px}.dashmain h3{font-size:12px;margin:0 0 5px}.dashmain>p{font-size:8px;color:#8793a7;margin:0 0 15px}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.mini{border:1px solid #edf0f5;border-radius:7px;padding:9px}.mini small{display:block;color:#8995a8;font-size:7px}.mini strong{display:block;font-size:17px;margin-top:6px}.queue{margin-top:14px;border:1px solid #edf0f5;border-radius:8px;padding:10px}.queuehead{font-size:8px;font-weight:800;margin-bottom:8px}.qrow{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid #f0f2f6;font-size:7px;gap:8px}.qname{font-weight:750}.qmeta{color:#929db0;margin-top:3px}.qstatus{background:#fff5dc;color:#96620d;border-radius:10px;padding:4px 6px}.floating{position:absolute;right:7px;bottom:19px;background:white;border:1px solid #e7ecf4;border-radius:10px;box-shadow:0 10px 30px rgba(29,46,87,.13);padding:10px 12px;width:146px}.floating strong{font-size:8px;display:block}.floating span{display:block;font-size:7px;color:#76849a;margin-top:5px;line-height:1.5}.floating b{display:inline-block;width:6px;height:6px;border-radius:50%;background:#24a678;margin-right:4px}.section{padding:73px 0;border-top:1px solid #eef1f6}.center{text-align:center;max-width:660px;margin:0 auto 32px}.center h2{font-size:33px;letter-spacing:-1.1px;margin:10px 0}.center p{font-size:12px;line-height:1.7;color:var(--muted)}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.step{border:1px solid var(--line);border-radius:13px;padding:20px}.num{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:#eef2ff;color:#4b66df;font-weight:800;font-size:10px}.step h3{font-size:12px;margin:16px 0 7px}.step p{font-size:10px;color:var(--muted);line-height:1.7;margin:0}.feature-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}.feature{background:var(--soft);border:1px solid #edf1f7;border-radius:13px;padding:19px}.feature strong{font-size:11px}.feature p{font-size:10px;color:var(--muted);line-height:1.7;margin:7px 0 0}.pricing{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.price{border:1px solid var(--line);border-radius:13px;padding:21px}.price.featured{border-color:#9eaff8;box-shadow:0 12px 30px #4869ee12}.price h3{font-size:12px;margin:0}.price .amount{font-size:30px;font-weight:850;letter-spacing:-1px;margin:12px 0 4px}.price .amount small{font-size:10px;color:var(--muted);font-weight:500;letter-spacing:0}.price p,.price li{font-size:9px;color:var(--muted);line-height:1.7}.price ul{padding-left:16px;margin:15px 0}.badge{font-size:8px;background:#eef2ff;color:#536de0;border-radius:8px;padding:5px 7px;display:inline-block}.final-cta{background:var(--night);color:#fff;border-radius:18px;padding:44px;display:flex;justify-content:space-between;align-items:center;gap:20px}.final-cta h2{font-size:27px;letter-spacing:-.8px;margin:0 0 8px}.final-cta p{color:#aab7cc;font-size:10px;line-height:1.7;margin:0}.final-cta .btn{background:#fff;color:#1b2c4b;white-space:nowrap}.footer{padding:30px 0;display:flex;justify-content:space-between;gap:20px;color:#8793a7;font-size:9px}.footlinks{display:flex;gap:15px}.disclaimer{font-size:9px;color:#929db0;margin-top:15px;line-height:1.6}
+@media(max-width:820px){.hero{grid-template-columns:1fr;gap:35px;padding:60px 0}.preview{max-width:650px;width:100%;margin:auto}.steps{grid-template-columns:1fr}.pricing{grid-template-columns:1fr}.final-cta{flex-direction:column;align-items:flex-start}.navlinks{display:none}}
+@media(max-width:560px){.shell{padding:0 17px}.nav{height:65px}.nav .actions .secondary{display:none}.hero h1{font-size:43px;letter-spacing:-1.8px}.hero{padding:48px 0}.preview{padding:11px;min-height:330px}.dash{grid-template-columns:74px 1fr;min-height:280px}.dashnav{font-size:7px;padding:10px 6px}.dashbrand{font-size:7px}.dashmain{padding:12px 9px}.cards{gap:4px}.mini{padding:7px}.mini strong{font-size:14px}.qrow{font-size:6px}.floating{width:116px;right:5px;bottom:9px}.section{padding:50px 0}.center h2{font-size:27px}.feature-grid{grid-template-columns:1fr}.final-cta{padding:27px}.final-cta h2{font-size:23px}.footer{flex-direction:column}}
+</style>
 </head>
 <body>
-  <a class="skip-link" href="#main-content">تجاوز إلى المحتوى</a>
-  <div class="app-shell">
-    <aside class="sidebar" aria-label="التنقل الرئيسي">
-      <a class="brand" href="#home" data-screen="home" aria-label="AI Council الصفحة الرئيسية">
-        <span class="brand-mark" aria-hidden="true">C</span>
-        <span class="brand-copy"><strong>AI Council</strong><small>مجلس النماذج الذكي</small></span>
-      </a>
-      <div class="sidebar-label">مساحة العمل</div>
-      <nav class="side-nav">
-        <button class="nav-item is-active" type="button" data-screen="home" aria-current="page"><span class="nav-icon">⌂</span><span>الرئيسية</span></button>
-        <button class="nav-item" type="button" data-screen="council"><span class="nav-icon">◎</span><span>غرفة المجلس</span></button>
-        <button class="nav-item" type="button" data-screen="engines"><span class="nav-icon">◈</span><span>المحركات</span></button>
-        <button class="nav-item" type="button" data-screen="quota"><span class="nav-icon">◷</span><span>الحصص المجانية</span></button>
-      </nav>
-      <div class="sidebar-label sidebar-label-spaced">الإدارة</div>
-      <nav class="side-nav">
-        <button class="nav-item" type="button" data-screen="activity"><span class="nav-icon">≋</span><span>سجل النشاط</span></button>
-        <button class="nav-item" type="button" data-screen="settings"><span class="nav-icon">⚙</span><span>الإعدادات</span></button>
-      </nav>
-      <div class="sidebar-spacer"></div>
-      <div class="sidebar-safety">
-        <span class="safety-dot"></span>
-        <div><strong>وضع الحماية مفعّل</strong><small>لا إنفاق تلقائيًا</small></div>
-      </div>
-      <div class="sidebar-footer">نسخة الواجهة الأولية · محلية</div>
-    </aside>
-
-    <div class="mobile-topbar">
-      <a class="brand compact" href="#home" data-screen="home">
-        <span class="brand-mark" aria-hidden="true">C</span>
-        <span class="brand-copy"><strong>AI Council</strong><small>مجلس النماذج الذكي</small></span>
-      </a>
-      <span class="local-pill"><span class="safety-dot"></span> معاينة محلية</span>
-    </div>
-
-    <main class="main-area" id="main-content">
-      <header class="topbar">
-        <div class="breadcrumbs"><span>مساحة العمل</span><b>/</b><strong id="current-page-title">الرئيسية</strong></div>
-        <div class="topbar-actions">
-          <span class="environment-pill"><span class="safety-dot"></span> لا توجد اتصالات حية</span>
-          <button class="icon-button theme-toggle" type="button" aria-label="تبديل مظهر الواجهة" title="تبديل المظهر">◐</button>
-          <span class="user-avatar" aria-label="رئيس المجلس">م</span>
-        </div>
-      </header>
-
-      <section class="screen" data-screen-view="home">
-        <div class="page-heading">
-          <div><p class="eyebrow">مساحة القرار</p><h1>مرحبًا بك في مجلسك</h1><p class="page-subtitle">مساحة واحدة لتحليل مستقل، نقد متبادل، والتحقق من الأدلة قبل القرار.</p></div>
-          <span class="status-chip status-muted"><span class="status-dot"></span> النظام في وضع التجهيز</span>
-        </div>
-
-        <section class="cinematic-stage" aria-label="المشهد الرئيسي للمجلس">
-          <div class="stage-grain" aria-hidden="true"></div>
-          <div class="stage-topline"><span class="stage-kicker">AI COUNCIL / COMMAND DECK</span><span class="stage-live"><i></i> وضع الاستعداد الآمن</span></div>
-          <div class="stage-main">
-            <div class="stage-copy">
-              <p class="stage-overline">عقل واحد · زوايا متعددة</p>
-              <h2>الفكرة تبدأ منك.<br><em>والرؤية تتسع بالمجلس.</em></h2>
-              <p>تحليل مستقل، بحث موثق، نقد متبادل، ثم خلاصة لا تخفي الاختلاف.</p>
-              <div class="stage-truth"><span class="truth-lock">⌑</span><span><strong>لا محركات متصلة حاليًا</strong><small>هذه معاينة بصرية؛ لن نعرض نشاطًا وهميًا أو نرسل بياناتك.</small></span></div>
-            </div>
-            <div class="council-orbit" aria-hidden="true">
-              <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div>
-              <div class="orbit-core"><span class="core-mark">C</span><span class="core-caption">THE COUNCIL</span><span class="core-state">STANDBY</span></div>
-              <span class="orbit-node node-a">ANALYZE</span><span class="orbit-node node-b">VERIFY</span><span class="orbit-node node-c">CRITIQUE</span><span class="orbit-node node-d">SYNTHESIZE</span>
-            </div>
-          </div>
-          <div class="stage-footer"><span>01 / التحليل المستقل</span><span>02 / النقد</span><span>03 / التحقق</span><span>04 / الخلاصة</span><span class="stage-footer-note">المراحل لا تبدأ إلا عند تفعيل المحركات فعليًا</span></div>
-        </section>
-        <div class="notice-banner">
-          <span class="notice-icon" aria-hidden="true">!</span>
-          <div><strong>الحماية قبل التشغيل</strong><p>لا توجد محركات نشطة أو استدعاءات API حاليًا. لن تُرسل رسائلك إلى أي مزود من هذه الواجهة.</p></div>
-          <button class="text-button" type="button" data-screen="engines">عرض المحركات</button>
-        </div>
-
-        <div class="stats-grid">
-          <article class="stat-card"><div class="stat-top"><span>محركات نشطة</span><span class="stat-icon icon-violet">◈</span></div><strong class="stat-value">0</strong><small>لا يوجد مزود مؤهل للإرسال</small></article>
-          <article class="stat-card"><div class="stat-top"><span>مرشحون قيد التحقق</span><span class="stat-icon icon-blue">◇</span></div><strong class="stat-value">4</strong><small>جميعهم في حالة حجر احترازي</small></article>
-          <article class="stat-card"><div class="stat-top"><span>حالة الحصة المباشرة</span><span class="stat-icon icon-amber">◷</span></div><strong class="stat-value stat-word">غير متاحة</strong><small>لا توجد قراءة حية من المزودين</small></article>
-          <article class="stat-card"><div class="stat-top"><span>مسار الدفع</span><span class="stat-icon icon-green">✓</span></div><strong class="stat-value stat-word">مغلق</strong><small>لا بطاقة أو شحن أو fallback مدفوع</small></article>
-        </div>
-
-        <div class="content-grid">
-          <section class="panel">
-            <div class="panel-heading"><div><p class="eyebrow">خريطة العمل</p><h2>مراحل المجلس</h2></div><span class="panel-count">4 مراحل</span></div>
-            <div class="workflow-list">
-              <div class="workflow-step"><span class="step-number">01</span><div><strong>التحليل المستقل</strong><p>كل عائلة نموذج تقدم رأيها دون التأثر بالآراء الأخرى.</p></div><span class="step-state state-locked">بانتظار التوصيل</span></div>
-              <div class="workflow-step"><span class="step-number">02</span><div><strong>النقد المتبادل</strong><p>مراجعة الاعتراضات وكشف نقاط الضعف والتناقض.</p></div><span class="step-state state-locked">مقفل</span></div>
-              <div class="workflow-step"><span class="step-number">03</span><div><strong>التحقق من الأدلة</strong><p>فصل الحقائق عن الاستنتاجات والآراء مع مصادرها.</p></div><span class="step-state state-locked">مقفل</span></div>
-              <div class="workflow-step"><span class="step-number">04</span><div><strong>التقرير والتصويت</strong><p>نتيجة نهائية تحتفظ بالاعتراضات ويظل القرار لك.</p></div><span class="step-state state-locked">مقفل</span></div>
-            </div>
-            <button class="secondary-button wide-button" type="button" data-screen="council">استكشف غرفة المجلس <span aria-hidden="true">←</span></button>
-          </section>
-
-          <section class="panel">
-            <div class="panel-heading"><div><p class="eyebrow">حالة الحماية</p><h2>قواعد التشغيل</h2></div><span class="shield-mark">✓</span></div>
-            <ul class="rule-list">
-              <li><span class="rule-check">✓</span><span><strong>مجانية صارمة</strong><small>لا شراء ولا ترقية ولا إعادة شحن تلقائي.</small></span></li>
-              <li><span class="rule-check">✓</span><span><strong>الإيقاف عند الغموض</strong><small>الحصة المجهولة أو المنتهية تمنع الإرسال.</small></span></li>
-              <li><span class="rule-check">✓</span><span><strong>لا إعادة إرسال مجهولة</strong><small>الحجز يبقى محفوظًا حتى المصالحة.</small></span></li>
-              <li><span class="rule-check">✓</span><span><strong>موافقة بشرية</strong><small>لا تفعيل لمزود جديد دون موافقتك.</small></span></li>
-            </ul>
-            <div class="rule-footer"><span class="safety-dot"></span> سياسة Free-Only مفروضة في الخادم وقاعدة البيانات</div>
-          </section>
-        </div>
-
-        <section class="panel provider-preview">
-          <div class="panel-heading"><div><p class="eyebrow">قائمة الاكتشاف</p><h2>المحركات المرشحة</h2><p class="section-description">مرشح لا يعني محركًا متصلًا أو معتمدًا.</p></div><button class="text-button" type="button" data-screen="engines">عرض الكل ←</button></div>
-          <div class="provider-mini-grid">
-            <div class="provider-mini"><span class="provider-symbol groq">G</span><div><strong>Groq</strong><small>لم تكتمل أدلة الحصة المجانية</small></div><span class="status-chip status-risk">قيد الحجر</span></div>
-            <div class="provider-mini"><span class="provider-symbol gemini">✦</span><div><strong>Gemini API</strong><small>يلزم فحص النموذج وسياسة البيانات</small></div><span class="status-chip status-risk">قيد الحجر</span></div>
-            <div class="provider-mini"><span class="provider-symbol openrouter">O</span><div><strong>OpenRouter</strong><small>يلزم قفل معرفات النماذج المجانية</small></div><span class="status-chip status-risk">قيد الحجر</span></div>
-            <div class="provider-mini"><span class="provider-symbol cloudflare">C</span><div><strong>Cloudflare Workers AI</strong><small>دفتر Neurons لم يُنفذ بعد</small></div><span class="status-chip status-risk">قيد الحجر</span></div>
-          </div>
-        </section>
-      </section>
-
-      <section class="screen" data-screen-view="council" hidden>
-        <div class="page-heading"><div><p class="eyebrow">مساحة deliberation</p><h1>غرفة المجلس</h1><p class="page-subtitle">جهّز السؤال وشاهد كيف ستعمل مراحل المجلس عند اكتمال الربط.</p></div><span class="status-chip status-muted">غير متصل</span></div>
-        <section class="cinematic-runway" aria-label="مراحل تنفيذ المجلس">
-          <div class="runway-heading"><span>THE DELIBERATION SEQUENCE</span><span>لا توجد جلسة نشطة</span></div>
-          <div class="runway-track">
-            <article><span class="runway-index">01</span><b>استقبال السؤال</b><small>بانتظار ربط الجلسة</small></article>
-            <article><span class="runway-index">02</span><b>تحليل متوازٍ</b><small>المحركات غير متصلة</small></article>
-            <article><span class="runway-index">03</span><b>بحث الأدلة</b><small>مصادر البحث غير مفعلة</small></article>
-            <article><span class="runway-index">04</span><b>تركيب القرار</b><small>بانتظار النتائج الحقيقية</small></article>
-          </div>
-        </section>
-        <div class="notice-banner"><span class="notice-icon">!</span><div><strong>إنشاء جلسة غير متاح بعد</strong><p>هذه الشاشة لا تستدعي نماذج ولا تنشئ جلسة خادمية. يمكنك حفظ مسودة السؤال محليًا على جهازك فقط.</p></div></div>
-        <div class="council-layout">
-          <section class="panel prompt-panel">
-            <div class="panel-heading"><div><p class="eyebrow">مسودة خاصة</p><h2>ما السؤال الذي تريد طرحه؟</h2></div><span class="local-only-tag">محلي فقط</span></div>
-            <label class="field-label" for="draft-prompt">السؤال أو المهمة</label>
-            <textarea id="draft-prompt" class="prompt-input" rows="8" maxlength="12000" placeholder="اكتب سؤالك هنا... لن يُرسل إلى أي محرك في هذه النسخة."></textarea>
-            <div class="field-footer"><span id="draft-count">0 / 12,000</span><span>المسودة لا تغادر متصفحك</span></div>
-            <div class="form-actions"><button class="primary-button" type="button" id="save-draft">حفظ المسودة محليًا</button><button class="secondary-button" type="button" id="clear-draft">مسح</button></div>
-            <p class="inline-feedback" id="draft-feedback" role="status" aria-live="polite"></p>
-          </section>
-          <section class="panel">
-            <div class="panel-heading"><div><p class="eyebrow">تدفق المداولة</p><h2>كيف ستُدار الجلسة؟</h2></div></div>
-            <div class="stage-rail">
-              <div class="stage-item"><span>1</span><div><strong>آراء مستقلة</strong><small>كل عائلة تجيب أولًا بمفردها</small></div></div>
-              <div class="stage-item"><span>2</span><div><strong>نقد ومراجعة</strong><small>تبادل الاعتراضات دون محو الاختلاف</small></div></div>
-              <div class="stage-item"><span>3</span><div><strong>تحقق الأدلة</strong><small>مصادر وتواريخ ومستوى ثقة</small></div></div>
-              <div class="stage-item"><span>4</span><div><strong>قرار المجلس</strong><small>تصويت وتقرير نهائي مع المخالفات</small></div></div>
-            </div>
-            <div class="callout-muted">لن تُعرض إجابة وهمية أو تصويت مصطنع. ستظهر نتائج كل محرك فقط بعد استدعائه واستلام رده فعليًا.</div>
-          </section>
-        </div>
-      </section>
-
-      <section class="screen" data-screen-view="engines" hidden>
-        <div class="page-heading"><div><p class="eyebrow">مركز التأهيل</p><h1>المحركات والمزودون</h1><p class="page-subtitle">قائمة مرشحين قابلة للتوسع، مع حجر كل مزود حتى يثبت استحقاقه.</p></div><span class="status-chip status-risk">0 مزود نشط</span></div>
-        <div class="notice-banner"><span class="notice-icon">!</span><div><strong>لا توجد مفاتيح أو موصلات حية</strong><p>تُعرض هنا حالة سجل المستودع، وليست فحصًا مباشرًا لحسابات المزودين.</p></div></div>
-        <div class="toolbar">
-          <label class="search-box"><span aria-hidden="true">⌕</span><input id="provider-search" type="search" placeholder="ابحث عن مزود..." aria-label="ابحث عن مزود"></label>
-          <div class="filter-group" role="group" aria-label="تصفية المحركات"><button class="filter-button is-selected" type="button" data-provider-filter="all">الكل <b>4</b></button><button class="filter-button" type="button" data-provider-filter="risk">قيد الحجر <b>4</b></button></div>
-        </div>
-        <div class="engine-grid" id="engine-grid">
-          <article class="engine-card" data-provider-card data-name="groq">
-            <div class="engine-head"><span class="provider-symbol groq">G</span><span class="status-chip status-risk">BILLING_RISK</span></div>
-            <h2>Groq</h2><p>مرشح للاستدلال السريع. حدود Free الدقيقة ومتطلبات الحساب لم تثبت بعد.</p>
-            <div class="engine-meta"><span>الدليل الرسمي</span><strong>جزئي</strong></div><div class="engine-meta"><span>حصة الحساب</span><strong>غير متحققة</strong></div><div class="engine-meta"><span>المفتاح</span><strong>غير موجود</strong></div>
-            <div class="engine-foot"><span>لا إرسال</span><span class="lock-label">مقفل احترازيًا</span></div>
-          </article>
-          <article class="engine-card" data-provider-card data-name="gemini">
-            <div class="engine-head"><span class="provider-symbol gemini">✦</span><span class="status-chip status-risk">BILLING_RISK</span></div>
-            <h2>Gemini API</h2><p>يدعم المنطقة، لكن النماذج والحدود وسياسة استخدام بيانات Free تحتاج مراجعة.</p>
-            <div class="engine-meta"><span>دعم الجزائر</span><strong>موثق</strong></div><div class="engine-meta"><span>حصة المشروع</span><strong>غير متحققة</strong></div><div class="engine-meta"><span>المفتاح</span><strong>غير موجود</strong></div>
-            <div class="engine-foot"><span>لا إرسال</span><span class="lock-label">مقفل احترازيًا</span></div>
-          </article>
-          <article class="engine-card" data-provider-card data-name="openrouter">
-            <div class="engine-head"><span class="provider-symbol openrouter">O</span><span class="status-chip status-risk">BILLING_RISK</span></div>
-            <h2>OpenRouter</h2><p>توجد نماذج مجانية، لكن المفتاح يمكنه الوصول إلى نماذج مدفوعة؛ يلزم قفل صارم.</p>
-            <div class="engine-meta"><span>نماذج :free</span><strong>موثقة</strong></div><div class="engine-meta"><span>حالة الرصيد</span><strong>غير متحققة</strong></div><div class="engine-meta"><span>المفتاح</span><strong>غير موجود</strong></div>
-            <div class="engine-foot"><span>لا إرسال</span><span class="lock-label">مقفل احترازيًا</span></div>
-          </article>
-          <article class="engine-card featured-candidate" data-provider-card data-name="cloudflare">
-            <div class="engine-head"><span class="provider-symbol cloudflare">C</span><span class="status-chip status-risk">BILLING_RISK</span></div>
-            <span class="candidate-tag">مرشح تقني أولي فقط</span><h2>Cloudflare Workers AI</h2><p>مرشح نموذج GLM-4.7-Flash؛ يتطلب دفتر Neurons منفصلًا ومراجعة حالة الحساب.</p>
-            <div class="engine-meta"><span>دعم Workers Free</span><strong>موثق للنموذج المحدد</strong></div><div class="engine-meta"><span>دفتر Neurons</span><strong>قيد التصميم</strong></div><div class="engine-meta"><span>الحساب والعداد</span><strong>غير متحققين</strong></div>
-            <div class="engine-foot"><span>لا إرسال</span><span class="lock-label">مقفل احترازيًا</span></div>
-          </article>
-        </div>
-        <p class="empty-state" id="provider-empty" hidden>لا توجد نتائج مطابقة للبحث.</p>
-      </section>
-
-      <section class="screen" data-screen-view="quota" hidden>
-        <div class="page-heading"><div><p class="eyebrow">الحصة والاستهلاك</p><h1>الحصص المجانية</h1><p class="page-subtitle">لا نعرض عدادًا إلا إذا ورد من مصدر موثوق وحديث.</p></div><span class="status-chip status-muted">لا توجد بيانات حية</span></div>
-        <div class="quota-empty panel"><div class="empty-illustration">◷</div><h2>لا توجد قراءات حصة متصلة بعد</h2><p>لم تُربط حسابات المزودين ولا توجد بيانات عدادات مباشرة. لذلك نعرض الحالة «غير معروفة» ولا نخمن الرصيد المتبقي.</p><button class="secondary-button" type="button" data-screen="engines">مراجعة المرشحين</button></div>
-        <div class="content-grid quota-notes">
-          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">قاعدة مهمة</p><h2>الوحدات لا تختلط</h2></div></div><p class="body-copy">حد Neurons لا يُسجّل كتوكِن. كل مزود يُراقب بوحدة الحصة التي يستخدمها فعلًا، مع حجز مسبق وتسوية بعد الرد.</p><span class="status-chip status-warning">دفتر Neurons قيد التصميم</span></section>
-          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">عند نفاد الحصة</p><h2>الإيقاف آمن</h2></div><span class="shield-mark">✓</span></div><ul class="compact-list"><li>إيقاف المزود فورًا.</li><li>عدم شراء رصيد أو الترقية.</li><li>عدم التحول إلى نموذج مدفوع.</li><li>عدم إعادة محاولة نتيجة مجهولة.</li></ul></section>
-        </div>
-      </section>
-
-      <section class="screen" data-screen-view="activity" hidden>
-        <div class="page-heading"><div><p class="eyebrow">شفافية ومراجعة</p><h1>سجل النشاط</h1><p class="page-subtitle">كل انتقال مهم يجب أن يكون قابلًا للمراجعة.</p></div><span class="status-chip status-muted">لا توجد أحداث حية</span></div>
-        <section class="panel empty-log"><div class="empty-illustration">≋</div><h2>لا توجد أحداث تشغيل بعد</h2><p>لم تُجرَ استدعاءات حقيقية. لن ننشئ أحداثًا أو استخدامًا وهميًا لإظهار سجل ممتلئ.</p></section>
-        <section class="panel">
-          <div class="panel-heading"><div><p class="eyebrow">ما الذي سيسجل؟</p><h2>أحداث قابلة للتدقيق</h2></div></div>
-          <div class="audit-grid"><div><strong>هوية المحرك</strong><small>المزود والنموذج والعائلة</small></div><div><strong>الحصة</strong><small>الوحدة والحجز والتسوية</small></div><div><strong>الحالات المجهولة</strong><small>السبب والقفل والمصالحة</small></div><div><strong>القرار</strong><small>التصويت والاعتراضات ومصادرها</small></div></div>
-          <p class="privacy-note">لا نسجل نص السؤال أو مفاتيح API ضمن سجلات التدقيق.</p>
-        </section>
-      </section>
-
-      <section class="screen" data-screen-view="settings" hidden>
-        <div class="page-heading"><div><p class="eyebrow">التفضيلات والضوابط</p><h1>الإعدادات</h1><p class="page-subtitle">تحكم في مظهر الواجهة وتعرّف على حالة الضوابط الأساسية.</p></div><span class="status-chip status-muted">معاينة محلية</span></div>
-        <section class="panel settings-panel">
-          <div class="settings-row"><div><strong>مظهر الواجهة</strong><p>تبديل بين المظهر الفاتح والداكن.</p></div><button class="secondary-button" type="button" id="settings-theme">تبديل المظهر</button></div>
-          <div class="settings-row"><div><strong>اللغة واتجاه العرض</strong><p>العربية · من اليمين إلى اليسار (RTL).</p></div><span class="setting-value">العربية</span></div>
-          <div class="settings-row"><div><strong>تكيّف الشاشات</strong><p>هاتف صغير، هاتف كبير، جهاز لوحي، كمبيوتر وشاشات عريضة.</p></div><span class="setting-value setting-ok">متجاوب</span></div>
-          <div class="settings-row"><div><strong>حفظ مسودات المجلس</strong><p>تُحفظ محليًا في المتصفح فقط، ولا تُرسل للخادم.</p></div><span class="setting-value">محلي</span></div>
-        </section>
-        <section class="panel security-settings"><div class="panel-heading"><div><p class="eyebrow">ضوابط الأمان</p><h2>حالة التكامل</h2></div><span class="shield-mark">✓</span></div>
-          <div class="security-row"><span>مصادقة OIDC</span><strong class="value-pending">غير مضبوطة</strong></div>
-          <div class="security-row"><span>قاعدة D1 البعيدة</span><strong class="value-pending">غير مختبرة</strong></div>
-          <div class="security-row"><span>الموصلات الحية</span><strong class="value-safe">معطلة</strong></div>
-          <div class="security-row"><span>مسار الدفع التلقائي</span><strong class="value-safe">ممنوع</strong></div>
-        </section>
-      </section>
-
-      <footer class="main-footer"><span>AI Council</span><span>القرار النهائي لك · لا إجماع دون أدلة</span><span>واجهة أولية محلية</span></footer>
-    </main>
-  </div>
-
-  <nav class="mobile-bottom-nav" aria-label="التنقل على الهاتف">
-    <button type="button" data-screen="home" class="mobile-nav-item is-active" aria-current="page"><span>⌂</span><small>الرئيسية</small></button>
-    <button type="button" data-screen="council" class="mobile-nav-item"><span>◎</span><small>المجلس</small></button>
-    <button type="button" data-screen="engines" class="mobile-nav-item"><span>◈</span><small>المحركات</small></button>
-    <button type="button" data-screen="quota" class="mobile-nav-item"><span>◷</span><small>الحصص</small></button>
-    <button type="button" id="mobile-more-toggle" class="mobile-nav-item"><span>•••</span><small>المزيد</small></button>
-  </nav>
-  <div class="mobile-more-menu" id="mobile-more-menu" hidden>
-    <button type="button" data-screen="activity">سجل النشاط</button>
-    <button type="button" data-screen="settings">الإعدادات</button>
-  </div>
-  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+<div class="shell">
+<header class="nav" id="top">
+<a class="brand" href="#top"><span class="mark">AV</span>AIVendorMap</a>
+<nav class="navlinks"><a href="#how">How it works</a><a href="#features">For your team</a><a href="#pricing">Pricing</a></nav>
+<div class="actions"><a class="btn secondary" href="./aivendormap/index.html">Open demo</a><a class="btn primary" href="./aivendormap/index.html">Explore workspace ↗</a></div>
+</header>
+<section class="hero">
+<div>
+<div class="eyebrow">AI GOVERNANCE FOR GROWING TEAMS</div>
+<h1>Approve AI at work.<br><em>Without the overhead.</em></h1>
+<p>Give employees a clear way to request AI tools. Give reviewers the context to make a decision. Keep an approved-use directory your whole team can understand.</p>
+<div class="hero-actions"><a class="btn primary" href="./aivendormap/index.html">Explore the interactive demo ↗</a><a class="btn secondary" href="#how">See how it works</a></div>
+<div class="proof"><span><i>✓</i> Human decisions only</span><span><i>✓</i> No employee surveillance</span><span><i>✓</i> Clear approval history</span></div>
+</div>
+<div class="preview" aria-label="Illustration of the AIVendorMap workspace">
+<div class="window">
+<div class="windowbar"><i></i><i></i><i></i><span>Northstar Studio · AIVendorMap</span></div>
+<div class="dash">
+<div class="dashnav"><div class="dashbrand">AIVendorMap</div><div class="dashitem on">Overview</div><div class="dashitem">Requests</div><div class="dashitem">Approved tools</div><div class="dashitem">Reviews</div><div class="dashitem">Data policy</div></div>
+<div class="dashmain"><h3>Workspace overview</h3><p>AI use across your organisation</p>
+<div class="cards"><div class="mini"><small>Pending review</small><strong>04</strong></div><div class="mini"><small>Approved tools</small><strong>12</strong></div><div class="mini"><small>Reviews due</small><strong>03</strong></div></div>
+<div class="queue"><div class="queuehead">Request queue</div><div class="qrow"><div><div class="qname">Notion AI · Business</div><div class="qmeta">Internal notes and summaries</div></div><span class="qstatus">Pending</span></div><div class="qrow"><div><div class="qname">Browser Operator · Pro</div><div class="qmeta">Autonomous actions · CRM access</div></div><span class="qstatus" style="background:#fff0f1;color:#b73d4c">Review</span></div><div class="qrow"><div><div class="qname">Figma AI · Professional</div><div class="qmeta">Public data only</div></div><span class="qstatus" style="background:#e9f7f0;color:#147a56">Approved</span></div></div>
+</div></div></div>
+<div class="floating"><strong><b></b> Human review required</strong><span>Every request is reviewed by an owner or reviewer. No automatic approvals.</span></div>
+</div>
+</section>
+<section class="section" id="how">
+<div class="center"><div class="eyebrow" style="justify-content:center">A SIMPLE WORKFLOW</div><h2>From "Can I use this?" to a clear answer.</h2><p>Keep the decision, the allowed use and the review date together — without buying an enterprise governance suite.</p></div>
+<div class="steps">
+<article class="step"><div class="num">01</div><h3>Employees make a request</h3><p>Capture the tool, business purpose, data classes, connectors, account type and expected cost in one structured request.</p></article>
+<article class="step"><div class="num">02</div><h3>Reviewers see what matters</h3><p>Plain-language prompts highlight sensitive data, connectors, autonomous actions, missing owners and unknown vendor terms.</p></article>
+<article class="step"><div class="num">03</div><h3>Approvals become useful policy</h3><p>Approve with conditions, define permitted use, record the decision and set a date to review it again.</p></article>
+</div>
+</section>
+<section class="section" id="features">
+<div class="center"><div class="eyebrow" style="justify-content:center">DESIGNED FOR SMALL TEAMS</div><h2>Enough governance to stay in control.</h2><p>Practical controls without employee surveillance, legal claims or a maze of integrations.</p></div>
+<div class="feature-grid">
+<div class="feature"><strong>Explainable review prompts</strong><p>See why an item needs attention. Hints are not a legal risk score and never approve a tool automatically.</p></div>
+<div class="feature"><strong>Approved tools directory</strong><p>Show the exact business plan, approved use cases, permitted data classes, owner and next review date.</p></div>
+<div class="feature"><strong>Human decision history</strong><p>Record who approved or rejected a request, when it happened, why, and which conditions apply.</p></div>
+<div class="feature"><strong>Simple employee experience</strong><p>Give people one place to request a tool and check the organisation's rules before they try something new.</p></div>
+</div>
+</section>
+<section class="section" id="pricing">
+<div class="center"><div class="eyebrow" style="justify-content:center">PROPOSED PRICING</div><h2>Predictable plans for growing teams.</h2><p>These are pricing hypotheses for validation, not active offers. Checkout is not enabled.</p></div>
+<div class="pricing">
+<article class="price"><h3>Free</h3><div class="amount">$0 <small>/ month</small></div><p>For a team starting to document AI use.</p><ul><li>One workspace</li><li>Up to 3 approved tools</li><li>Manual reviews</li><li>Basic export</li></ul><span class="badge">Proposed</span></article>
+<article class="price featured"><span class="badge">POPULAR HYPOTHESIS</span><h3 style="margin-top:12px">Starter</h3><div class="amount">$19 <small>/ month</small></div><p>For small teams that need a clear process.</p><ul><li>Up to 25 approved tools</li><li>Employee request links</li><li>Review reminders</li><li>Audit exports</li></ul><span class="badge">Proposed</span></article>
+<article class="price"><h3>Team</h3><div class="amount">$49 <small>/ month</small></div><p>For growing teams with several reviewers.</p><ul><li>Multiple reviewers</li><li>Policy version history</li><li>Extended audit retention</li><li>Team reporting</li></ul><span class="badge">Proposed</span></article>
+</div>
+<p class="disclaimer">AIVendorMap is a workflow aid, not legal or security advice. It does not certify compliance with any law or standard. Pricing and demand have not yet been validated with paying customers.</p>
+</section>
+<section class="section">
+<div class="final-cta"><div><h2>Make AI use visible — and reviewable.</h2><p>Explore a guided workspace demo with sample data. No account or real data is required.</p></div><a class="btn" href="./aivendormap/index.html">Open the guided demo ↗</a></div>
+</section>
+<footer class="footer"><span>© 2026 AIVendorMap · Working product concept</span><div class="footlinks"><a href="#features">Product</a><a href="#pricing">Pricing</a><a href="./aivendormap/index.html">Demo</a></div></footer>
+</div>
 </body>
 </html>

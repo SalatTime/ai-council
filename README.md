@@ -1,79 +1,39 @@
-# AI Council
+# AIVendorMap — Approve AI at work
 
-A multi-model deliberation system designed around independent analysis, adversarial critique, evidence checks, and human-led decisions.
+A cloud-first, multilingual SaaS concept for small organisations that need a simple, auditable way to review employee requests for AI tools.
 
-## Non-negotiable operating rule: FREE ONLY
+AIVendorMap focuses on one workflow: employee request → explainable review prompts → human approval → permitted-use catalogue → periodic review and audit export.
 
-A provider may be called only while its free allowance is positively verified as available.
+## Current branch status
 
-- Stop the provider when its daily free quota, free trial, or other free allowance is exhausted or expires.
-- Never upgrade, purchase credits, auto-recharge, or fall back to a paid model.
-- If quota status, reset timing, or billing status is unknown or stale, fail closed and do not dispatch.
-- Resume only after the provider's free allowance is positively re-verified.
-- Never treat another provider or model family as the identity of a stopped engine.
+This branch adds an interactive guided demo at web/aivendormap/. It uses fictitious sample data in memory only. Demo actions are temporary; no cloud persistence, user authentication, employee invitation, public request link or live workspace is available yet.
 
-## Project status
+The deterministic review engine is in src/aivendormap-core.js. Unit tests cover review hints, human decision requirements, conditional approval, expiry, revocation and workspace role checks.
 
-The repository now contains a tested Free-Only gateway, D1 quota controls, an OIDC verifier, quarantined provider adapters, a staging Worker scaffold, and a merged four-stage server-side SSE Council orchestrator behind the same quota and approval gates. The streaming route is code-complete but not deployed or connected to the frontend. Live provider calls remain disabled until account-specific free quota, billing, privacy, authentication, and staging requirements are verified.
+The initial Supabase schema and RLS scaffolding are in supabase/migrations/. It has not been applied to a remote project. No Supabase project is connected and no service-role credential is present.
 
-API keys and other secrets must never be committed to this repository, exposed in client applications, or included in logs.
+## Product principles
 
+- Human decisions only; no automatic approvals or legal-risk scoring.
+- No employee monitoring agents, browser surveillance or invasive telemetry.
+- Do not collect raw prompts, customer files, passwords, API keys or authentication tokens.
+- No claim of compliance certification or legal/security advice.
+- English, French and Arabic experience with RTL support.
+- Payments disabled; displayed Free / Starter / Team plans are proposed pricing hypotheses only.
 
-## Permanent project decisions
+## Preview the demo
 
-- [Decision log](docs/PROJECT_DECISIONS_AR.md)
-- [Free Provider Registry policy](docs/FREE_PROVIDER_REGISTRY_AR.md)
-- [Provider registry data](registry/providers.json)
+Serve the repository web/ directory using a static HTTP server and open the aivendormap/ route. There is no build step or external JavaScript dependency.
 
-The registry starts fail-closed: newly discovered providers are quarantined as `BILLING_RISK` until official evidence and human approval are recorded.
+## Backend gate
 
-- [Project roadmap and current implementation status](docs/ROADMAP_AR.md)
-- [Council SSE orchestration endpoint and safety model](docs/COUNCIL_STREAMING_AR.md)
+A dedicated Supabase project must be connected before enabling real accounts or persistent data. Set only public client configuration values:
 
-- [Phase 1 free-only provider onboarding audit, evidence notes, and owner-side checklist](docs/PROVIDER_ONBOARDING_PHASE1.md)
+- VITE_SUPABASE_URL
+- VITE_SUPABASE_ANON_KEY
 
-- [Free hosting decision: Cloudflare Workers + D1](docs/HOSTING_DECISION_AR.md)
+Never expose a service-role key in browser code. Apply and review the migration only in an isolated Supabase project. Verify cross-workspace row-level security, anonymous access restrictions, audit events and public request-link rate limits before inviting real users.
 
-- [Cloudflare Worker runtime scaffold and activation checklist](docs/WORKER_RUNTIME_AR.md)
-- [Cloudflare Worker configuration template](wrangler.example.toml) (placeholder only; do not deploy before free account verification)
-- [Isolated D1 staging and concurrency test plan](docs/D1_STAGING_TEST_PLAN_AR.md) (separate database only; no Worker deployment)
+The current Appwrite project and council-core database belong to the earlier AI Council prototype and must not be reused for AIVendorMap. Cloudflare free quota is exhausted. No paid APIs, paid hosting, domain registration, billing or auto-recharge is enabled.
 
-
-- [Auth0 Free OIDC setup guide (manual, not configured)](docs/AUTH0_FREE_SETUP_AR.md)
-
-- [واجهة AI Council العربية المتجاوبة](web/index.html) — واجهة أولية محلية تشمل لوحة القيادة وغرفة المجلس والمحركات والحصص وسجل النشاط والإعدادات. لا تتصل بالخادم ولا تستدعي أي نموذج.
-- [تصميم وتنفيذ دفتر حصص Neurons](docs/NEURON_QUOTA_DESIGN_AR.md) — وحدة micro_neurons، تثبيت أسعار النموذج داخل الحجز، والتحقق الذري من التسوية.
-- [قواعد تصميم الشاشات واختبارها](tests/ui-responsive.test.js) — RTL، هواتف بعرض 320px فأكثر، الأجهزة اللوحية، والحواسيب والشاشات العريضة.
-- [دليل المصفوفة المتجاوبة والفحص البصري](docs/UI_RESPONSIVE_GUIDE_AR.md) — أحجام العرض المستهدفة ومعايير قبول الواجهة قبل النشر.
-
-## معاينة الواجهة محليًا
-
-يمكن فتح الواجهة دون تثبيت مكتبات إضافية:
-
-```sh
-cd web
-python3 -m http.server 4173
-```
-
-ثم افتح `http://localhost:4173` في المتصفح. هذه معاينة محلية؛ لا يوجد تسجيل دخول أو API متصل حتى الآن. المسودات تحفظ في تخزين المتصفح على الجهاز فقط.
-
-## بناء APK تجريبي لأندرويد
-
-الواجهة الحالية يمكن حزمها كتطبيق Android محلي عبر Capacitor. هذا غلاف WebView للواجهة فقط: لا backend، ولا API، ولا auth، ولا استدعاء نماذج، ولا مفاتيح أو أسرار داخل APK.
-
-المتطلبات: Node.js 22+ وJDK 21 وAndroid SDK Platform 36 وBuild-Tools 36.0.0.
-
-```sh
-npm ci
-npm run android:sync
-npm run android:build:debug
-```
-
-ملف APK الناتج:
-
-```text
-android/app/build/outputs/apk/debug/app-debug.apk
-```
-
-يوجد أيضًا workflow مجاني على GitHub-hosted runners في `.github/workflows/android-debug-apk.yml`، ويرفع APK كـ artifact باسم `ai-council-debug-apk`. التفاصيل والقيود وخطوات استكشاف الأخطاء في [دليل بناء APK](docs/ANDROID_APK_BUILD_AR.md).
-
+See docs/AIVENDORMAP_OVERVIEW.md and docs/AIVENDORMAP_SECURITY.md.

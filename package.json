@@ -12,9 +12,10 @@
     "android:sync": "cap sync android",
     "android:build:debug": "npm run android:sync && cd android && ./gradlew assembleDebug",
     "android:check": "node --test tests/android-packaging.test.js",
-    "marketplace:test": "node --test marketplace/tests/*.test.js",
-    "marketplace:check": "for f in marketplace/js/*.js; do node --check \"$f\" || exit 1; done",
-    "marketplace:build:functions": "node scripts/build-marketplace-functions.mjs"
+    "marketplace:test": "node scripts/run-marketplace-tests.mjs",
+    "marketplace:check": "node --check scripts/run-marketplace-tests.mjs && for f in marketplace/js/*.js; do node --check \"$f\" || exit 1; done",
+    "marketplace:build:functions": "node scripts/build-marketplace-functions.mjs",
+    "marketplace:test:core": "node --test marketplace/tests/*.test.js"
   },
   "engines": {
     "node": ">=18"

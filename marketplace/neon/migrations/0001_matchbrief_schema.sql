@@ -1670,7 +1670,7 @@ declare
   v_uid text := matchbrief.require_admin();
   v_message matchbrief.contact_messages%rowtype;
 begin
-  if p_status not in ('new', 'reviewing', 'resolved') then
+  if p_status is null or p_status not in ('new', 'reviewing', 'resolved') then
     perform matchbrief.raise_app('VALIDATION', 'Choose a valid support message status.');
   end if;
   update matchbrief.contact_messages

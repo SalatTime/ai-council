@@ -8,6 +8,15 @@ export const STAGING_GUARD_VALUE =
 const CONTROL_TABLE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const LOCK_LEASE_MS = 20 * 60 * 1000;
 
+// A successful /v1/smoke invocation performs 48 D1 operations before the final
+// best-effort lock release: 2 binding checks, 1 control-table batch, 3
+// run/lock/prune writes, 4 schema checks, 37 smoke probes, and the 'smoked'
+// state write. The release is operation 49. Workers Free allows 50 D1 queries
+// and 50 subrequests per invocation, and the OIDC JWKS lookup can consume one
+// subrequest, so 49 is the largest safe budget. Do not raise it to the
+// platform cap.
+export const STAGING_SMOKE_D1_QUERY_BUDGET = 49;
+
 function response(status, payload) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -350,10 +359,8 @@ export function createStagingMigrator({
           typeof rawDb.batch !== "function") {
         return response(503, { error: "STAGING_D1_BINDING_REQUIRED" });
       }
-      // Keep the smoke route below the 50 D1 queries / 50 Worker subrequests
-      // Free-plan ceilings, reserving room for the OIDC JWKS fetches.
       const db = routeAction === "smoke"
-        ? createD1QueryBudget(rawDb, 47)
+        ? createD1QueryBudget(rawDb, STAGING_SMOKE_D1_QUERY_BUDGET)
         : rawDb;
       if (!(await verifyStagingBinding(db))) {
         return response(412, { error: "STAGING_BINDING_GUARD_FAILED" });

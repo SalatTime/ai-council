@@ -46,6 +46,6 @@ test("payment processing is not included in the client app", () => {
 test("marketing landing page is available and links to the interactive workspace", () => {
   assert.match(landing, /Approve AI at work/);
   assert.match(landing, /href="\.\/index\.html"/);
-  assert.match(landing, /Proposed pricing/);
+  assert.match(landing, /PROPOSED PRICING/i);
   assert.match(landing, /does not certify compliance/i);
 });

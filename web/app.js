@@ -187,3 +187,55 @@ providerFilterButtons.forEach((button) => {
 
 const initialScreen = window.location.hash.replace("#", "");
 setActiveScreen(Object.prototype.hasOwnProperty.call(pageTitles, initialScreen) ? initialScreen : "home");
+
+
+// The public site checks only its same-origin health endpoint. It never
+// dispatches model requests from page load or treats a healthy shell as a
+// ready Council backend.
+const serviceLiveStatus = document.getElementById("service-live-status");
+const serviceLiveLabel = serviceLiveStatus?.querySelector("[data-health-label]");
+const serviceLiveDetail = document.getElementById("service-live-detail");
+
+async function refreshServiceHealth() {
+  if (!serviceLiveStatus || !serviceLiveLabel || !serviceLiveDetail) return;
+  try {
+    const response = await fetch("/health", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      credentials: "same-origin",
+    });
+    const health = await response.json();
+    const apiReady = response.ok && health?.apiReady === true;
+    serviceLiveStatus.dataset.state = apiReady ? "ready" : "limited";
+
+    if (apiReady) {
+      serviceLiveLabel.textContent = "الواجهة والخدمات الخلفية متاحة";
+      serviceLiveDetail.textContent =
+        "الخادم أعلن جاهزيته التقنية. لا يزال تشغيل أي محرك خاضعًا لفحوص الحصة والموافقة وسياسة المجانية.";
+      return;
+    }
+
+    const bindingLabels = {
+      database: "قاعدة البيانات",
+      workersAi: "ربط محرك التنفيذ",
+      oidc: "المصادقة",
+      schema: "مخطط قاعدة البيانات",
+    };
+    const missing = Object.entries(health?.bindings || {})
+      .filter(([, ready]) => ready !== true)
+      .map(([name]) => bindingLabels[name] || name);
+    serviceLiveLabel.textContent = "الموقع منشور · خدمات المجلس غير جاهزة";
+    serviceLiveDetail.textContent = missing.length
+      ? "الموقع يعمل، لكن الخدمات التالية لم تكتمل بعد: " + missing.join("، ") +
+        ". لا يتم إرسال أي طلب إلى مزودي النماذج."
+      : "الموقع يعمل، لكن واجهة API لم تعلن الجاهزية. لا يتم إرسال أي طلب إلى مزودي النماذج.";
+  } catch {
+    serviceLiveStatus.dataset.state = "unknown";
+    serviceLiveLabel.textContent = "تعذر التحقق من حالة الخادم";
+    serviceLiveDetail.textContent =
+      "واجهة الموقع متاحة، لكن تعذر الوصول إلى فحص الصحة. لا يتم إرسال أي طلب إلى مزودي النماذج.";
+  }
+}
+
+refreshServiceHealth();

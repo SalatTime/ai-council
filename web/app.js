@@ -189,32 +189,21 @@ const initialScreen = window.location.hash.replace("#", "");
 setActiveScreen(Object.prototype.hasOwnProperty.call(pageTitles, initialScreen) ? initialScreen : "home");
 
 
-// The public site reads only its static deployment-status snapshot. It never
-// dispatches model requests from page load or treats a healthy shell as a
-// ready Council backend.
+// Read the build-time deployment snapshot without issuing any network requests.
+// The preview has no API connection and must never dispatch a model request.
 const serviceLiveStatus = document.getElementById("service-live-status");
 const serviceLiveLabel = serviceLiveStatus?.querySelector("[data-health-label]");
 const serviceLiveDetail = document.getElementById("service-live-detail");
+const siteStatusNode = document.getElementById("site-status");
 
-async function refreshServiceHealth() {
-  if (!serviceLiveStatus || !serviceLiveLabel || !serviceLiveDetail) return;
+if (serviceLiveStatus && serviceLiveLabel && serviceLiveDetail && siteStatusNode) {
   try {
-    const response = await fetch("/site-status.json", {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-      credentials: "same-origin",
-    });
-    const health = await response.json();
-    const apiReady = response.ok && health?.apiReady === true;
+    const health = JSON.parse(siteStatusNode.textContent);
+    const apiReady = health?.apiReady === true && health?.councilReady === true;
     serviceLiveStatus.dataset.state = apiReady ? "ready" : "limited";
-
-    if (apiReady) {
-      serviceLiveLabel.textContent = "الواجهة والخدمات الخلفية متاحة";
-      serviceLiveDetail.textContent =
-        "الخادم أعلن جاهزيته التقنية. لا يزال تشغيل أي محرك خاضعًا لفحوص الحصة والموافقة وسياسة المجانية.";
-      return;
-    }
+    serviceLiveLabel.textContent = apiReady
+      ? "الواجهة والخدمات الخلفية متاحة"
+      : "الموقع منشور · خدمات المجلس غير جاهزة";
 
     const bindingLabels = {
       database: "قاعدة البيانات",
@@ -225,17 +214,15 @@ async function refreshServiceHealth() {
     const missing = Object.entries(health?.bindings || {})
       .filter(([, ready]) => ready !== true)
       .map(([name]) => bindingLabels[name] || name);
-    serviceLiveLabel.textContent = "الموقع منشور · خدمات المجلس غير جاهزة";
-    serviceLiveDetail.textContent = missing.length
-      ? "الموقع يعمل، لكن الخدمات التالية لم تكتمل بعد: " + missing.join("، ") +
-        ". لا يتم إرسال أي طلب إلى مزودي النماذج."
-      : "الموقع يعمل، لكن واجهة API لم تعلن الجاهزية. لا يتم إرسال أي طلب إلى مزودي النماذج.";
+    serviceLiveDetail.textContent = apiReady
+      ? "الخادم أعلن جاهزيته التقنية. لا يزال تشغيل أي محرك خاضعًا لفحوص الحصة والموافقة وسياسة المجانية."
+      : missing.length
+        ? "الموقع يعمل، لكن الخدمات التالية لم تكتمل بعد: " + missing.join("، ") +
+          ". لا يتم إرسال أي طلب إلى مزودي النماذج."
+        : "الموقع يعمل، لكن واجهة API لم تعلن الجاهزية. لا يتم إرسال أي طلب إلى مزودي النماذج.";
   } catch {
     serviceLiveStatus.dataset.state = "unknown";
-    serviceLiveLabel.textContent = "تعذر التحقق من حالة الخادم";
-    serviceLiveDetail.textContent =
-      "واجهة الموقع متاحة، لكن تعذر الوصول إلى فحص الصحة. لا يتم إرسال أي طلب إلى مزودي النماذج.";
+    serviceLiveLabel.textContent = "تعذر قراءة حالة الخدمات";
+    serviceLiveDetail.textContent = "لم تُقرأ بيانات الحالة. لا يتم إرسال أي طلب إلى مزودي النماذج.";
   }
 }
-
-refreshServiceHealth();

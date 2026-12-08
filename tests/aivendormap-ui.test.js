@@ -37,5 +37,5 @@ test("Arabic language and RTL shell are present", () => {
 
 test("payment processing is not included in the client app", () => {
   assert.doesNotMatch(ui, /stripe|paddle|payment.?intent|createPayment/i);
-  assert.match(ui, /No checkout, payment processing and subscriptions are disabled|No checkout, billing integration or subscriptions are enabled/);
+  assert.match(ui, /Checkout, payment processing and subscriptions are disabled/);
 });

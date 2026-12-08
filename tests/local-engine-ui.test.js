@@ -8,6 +8,7 @@ const stylesheet = await readFile(new URL("../web/local-engine.css", import.meta
 const worker = await readFile(new URL("../web/service-worker.js", import.meta.url), "utf8");
 const manifest = await readFile(new URL("../web/manifest.webmanifest", import.meta.url), "utf8");
 const deployment = await readFile(new URL("../vercel.json", import.meta.url), "utf8");
+const html = await readFile(new URL("../web/index.html", import.meta.url), "utf8");
 const netlify = await readFile(new URL("../netlify.toml", import.meta.url), "utf8");
 
 test("the browser performs no model request until the user explicitly tests the local connection", () => {
@@ -18,6 +19,13 @@ test("the browser performs no model request until the user explicitly tests the 
   assert.match(ui, /candidate\.listModels\(\)/);
   assert.match(ui, /window\.aiCouncilLocalEngine =/);
   assert.doesNotMatch(ui, /new LocalModelClient\([^\n]*\)\.listModels\(/);
+});
+
+test("CSP permits validated local endpoints while keeping scripts and content self-hosted", () => {
+  assert.match(html, /connect-src 'self' https:\/\/\*\.workers\.dev http: https:/);
+  assert.match(html, /script-src 'self'/);
+  assert.match(html, /object-src 'none'/);
+  assert.match(engine, /isAllowedLocalHost/);
 });
 
 test("the local runtime never embeds an API key or Authorization header", () => {

@@ -10,7 +10,7 @@ test("restricted data creates a blocker and never auto-approves", () => {
 });
 
 test("connectors and autonomous actions return explicit review reasons", () => {
-  const result = evaluateRequest({ connectors:["Google Drive"], autonomousActions:true });
+  const result = evaluateRequest({ connectors:["Google Drive"], autonomousActions:true, owner:"IT Lead", businessPurpose:"Research", monthlyCost:10, vendorTermsKnown:true, accountType:"managed" });
   assert.deepEqual(result.flags.map(f => f.key), ["autonomousAction", "connectorAccess"]);
 });
 

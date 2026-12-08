@@ -69,7 +69,7 @@ test("services select the Neon store when both public URLs are configured", asyn
 
 test("services still provide the explicitly labelled demo sandbox", async () => {
   const services = await createServices({
-    overrides: { mode: "demo" },
+    overrides: { mode: "demo", flags: { DEMO_SANDBOX_ENABLED: true } },
     seed: { providers: [] },
     storage: createMemoryStorage(),
   });

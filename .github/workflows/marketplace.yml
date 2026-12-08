@@ -14,6 +14,8 @@ on:
       - "docs/matchbrief/**"
       - "README.md"
       - ".env.example"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/marketplace.yml"
 
 permissions:

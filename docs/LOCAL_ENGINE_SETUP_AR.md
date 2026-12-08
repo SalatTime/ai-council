@@ -37,19 +37,19 @@
 
 يجب فتح الموقع عبر HTTPS، ثم السماح بإذن Local Network أو Loopback عندما يطلبه المتصفح. يقرأ التطبيق حالة الإذن قبل طلب الاتصال، ويوقف المحاولة إذا كانت مرفوضة.
 
-يسمح Ollama افتراضيًا بأصول محلية محددة، ويمكن إضافة أصل الموقع الحالي عبر متغير `OLLAMA_ORIGINS`. استخدم **الأصل الدقيق** لموقعك، مثل `https://your-project.netlify.app`، ولا تستخدم wildcard عامًّا دون حاجة.
+يسمح Ollama افتراضيًا بأصول محلية محددة، ويمكن إضافة أصل الموقع الحالي عبر متغير `OLLAMA_ORIGINS`. استخدم **الأصل الدقيق** لموقعك، لا مسار الصفحة. معاينة الفرع الحالية هي `https://ai-council-git-feat-local-first-council-engine-abraham-vii.vercel.app` (تتطلب تسجيل الدخول بحساب Vercel المرتبط بسبب حماية المعاينات). عند الانتقال لاحقًا إلى Netlify استبدل هذا الأصل بعنوان Netlify الفعلي. لا تستخدم wildcard عامًّا دون حاجة.
 
 Linux/macOS عند تشغيل الخادم من الطرفية:
 
 ```sh
-OLLAMA_NO_CLOUD=1 OLLAMA_ORIGINS="https://your-project.netlify.app" ollama serve
+OLLAMA_NO_CLOUD=1 OLLAMA_ORIGINS="https://ai-council-git-feat-local-first-council-engine-abraham-vii.vercel.app" ollama serve
 ```
 
 Windows PowerShell عند تشغيل الخادم من الطرفية:
 
 ```powershell
 $env:OLLAMA_NO_CLOUD="1"
-$env:OLLAMA_ORIGINS="https://your-project.netlify.app"
+$env:OLLAMA_ORIGINS="https://ai-council-git-feat-local-first-council-engine-abraham-vii.vercel.app"
 ollama serve
 ```
 
@@ -63,7 +63,7 @@ ollama serve
 
 ```powershell
 $env:OLLAMA_NO_CLOUD="1"
-$env:OLLAMA_ORIGINS="https://your-project.netlify.app"
+$env:OLLAMA_ORIGINS="https://ai-council-git-feat-local-first-council-engine-abraham-vii.vercel.app"
 $env:OLLAMA_HOST="0.0.0.0:11434"
 ollama serve
 ```

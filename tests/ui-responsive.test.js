@@ -43,10 +43,10 @@ test("layout supports reduced motion and keyboard-visible focus", () => {
 });
 
 test("published site renders the static status snapshot without any network requests", () => {
-  assert.doesNotMatch(js, /\\bfetch\\s*\\(/);
-  assert.doesNotMatch(js, /\\bXMLHttpRequest\\b/);
-  assert.doesNotMatch(js, /\\bWebSocket\\b/);
-  assert.match(html, /id="site-status" type="application\\/json"/);
+  assert.doesNotMatch(js, /\bfetch\s*\(/);
+  assert.doesNotMatch(js, /\bXMLHttpRequest\b/);
+  assert.doesNotMatch(js, /\bWebSocket\b/);
+  assert.match(html, /id="site-status" type="application\/json"/);
   assert.match(html, /"apiReady": false/);
   assert.match(html, /"liveProviderCalls": "disabled"/);
   assert.match(html, /id="service-live-status"/);

@@ -259,7 +259,7 @@ function setupDataActions() {
       ? await services.store.deleteMyDemoData()
       : await services.store.deleteMyData();
     if (!result.ok) {
-      toast("Your data could not be deleted. Contact support.");
+      toast("Your data could not be deleted. Use the contact form if this continues.");
       return;
     }
     toast("Your MatchBrief marketplace data has been deleted.");

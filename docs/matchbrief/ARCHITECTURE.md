@@ -97,7 +97,7 @@ The engine is in `marketplace/js/matching.js` and is copied into the protected f
 | `intro_shares` | Buyer + that provider | Yes; written only by buyer approval. |
 | `memberships` | Provider owner | No buyer data. |
 | `abuse_reports` | Reporter owner + admin RPC | Reporter-provided only. |
-| `contact_messages` | No client read | Contact form content. |
+| `contact_messages` | Admin RPC only; signed-in senders export/delete their own through RPCs | Contact form content, optionally linked to `sender_user_id` from the JWT. |
 | `audit_log` | No client read | Metadata, no buyer contact. |
 | `rate_limits` | No client read | Hashed keys. |
 | `profiles` | Owner only | Display name and role. |

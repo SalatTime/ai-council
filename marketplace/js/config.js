@@ -29,7 +29,6 @@ export const COLLECTIONS = Object.freeze({
 export const DEFAULT_CONFIG = Object.freeze({
   productName: PRODUCT.name,
   siteUrl: PRODUCT.siteUrl,
-  supportEmail: PRODUCT.supportEmail,
   mode: "auto",
   neon: {
     // Public values only. The browser never receives a database connection

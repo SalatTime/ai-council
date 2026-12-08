@@ -6,28 +6,35 @@ This document describes the Neon path for MatchBrief. It does not authorise a
 production launch, a paid resource, a billing change or a destructive database
 operation.
 
+Owner-confirmed staging state: the existing `matchbrief-pilot` Render service
+serves this preview, Neon Managed Auth exists on the branch that serves the
+pilot, and the public Auth/Data API origins must match the exact preview origin.
+The staging-branch verification steps below are an owner runbook; this repository
+has not changed any remote Neon setting. If the console already lists the exact
+pilot origin, no trusted-origin change is needed.
+
 ## Staging resources
 
 | Item | Value |
 | --- | --- |
 | Neon project | `aivendormap-cloud` (`curly-mode-97320160`) |
-| Parent/default branch | `br-rapid-cell-bhjsgto7` (old AIVendorMap branch) — **do not use for MatchBrief migration or Data API** |
-| MatchBrief staging branch | `matchbrief-staging` (`br-broad-dream-bhmo7ajm`), child of `br-rapid-cell-bhjsgto7` |
+| Staging branch | `br-rapid-cell-bhjsgto7` (owner-confirmed for this pilot) |
 | Database | `aivendormap` |
 | Business schema | `matchbrief` (created by the migration, isolated from `neon_auth`) |
-| Neon Auth on child branch | **Not provisioned yet** |
-| Data API on child branch | **Not enabled yet** |
-| Compute on child branch | **Not created yet** |
+| Neon Auth on the staging branch | Configured by the owner; not changed by this branch |
+| Data API on the staging branch | Configured by the owner; expose only `matchbrief` |
+| Compute on the staging branch | Owner-managed Free plan; do not add paid compute |
 | Static preview | `https://matchbrief-pilot.onrender.com` |
 
-The default branch Auth URL
-`https://ep-winter-pond-bhi21lol.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth`
-and its JWKS URL are reference values for the old branch only. Do not use them
-for `matchbrief-staging`, and do not run the MatchBrief migration or enable the
-Data API on the default branch.
+The public staging Auth URL is
+`https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth`
+and the JWKS URL is the same base plus `/.well-known/jwks.json`. These are
+public values, not secrets. Never substitute a database connection string.
 
-The child branch is the only branch this pilot may write to. It starts with no
-MatchBrief business schema and no Auth/Data API provisioned.
+The owner-confirmed staging branch is the only branch this pilot may write to.
+The repository does not assert that the business migration has already been
+applied remotely; verify the `matchbrief` schema in the console before enabling
+live features. This branch does not apply it.
 
 ## What the migration creates
 
@@ -54,25 +61,23 @@ creates:
 It does not drop, truncate or alter `neon_auth`. It does not create a role,
 extension or secret.
 
-## Provision Better Auth + Data API on the child branch (owner-only)
+## Verify Auth + Data API on the staging branch (owner-only)
 
-Do not perform these steps until CI is green and the owner approves. Do not
-perform them on the default branch. No step in this repository has changed the
-remote Neon configuration.
+The owner has already provisioned Managed Auth on the staging branch. These
+steps are verification/recovery guidance; this repository has not changed the
+remote Neon configuration. Do not add paid compute, a paid email provider or a
+paid add-on.
 
-1. Open the Neon Console for project `aivendormap-cloud` and select **Branches**.
-   Confirm the selected branch is `matchbrief-staging`
-   (`br-broad-dream-bhmo7ajm`), not `br-rapid-cell-bhjsgto7`.
-2. Add a compute endpoint to the child branch. Use the Free plan only. Do not
-   add a paid compute size, read replica or paid add-on. Wait for the branch to
-   become active.
-3. Run the migration against the child branch (see below) before exposing it.
-4. Open the child branch's **Data API** settings and enable the Data API. Expose
-   only the `matchbrief` schema. Do not expose `neon_auth`, `public` or any
-   other schema. Copy the exact Data API URL shown for this branch:
-   `https://<child-endpoint-id>.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1`.
-5. Open the child branch's **Auth** settings and provision Neon Auth / Better
-   Auth. Configure:
+1. Open the Neon Console for project `aivendormap-cloud` and confirm the
+   selected branch is `br-rapid-cell-bhjsgto7`.
+2. Confirm the Free-plan compute is active. Do not add a paid compute size,
+   read replica or paid add-on.
+3. Apply or verify the migration on this branch (see below) before enabling
+   live features.
+4. Confirm the **Data API** exposes only the `matchbrief` schema. Do not expose
+   `neon_auth`, `public` or any other schema. The public URL must end in
+   `/aivendormap/rest/v1`.
+5. Confirm the **Auth** settings:
    - email/password enabled;
    - required email verification;
    - OTP delivery through Neon's shared sender (no paid email provider);
@@ -80,17 +85,15 @@ remote Neon configuration.
    - trusted origins containing exactly
      `https://matchbrief-pilot.onrender.com` (plus a localhost origin only if
      local browser testing needs it).
-6. Copy the child branch's public Auth base URL and JWKS URL. They will look
-   like `https://<child-auth-host>/aivendormap/auth` and
-   `.../auth/.well-known/jwks.json`. Do not copy the default branch values.
-7. Put the child branch's public Auth and Data API URLs in
-   `marketplace/runtime-config.js` (or inject the same public object at build
-   time). Never put the child branch's connection string there.
-8. Re-run the smoke test after the origin update.
+6. Confirm the public Auth base URL and JWKS URL are the values above.
+7. Confirm `marketplace/runtime-config.js` contains only public Auth and Data
+   API URLs. Never put a database connection string there.
+8. Re-run the smoke test after any origin update.
 
-## Apply the migration to the child branch (owner-only)
+## Apply the migration to the staging branch (owner-only)
 
-Use a server-side connection string copied from the `matchbrief-staging` branch.
+Use a server-side connection string copied from the owner-confirmed staging
+branch (`br-rapid-cell-bhjsgto7`).
 Never put this value in browser code, the repository or a static site
 environment variable. Use a direct (non-pooled) connection for DDL.
 
@@ -100,9 +103,8 @@ psql "$MATCHBRIEF_STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f marketplace/neon/migrations/0001_matchbrief_schema.sql
 ```
 
-Before running it, confirm the connection is for the child branch, not the
-default branch. After running it, confirm the `matchbrief` schema exists and
-`neon_auth` is unchanged.
+Before running it, confirm the connection is for the staging branch. After
+running it, confirm the `matchbrief` schema exists and `neon_auth` is unchanged.
 
 The migration is safe to run more than once. Re-running it updates functions,
 policies and grants but does not delete business rows.
@@ -110,6 +112,25 @@ policies and grants but does not delete business rows.
 Rollback is deliberately not automated. If the schema must be removed, the
 owner must take a backup and run a reviewed destructive statement in the Neon
 console. This branch does not run that statement.
+
+## Support inbox and privacy requests
+
+Contact-form submissions are stored in `matchbrief.contact_messages`. The
+migration adds `sender_user_id` (set only when the request carries an
+authenticated user JWT, never for an anonymous token), `resolved_at` and
+`resolved_by`. Signed-in senders can export their own messages through
+`export_my_data()` and remove them through `delete_my_data()`.
+
+Admins read and update the inbox only through two `SECURITY DEFINER` RPCs:
+
+- `matchbrief.admin_contact_messages()` returns the latest messages.
+- `matchbrief.admin_resolve_contact_message(p_message_id uuid, p_status text)`
+  sets `new`, `reviewing` or `resolved`, and records the resolving admin.
+
+Both RPCs call `matchbrief.require_admin()`. Client roles receive no direct
+`select`, `insert`, `update` or `delete` grant on `contact_messages`; default
+deny and RLS remain in force. The moderation summary RPC deliberately excludes
+contact details; the support inbox is a separate tab in `admin.html`.
 
 ## Public browser configuration
 
@@ -121,18 +142,16 @@ and load it before the module scripts, or inject the same object at build time.
 window.MATCHBRIEF_CONFIG = {
   mode: "neon",
   neon: {
-    authUrl: "https://<matchbrief-staging-auth-host>/aivendormap/auth",
-    dataApiUrl: "https://<matchbrief-staging-data-api-host>/aivendormap/rest/v1",
+    authUrl: "https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth",
+    dataApiUrl: "https://ep-lucky-shape-bhptx11e.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1",
   },
   flags: { PAYMENT_ENABLED: false, CONTACT_UNLOCK_ENABLED: true },
 };
 ```
 
-Both URLs must come from the `matchbrief-staging` child branch. The default
-branch URLs are not valid for this pilot. Copy the exact
-`https://...apirest.../<database>/rest/v1` URL shown in the child branch's Data
-API settings. Do not guess it and do not substitute a database connection
-string.
+Both URLs must come from the owner-confirmed staging branch. Copy the exact
+`https://...apirest.../<database>/rest/v1` URL shown in the Data API settings.
+Do not guess it and do not substitute a database connection string.
 
 `DATABASE_URL`, `MATCHBRIEF_STAGING_DATABASE_URL`, `NEON_API_KEY`,
 `PGPASSWORD` and any service-role token are server-only. They must never appear
@@ -159,21 +178,22 @@ source tree that contains bare package imports.
 
 ## Exact trusted-origin update required later
 
-The default AIVendorMap branch currently trusts only:
+If the Neon Auth console still lists only the old preview origin:
 
 ```
 https://aivendormap-preview.onrender.com
 ```
 
-That entry belongs to the old branch. Do not add it to the MatchBrief child
-branch unless the old preview is intentionally served by this branch.
-
-On the `matchbrief-staging` child branch, after provisioning Auth, set the
-trusted origins to include exactly:
+add exactly this origin for the MatchBrief preview:
 
 ```
 https://matchbrief-pilot.onrender.com
 ```
+
+If the console already lists the exact pilot origin, no change is needed. The
+owner must verify this in the console; this branch does not update it. Do not
+add `https://aivendormap-preview.onrender.com` to a branch that does not serve
+that old preview.
 
 If local browser testing needs it, also add the exact localhost origin used by
 the local static server (for example `http://localhost:8000`). Do not use a wildcard. Do not use `https://*.onrender.com`. Do not use `http://` for the
@@ -183,27 +203,27 @@ If the Neon Data API enforces an allowed-origin list, add the same exact origin
 there. The static site CSP already allows `https://*.neon.tech` in
 `connect-src`; it does not allow arbitrary origins.
 
-This branch does **not** change the remote Neon configuration. The child-branch
-Auth/Data API provisioning and the origin update are owner actions performed
+This branch does **not** change the remote Neon configuration. Staging-branch
+Auth/Data API verification and any origin update are owner actions performed
 after CI is green and the preview URL is confirmed.
 
 ## Render static site
 
-The separate Render Free Static Site is named `matchbrief-pilot`:
+The existing Render Free Static Site is named `matchbrief-pilot`:
 
 - Publish path: `marketplace`
 - Preview URL: `https://matchbrief-pilot.onrender.com`
-- Build command: `npm ci && npm run marketplace:check && npm run marketplace:test`
-- The existing `aivendormap-preview` service remains attached to the old
-  AIVendorMap branch and must not be repointed or disrupted.
+- Branch: `product/global-demand-marketplace` (the parent feature branch)
+- Auto-deploy: off. Trigger the preview manually after the PR is integrated.
+- Build command: `npm run marketplace:check && npm run marketplace:test`.
+  The test runner installs the locked dev dependency once when
+  `@electric-sql/pglite` is missing, so no separate install step is required.
+- Do **not** create a second Render service. Do not repoint or disrupt the old
+  `aivendormap-preview` service attached to the AIVendorMap branch.
 
-The current Render static service's build command is
-`npm run marketplace:check && npm run marketplace:test` with no `npm ci`. Once
-the PGlite-backed tests are on the deployed branch, that build can fail because
-`@electric-sql/pglite` is not installed. The owner cannot update the existing
-static service's build settings through the available connector. After all PR
-and CI tests pass, create a second free preview service with the exact build
-command above and keep the current demo untouched.
+The preview is a pilot staging surface, not production. The site is labelled
+**Pilot preview** and, when no backend is configured, **Demo data**. It does not
+claim production status.
 
 The site is labelled **Pilot preview** and, when no backend is configured,
 **Demo data**. It does not claim production status.

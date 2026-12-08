@@ -174,3 +174,11 @@ test("auth pages expose email OTP verification and a visible pilot label", async
   assert.match(layout, /payments are disabled/i);
   assert.match(layout, /Demo data/);
 });
+
+test("no placeholder support mailbox is presented as a working contact route", async () => {
+  for (const file of sourceFiles) {
+    const text = await readFile(file, "utf8");
+    assert.doesNotMatch(text, /support@matchbrief\.example/i, file.pathname);
+    assert.doesNotMatch(text, /mailto:support@/i, file.pathname);
+  }
+});

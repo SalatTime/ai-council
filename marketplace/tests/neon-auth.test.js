@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createNeonAuthClient, isNeonAuthConfigured, NeonAuthError, NeonConfigurationError } from "../js/neon-auth.js";
+import { createNeonAuthClient, isJwt, isNeonAuthConfigured, NeonAuthError, NeonConfigurationError } from "../js/neon-auth.js";
 
 function fakeFetch(sequence = []) {
   const calls = [];
@@ -20,7 +20,7 @@ function jwt(payload) {
   return `${encode({ alg: "none" })}.${encode(payload)}.signature`;
 }
 
-const AUTH_URL = "https://ep-winter-pond-bhi21lol.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth";
+const AUTH_URL = "https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth";
 
 test("auth configuration requires a public https URL", () => {
   assert.equal(isNeonAuthConfigured(AUTH_URL), true);
@@ -134,4 +134,27 @@ test("sign-out clears the in-memory token", async () => {
   assert.equal(await auth.getAccessToken(), token);
   await auth.signOut();
   assert.equal(await auth.getAccessToken(), null);
+});
+
+
+test("anonymous token requests do not send cookies or capture a user token", async () => {
+  const token = jwt({ role: "anon", exp: Math.floor(Date.now() / 1000) + 3600 });
+  const { calls, fetchImpl } = fakeFetch([
+    { body: { token, expires_at: Math.floor(Date.now() / 1000) + 3600 }, headers: { "set-auth-jwt": jwt({ sub: "user_1" }) } },
+  ]);
+  const auth = createNeonAuthClient({ authUrl: AUTH_URL, fetchImpl });
+  assert.equal(await auth.getAnonymousToken(), token);
+  assert.equal(calls[0].init.credentials, "omit");
+  assert.equal(await auth.getAccessToken(), null, "anonymous response must not become a user access token");
+});
+
+test("opaque or malformed session tokens are not used as Data API bearer tokens", async () => {
+  const { fetchImpl } = fakeFetch([
+    { body: { session: { access_token: "opaque-token" }, user: { id: "user_1" } } },
+  ]);
+  const auth = createNeonAuthClient({ authUrl: AUTH_URL, fetchImpl });
+  const session = await auth.getSession();
+  assert.equal(session.accessToken, null);
+  assert.equal(isJwt("opaque-token"), false);
+  assert.equal(isJwt(jwt({ sub: "user_1" })), true);
 });

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createNeonDataClient, isNeonDataConfigured, NeonDataConfigurationError, NeonDataError } from "../js/neon-data.js";
 
-const DATA_URL = "https://ep-winter-pond-bhi21lol.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1";
+const DATA_URL = "https://ep-lucky-shape-bhptx11e.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1";
 
 function fakeFetch(sequence = []) {
   const calls = [];

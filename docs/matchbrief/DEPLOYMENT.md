@@ -21,33 +21,38 @@ The existing Appwrite project is on the free tier and holds the old AI Council
 resources. Do not add MatchBrief collections to it and do not use
 `council-core` tables. The Appwrite sections below are legacy reference only.
 
+## Support inbox boundary
+
+`contact.html` is the supported contact path. Do not publish a placeholder
+support email address. Anonymous and signed-in submissions are stored in
+`matchbrief.contact_messages`; only an authenticated user JWT links
+`sender_user_id`, and only admins can read the inbox through
+`admin_contact_messages()` / `admin_resolve_contact_message()`. Client roles
+have no direct table access. Signed-in users can export and delete their own
+support messages through the normal data controls.
+
 ## Neon staging path (current)
 
-Use only the child branch `matchbrief-staging` (`br-broad-dream-bhmo7ajm`).
-Never run the MatchBrief migration or enable the Data API on the default
-AIVendorMap branch (`br-rapid-cell-bhjsgto7`).
+Use the owner-confirmed staging branch `br-rapid-cell-bhjsgto7`. Never run a
+destructive statement on a branch you have not confirmed with the owner.
 
-1. Provision a compute endpoint on `matchbrief-staging`, then apply
-   `marketplace/neon/migrations/0001_matchbrief_schema.sql` with a server-side
-   connection string from that child branch and `psql -v ON_ERROR_STOP=1`. The
-   migration is idempotent and only adds the `matchbrief` schema.
-2. Provision Neon Auth / Better Auth on `matchbrief-staging`, then enable the
-   Data API on that child branch. Expose only the `matchbrief` schema. Do not
-   expose `neon_auth` or `public`.
-3. Copy `marketplace/neon/runtime-config.example.js` to
-   `marketplace/runtime-config.js`, fill in the child branch's public Auth and
-   Data API URLs from the Neon console, and keep `PAYMENT_ENABLED: false`.
-4. Add `https://matchbrief-pilot.onrender.com` to the child branch's Auth
-   trusted origins. Do not use a wildcard. The old
-   `https://aivendormap-preview.onrender.com` entry belongs to the default
-   branch; do not add it to the child unless the old preview is intentionally
-   served by this branch.
-5. Serve `marketplace/` as the separate `matchbrief-pilot` Render Free Static
-   Site. Set the build command to
-   `npm ci && npm run marketplace:check && npm run marketplace:test`. Do not
-   repoint `aivendormap-preview`. Its current build command has no `npm ci` and
-   would fail once the PGlite tests are deployed; create a second free preview
-   service instead of changing the existing demo.
+1. Apply `marketplace/neon/migrations/0001_matchbrief_schema.sql` with a
+   server-side connection string from the staging branch and
+   `psql -v ON_ERROR_STOP=1`. The migration is idempotent and only adds the
+   `matchbrief` schema. This repository has not run it remotely.
+2. Confirm Managed Auth is configured on the staging branch and the Data API
+   exposes only the `matchbrief` schema. Do not expose `neon_auth` or `public`.
+3. Confirm `marketplace/runtime-config.js` contains the public staging Auth and
+   Data API URLs and `PAYMENT_ENABLED: false`.
+4. If the Auth console still lists only `https://aivendormap-preview.onrender.com`,
+   add exactly `https://matchbrief-pilot.onrender.com`. If it already lists the
+   pilot origin, no change is needed. Do not use a wildcard.
+5. Serve `marketplace/` from the existing `matchbrief-pilot` Render Free Static
+   Site. Keep auto-deploy off and trigger the preview manually after the PR is
+   integrated. Use `npm run marketplace:check && npm run marketplace:test`; the
+   runner self-installs the locked PGlite dependency when it is missing. Do not
+   create a second Render service, and do not repoint or disrupt
+   `aivendormap-preview`.
 6. Run the smoke test in [NEON_STAGING.md](NEON_STAGING.md).
 
 Public browser configuration:
@@ -56,8 +61,8 @@ Public browser configuration:
 window.MATCHBRIEF_CONFIG = {
   mode: "neon",
   neon: {
-    authUrl: "https://<matchbrief-staging-auth-host>/aivendormap/auth",
-    dataApiUrl: "https://<matchbrief-staging-data-api-host>/aivendormap/rest/v1",
+    authUrl: "https://ep-lucky-shape-bhptx11e.neonauth.c-10.eu-central-1.aws.neon.tech/aivendormap/auth",
+    dataApiUrl: "https://ep-lucky-shape-bhptx11e.apirest.c-10.eu-central-1.aws.neon.tech/aivendormap/rest/v1",
   },
   flags: { PAYMENT_ENABLED: false, CONTACT_UNLOCK_ENABLED: true },
 };

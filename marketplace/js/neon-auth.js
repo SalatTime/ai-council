@@ -62,6 +62,12 @@ function errorMessage(payload, fallback) {
   );
 }
 
+export function isJwt(token) {
+  if (typeof token !== "string") return false;
+  const parts = token.split(".");
+  return parts.length === 3 && parts.every((part) => part.length > 0);
+}
+
 function decodeJwtExpiry(token) {
   if (typeof token !== "string") return 0;
   const parts = token.split(".");
@@ -103,7 +109,7 @@ export function createNeonAuthClient({ authUrl, fetchImpl = globalThis.fetch, no
   let anonymousAccessTokenExpiresAt = 0;
 
   function rememberToken(token) {
-    if (!token) return null;
+    if (!isJwt(token)) return null;
     accessToken = token;
     accessTokenExpiresAt = decodeJwtExpiry(token);
     return token;
@@ -113,13 +119,13 @@ export function createNeonAuthClient({ authUrl, fetchImpl = globalThis.fetch, no
     return payload?.session?.token || payload?.session?.access_token || payload?.access_token || payload?.token || null;
   }
 
-  async function request(path, { method = "GET", body, token = null } = {}) {
+  async function request(path, { method = "GET", body, token = null, credentials = "include", captureToken = true } = {}) {
     const headers = { Accept: "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (token) headers.Authorization = `Bearer ${token}`;
     const response = await fetchImpl(`${base}${path}`, {
       method,
-      credentials: "include",
+      credentials,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -127,7 +133,7 @@ export function createNeonAuthClient({ authUrl, fetchImpl = globalThis.fetch, no
     const payload = parseJson(text);
     // Match Neon's official @neon/auth adapter contract: it reads this
     // response header and attaches the JWT to session.token in memory.
-    const neonJwt = response.headers?.get?.("set-auth-jwt");
+    const neonJwt = captureToken ? response.headers?.get?.("set-auth-jwt") : null;
     if (neonJwt && payload?.session && typeof payload.session === "object") {
       payload.session = { ...payload.session, token: neonJwt };
     }
@@ -173,8 +179,8 @@ export function createNeonAuthClient({ authUrl, fetchImpl = globalThis.fetch, no
     if (anonymousAccessToken && anonymousAccessTokenExpiresAt - 30_000 > now()) {
       return anonymousAccessToken;
     }
-    const payload = await request("/token/anonymous");
-    const token = typeof payload?.token === "string" ? payload.token : null;
+    const payload = await request("/token/anonymous", { credentials: "omit", captureToken: false });
+    const token = isJwt(payload?.token) ? payload.token : null;
     if (!token) {
       throw new NeonAuthError("The public access token could not be obtained.", {
         status: 503,

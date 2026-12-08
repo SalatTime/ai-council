@@ -433,7 +433,6 @@ export const PLAN_IDS = PLANS.map((plan) => plan.id);
 export const PRODUCT = {
   name: "MatchBrief",
   tagline: "Brief once. Meet the right providers.",
-  supportEmail: "support@matchbrief.example",
   siteUrl: "https://matchbrief-pilot.onrender.com",
   version: "0.1.0-pilot",
 };

@@ -144,6 +144,7 @@ test("dashboards expose privacy controls and never publish contact details", asy
   const buyer = contents.get("buyer-dashboard.html");
   assert.match(buyer, /Approve contact sharing|approve/i);
   assert.match(buyer, /Delete marketplace data/);
+  assert.match(buyer, /support messages/);
   assert.match(buyer, /Export JSON/);
   assert.match(buyer, /Print \/ save as PDF/);
   const provider = contents.get("provider-dashboard.html");
@@ -152,6 +153,7 @@ test("dashboards expose privacy controls and never publish contact details", asy
   assert.match(provider, /Billing is disabled/);
   assert.match(provider, /No card is requested/);
   assert.match(provider, /Delete marketplace data/);
+  assert.match(provider, /support messages/);
 });
 
 test("admin foundations are role-gated and exclude contact data", () => {
@@ -161,6 +163,8 @@ test("admin foundations are role-gated and exclude contact data", () => {
   assert.match(html, /Contact details are intentionally excluded/);
   assert.match(html, /Provider verification/);
   assert.match(html, /Abuse reports/);
+  assert.match(html, /Support inbox/);
+  assert.match(html, /Only admins can read this inbox|Access is restricted to the database-owned admin role/);
   assert.match(html, /Audit log/);
 });
 
@@ -173,6 +177,9 @@ test("legal, privacy and security pages include explicit disclaimers", () => {
   assert.match(privacy, /Contact sharing/i);
   assert.match(privacy, /retention/i);
   assert.match(privacy, /rights/i);
+  assert.match(privacy, /Neon Managed Better Auth/);
+  assert.match(privacy, /Neon Postgres/);
+  assert.match(privacy, /Render Static Site/);
   const security = contents.get("security.html");
   assert.match(security, /No certification claim/i);
   assert.match(security, /fails closed/i);

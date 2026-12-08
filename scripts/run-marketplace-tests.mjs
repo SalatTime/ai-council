@@ -31,7 +31,7 @@ function runNpm(args) {
 // that case and install the locked dev dependency needed by PGlite tests.
 if (!hasPglite()) {
   console.log("PGlite test dependency is missing; installing package-lock dependencies.");
-  const installStatus = runNpm(["ci"]);
+  const installStatus = runNpm(["ci", "--include=dev"]);
   if (installStatus !== 0) process.exit(installStatus);
   if (!hasPglite()) {
     console.error("@electric-sql/pglite is still unavailable after npm ci.");

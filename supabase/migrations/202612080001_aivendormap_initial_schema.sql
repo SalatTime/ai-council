@@ -2,6 +2,7 @@
 -- Apply only to a dedicated Supabase project after connecting and reviewing this migration.
 -- This migration is not applied to the existing Appwrite / AI Council project.
 
+create schema if not exists extensions;
 create extension if not exists pgcrypto with schema extensions;
 
 create table if not exists public.workspaces (
@@ -122,7 +123,7 @@ create index if not exists request_links_workspace_idx on public.request_links(w
 create or replace function app_private.is_workspace_member(p_workspace_id uuid)
 returns boolean
 language sql stable security definer
-set search_path = public, auth
+set search_path = ''
 as $$
   select exists (
     select 1 from public.workspace_members m
@@ -133,7 +134,7 @@ $$;
 create or replace function app_private.has_workspace_role(p_workspace_id uuid, p_roles text[])
 returns boolean
 language sql stable security definer
-set search_path = public, auth
+set search_path = ''
 as $$
   select exists (
     select 1 from public.workspace_members m
@@ -146,7 +147,7 @@ $$;
 create or replace function app_private.add_workspace_owner()
 returns trigger
 language plpgsql security definer
-set search_path = public, auth
+set search_path = ''
 as $$
 begin
   insert into public.workspace_members(workspace_id,user_id,role)
@@ -163,7 +164,7 @@ for each row execute function app_private.add_workspace_owner();
 create or replace function app_private.record_request_audit()
 returns trigger
 language plpgsql security definer
-set search_path = public, auth
+set search_path = ''
 as $$
 begin
   if tg_op = 'INSERT' then
@@ -192,7 +193,7 @@ for each row execute function app_private.record_request_audit();
 create or replace function app_private.record_policy_audit()
 returns trigger
 language plpgsql security definer
-set search_path = public, auth
+set search_path = ''
 as $$
 begin
   insert into public.audit_events(workspace_id,actor_id,event_type,entity_type,entity_id,details)
@@ -301,7 +302,6 @@ revoke all on public.workspaces, public.workspace_members, public.ai_tools,
 grant select, insert, update, delete on public.workspaces, public.workspace_members,
   public.ai_tools, public.tool_requests, public.policies, public.request_links to authenticated;
 grant select on public.audit_events to authenticated;
-grant usage, select on sequence public.audit_events_id_seq to authenticated;
 
 -- Secure public employee request links are intentionally not exposed by this migration.
 -- Add a server-side Edge Function only after a dedicated Supabase project is connected.

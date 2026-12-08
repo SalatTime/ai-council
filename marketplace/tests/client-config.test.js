@@ -211,6 +211,7 @@ test("isNeonConfigured agrees with validatePublicConfig on every pair", () => {
     ["https://ep-x.neonauth.c-2.aws.neon.build/db1/auth", "https://ep-x.apirest.c-2.aws.neon.build/db2/rest/v1"],
     ["https://ep-x.neonauth.c-2.aws.neon.build/dbname", "https://ep-x.apirest.c-2.aws.neon.build/dbname/rest/v1"],
     ["https://ep-x.neonauth.c-2.aws.neon.build:8443/db/auth", "https://ep-x.apirest.c-2.aws.neon.build:8443/db/rest/v1"],
+    ["https://ep-x.neonauth.c-2.aws.neon.build/auth", "https://ep-x.apirest.c-2.aws.neon.build/rest/v1"],
     ["https://evil.example/auth", "https://evil.example/rest/v1"],
     ["https://ep-a.neonauth.c-2.aws.neon.build/d/auth", "https://ep-b.apirest.c-2.aws.neon.build/d/rest/v1"],
   ];
@@ -270,13 +271,13 @@ test("the database path and the documented service path endings are enforced", (
       "missing /auth",
       "https://ep-x.neonauth.c-2.aws.neon.build/dbname",
       "https://ep-x.apirest.c-2.aws.neon.build/dbname/rest/v1",
-      /must end with the \/auth path/,
+      /must include the database segment before \/auth/,
     ],
     [
       "missing /rest\/v1",
       "https://ep-x.neonauth.c-2.aws.neon.build/dbname/auth",
       "https://ep-x.apirest.c-2.aws.neon.build/dbname",
-      /must end with the \/rest\/v1 path/,
+      /must include the database segment before \/rest\/v1/,
     ],
     [
       "custom port",
@@ -302,6 +303,50 @@ test("the database path and the documented service path endings are enforced", (
     }).ok,
     true,
   );
+});
+
+test("a root-only /auth and /rest/v1 pair names no database and is refused", () => {
+  // The documented shape carries the database segment: /<database>/auth and
+  // /<database>/rest/v1. A bare /auth and /rest/v1 would silently address
+  // whatever the host serves at the root.
+  const config = {
+    mode: "neon",
+    neon: {
+      authUrl: "https://ep-x.neonauth.c-2.aws.neon.build/auth",
+      dataApiUrl: "https://ep-x.apirest.c-2.aws.neon.build/rest/v1",
+    },
+    flags: { PAYMENT_ENABLED: false },
+  };
+  const result = validatePublicConfig(config);
+  assert.equal(result.ok, false);
+  assert.match(result.problems.join(" "), /must include the database segment before \/auth/);
+  assert.match(result.problems.join(" "), /must include the database segment before \/rest\/v1/);
+  assert.equal(isNeonConfigured(config), false);
+  assert.equal(parseNeonPublicUrl(config.neon.authUrl).pathBase, null);
+  assert.equal(parseNeonPublicUrl("https://ep-x.neonauth.c-2.aws.neon.build//auth").pathBase, null);
+  assert.equal(parseNeonPublicUrl("https://ep-x.neonauth.c-2.aws.neon.build/dbname/auth").pathBase, "/dbname");
+});
+
+test("services refuse a root-only path pair without contacting anything", async () => {
+  const calls = [];
+  await assert.rejects(
+    () =>
+      createServices({
+        overrides: {
+          mode: "neon",
+          neon: {
+            authUrl: "https://ep-x.neonauth.c-2.aws.neon.build/auth",
+            dataApiUrl: "https://ep-x.apirest.c-2.aws.neon.build/rest/v1",
+          },
+        },
+        fetchImpl: async (url) => {
+          calls.push(url);
+          return new Response("{}", { status: 200 });
+        },
+      }),
+    /database segment/,
+  );
+  assert.deepEqual(calls, []);
 });
 
 test("no request leaves the browser for a rejected host", async () => {

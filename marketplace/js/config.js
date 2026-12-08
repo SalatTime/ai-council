@@ -165,7 +165,11 @@ export function parseNeonPublicUrl(value) {
   const service = labels[1];
   const pathname = url.pathname.replace(/\/+$/, "");
   const expectedPath = NEON_SERVICE_PATH[service];
-  const pathBase = expectedPath && pathname.endsWith(expectedPath) ? pathname.slice(0, -expectedPath.length) : null;
+  const stripped = expectedPath && pathname.endsWith(expectedPath) ? pathname.slice(0, -expectedPath.length) : "";
+  // The documented shape is /<database>/auth and /<database>/rest/v1, so the
+  // database segment must be present: a root-only /auth or /rest/v1 names no
+  // database and is rejected.
+  const pathBase = /^\/[^/]/.test(stripped) ? stripped : null;
   return {
     endpointId,
     service,
@@ -206,10 +210,10 @@ export function neonPublicConfigProblems(neon = {}) {
     problems.push("NEON_DATA_API_URL must use the apirest host label, not another Neon service.");
   }
   if (auth && auth.service === NEON_SERVICE.auth && auth.pathBase === null) {
-    problems.push("NEON_AUTH_URL must end with the /auth path of its database, for example /<database>/auth.");
+    problems.push("NEON_AUTH_URL must include the database segment before /auth, for example /<database>/auth.");
   }
   if (data && data.service === NEON_SERVICE.dataApi && data.pathBase === null) {
-    problems.push("NEON_DATA_API_URL must end with the /rest/v1 path of its database, for example /<database>/rest/v1.");
+    problems.push("NEON_DATA_API_URL must include the database segment before /rest/v1, for example /<database>/rest/v1.");
   }
   if (auth && auth.port && auth.port !== "443") {
     problems.push("NEON_AUTH_URL must use the default https port; a public deployment does not need a custom port.");

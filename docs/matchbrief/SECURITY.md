@@ -56,9 +56,10 @@ Enforced by `parseNeonPublicUrl()` and `validatePublicConfig()`:
   suffix** (`<labels>` above). The SDK derives both URLs from one base URL, so a
   differing suffix means two deployments were mixed;
 - the Auth path must end at `/auth` and the Data API path at `/rest/v1`, with the
-  same database segment in front of both (`/<database>/auth` and
+  same **non-empty** database segment in front of both (`/<database>/auth` and
   `/<database>/rest/v1`), which is the shape the official SDK derives and the
-  shape the console prints;
+  shape the console prints. A root-only `/auth` with `/rest/v1` names no
+  database and is refused;
 - a non-default port is refused. The SDK can derive `:8443` for local split-port
   setups, but a public deployment serves both services on 443 and a custom port
   would be a configuration mistake here.
@@ -73,6 +74,10 @@ functions agree on every fixture pair.
 A rejected configuration raises a "Configuration blocked" state and
 `createServices()` throws before any client is constructed, so no password, OTP
 or JWT request is ever sent to the rejected host.
+
+This parser supports the `ep-<id>.<neonauth|apirest>.<labels>` host form with a
+database path only. A no-path form on other host labels is not accepted here; it
+would need its own exact parser and its own tests rather than a relaxed rule.
 
 Uncertainty: the official SDK exposes a `deriveUrls` option and an object form
 so wrappers (for example a self-hosted proxy) can choose other hosts. That is a

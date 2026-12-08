@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Create an account — MatchBrief</title>
+  <meta name="description" content="Create a free MatchBrief account as a buyer or provider. Buyers submit briefs and approve intros; providers publish verified profiles and receive qualified opportunities.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://matchbrief.example/sign-up.html">
+  <meta name="robots" content="noindex,follow">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body data-active="sign-up.html">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="banner-region"></div>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main" class="auth-shell">
+    <aside class="auth-aside">
+      <div class="stack">
+        <span class="eyebrow" style="color:#5eead4">Create an account</span>
+        <h1 style="font-size: clamp(2rem, 3.6vw, 3.2rem)">A clearer way to start the right project.</h1>
+        <p class="lead">Buyers get a structured brief and up to three explainable matches. Providers get context before the first call — without bidding or lead lists.</p>
+      </div>
+      <div class="stack-sm small" style="color:#b9c4d8">
+        <p>Free for buyers. Provider plans are visible but billing is disabled in this pilot.</p>
+        <p>No buyer checkout. No marketplace commissions. No guaranteed outcomes.</p>
+      </div>
+    </aside>
+
+    <div class="auth-main">
+      <div class="auth-card">
+        <div id="auth-alert" class="stack-sm" hidden></div>
+        <h1 style="font-size: clamp(1.9rem, 3vw, 2.4rem)">Create your account</h1>
+        <p class="muted" style="margin-top:8px">Choose the role that fits how you will use MatchBrief. You can add a provider profile after creating a provider account.</p>
+
+        <form id="sign-up-form" class="stack" novalidate style="margin-top: 24px">
+          <fieldset>
+            <legend>Account type</legend>
+            <div class="choice-grid">
+              <label class="choice"><input type="radio" name="role" value="buyer" checked> <span><strong>Buyer</strong><span>Submit briefs and approve intros</span></span></label>
+              <label class="choice"><input type="radio" name="role" value="provider"> <span><strong>Provider</strong><span>Publish a profile and receive opportunities</span></span></label>
+            </div>
+          </fieldset>
+          <div class="field">
+            <label for="name">Your name</label>
+            <input id="name" name="name" type="text" maxlength="80" autocomplete="name" required>
+          </div>
+          <div class="field">
+            <label for="email">Work email</label>
+            <input id="email" name="email" type="email" maxlength="254" autocomplete="email" required>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+            <p class="hint">At least 12 characters. Avoid common passwords and do not reuse a password from another service.</p>
+          </div>
+          <div class="field">
+            <label for="confirmPassword">Confirm password</label>
+            <input id="confirmPassword" name="confirmPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+          </div>
+          <div class="stack-sm">
+            <label class="checkbox"><input type="checkbox" name="consentTerms" required> <span>I accept the <a href="terms.html">terms of use</a> and understand that matched providers are independent businesses.</span></label>
+            <label class="checkbox"><input type="checkbox" name="consentPrivacy" required> <span>I have read the <a href="privacy.html">privacy notice</a>.</span></label>
+          </div>
+          <div class="honeypot" aria-hidden="true"><label for="signup-hp">Leave blank</label><input id="signup-hp" name="honeypot" type="text" tabindex="-1" autocomplete="off"></div>
+          <button class="btn btn-primary btn-block" type="submit" id="sign-up-submit">Create account</button>
+        </form>
+
+        <div class="panel panel-soft" style="margin-top: 22px">
+          <strong class="small">Just exploring?</strong>
+          <p class="tiny muted" style="margin-top:6px">Use a fictitious demo account. Nothing is saved to a remote database.</p>
+          <div class="row" style="margin-top:10px">
+            <button class="btn btn-secondary btn-sm" type="button" id="demo-buyer">Buyer demo</button>
+            <button class="btn btn-secondary btn-sm" type="button" id="demo-provider">Provider demo</button>
+          </div>
+        </div>
+
+        <p class="auth-alt">Already have an account? <a href="sign-in.html">Sign in</a></p>
+        <p class="tiny muted" style="margin-top:16px">Do not create an account on behalf of someone else, and do not use a shared or generic email inbox you do not control.</p>
+      </div>
+    </div>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/page-sign-up.js"></script>
+</body>
+</html>

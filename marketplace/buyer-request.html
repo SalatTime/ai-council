@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Submit a project brief — MatchBrief</title>
+  <meta name="description" content="Describe your business or software project once. MatchBrief returns up to three explainable provider matches, free for buyers. Your contact details stay private until you approve an intro.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://matchbrief.example/buyer-request.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Submit a project brief — MatchBrief">
+  <meta property="og:description" content="One structured brief. Up to three explainable provider matches. Contact details private until you approve.">
+  <meta property="og:url" content="https://matchbrief.example/buyer-request.html">
+  <meta property="og:image" content="https://matchbrief.example/assets/og-cover.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body data-active="buyer-request.html">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="banner-region"></div>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main">
+    <section class="section-sm">
+      <div class="container">
+        <div class="row-between">
+          <div class="stack-sm">
+            <span class="eyebrow">Buyer brief</span>
+            <h1 style="font-size: clamp(2rem, 4vw, 3rem)">Tell us what you need built.</h1>
+            <p class="lead" style="max-width: 720px">One brief, up to three relevant providers, no bidding. You decide who sees your contact details.</p>
+          </div>
+          <div class="panel panel-soft small" style="max-width: 300px">
+            <strong>Before you start</strong>
+            <p class="muted" style="margin-top: 6px">Do not include passwords, API keys, customer files or confidential documents. A short project summary is enough.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-tight">
+      <div class="container">
+        <div id="wizard-alert" class="stack-sm" hidden></div>
+
+        <div class="wizard" id="brief-wizard">
+          <aside class="wizard-progress" aria-label="Brief progress">
+            <div class="progress-track" style="margin-bottom: 10px"><span id="wizard-progress-bar" style="width: 20%"></span></div>
+            <button type="button" data-step-target="1" aria-current="step"><span class="num">1</span><span>Project</span></button>
+            <button type="button" data-step-target="2"><span class="num">2</span><span>Budget &amp; timing</span></button>
+            <button type="button" data-step-target="3"><span class="num">3</span><span>Coverage</span></button>
+            <button type="button" data-step-target="4"><span class="num">4</span><span>Contact</span></button>
+            <button type="button" data-step-target="5"><span class="num">5</span><span>Matches</span></button>
+          </aside>
+
+          <div class="wizard-main">
+            <form id="brief-form" class="card" novalidate>
+              <div class="wizard-step is-active" data-step="1" aria-labelledby="step-1-title">
+                <div class="row-between" style="margin-bottom: 18px">
+                  <div><span class="wizard-count">Step 1 of 4</span><h2 id="step-1-title" style="font-size: 1.6rem">The project</h2></div>
+                  <span class="badge badge-teal">Free for buyers</span>
+                </div>
+                <div class="stack">
+                  <div class="field">
+                    <label for="category">Service category</label>
+                    <select id="category" name="category" required>
+                      <option value="">Choose a category</option>
+                    </select>
+                  </div>
+                  <fieldset>
+                    <legend>Capabilities you need</legend>
+                    <p class="hint" style="margin-bottom: 10px">Choose up to 8. The engine only scores providers that list at least one of these.</p>
+                    <div id="capability-list" class="choice-grid" aria-live="polite">
+                      <p class="small muted">Choose a category first.</p>
+                    </div>
+                  </fieldset>
+                  <div class="field">
+                    <label for="projectTitle">Project title</label>
+                    <input id="projectTitle" name="projectTitle" type="text" maxlength="120" autocomplete="off" placeholder="e.g. Accessible marketing site rebuild" required>
+                  </div>
+                  <div class="field">
+                    <label for="projectSummary">What needs to be done?</label>
+                    <textarea id="projectSummary" name="projectSummary" maxlength="2000" minlength="30" placeholder="Describe the goal, current situation, key deliverables and anything a provider should know before the first call." required></textarea>
+                    <div class="row-between"><span class="hint">Do not include passwords, API keys, customer files or confidential documents.</span><span class="hint" id="summary-count">0 / 2,000</span></div>
+                  </div>
+                </div>
+                <div class="wizard-actions">
+                  <span></span>
+                  <button class="btn btn-primary" type="button" data-next>Continue to budget</button>
+                </div>
+              </div>
+
+              <div class="wizard-step" data-step="2" aria-labelledby="step-2-title" hidden>
+                <div class="row-between" style="margin-bottom: 18px">
+                  <div><span class="wizard-count">Step 2 of 4</span><h2 id="step-2-title" style="font-size: 1.6rem">Budget &amp; timing</h2></div>
+                  <span class="badge">Bands, not exact prices</span>
+                </div>
+                <div class="stack">
+                  <div class="field">
+                    <label for="budgetBand">Budget band</label>
+                    <select id="budgetBand" name="budgetBand" required>
+                      <option value="">Choose a budget band</option>
+                    </select>
+                    <p class="hint">Bands help providers self-select. You are not committing to spend at this stage.</p>
+                  </div>
+                  <div class="field">
+                    <label for="timeline">Delivery window</label>
+                    <select id="timeline" name="timeline" required>
+                      <option value="">Choose a delivery window</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="availability">When do you need the provider to start?</label>
+                    <select id="availability" name="availability" required>
+                      <option value="">Choose a start window</option>
+                    </select>
+                  </div>
+                  <div class="alert alert-info"><div><strong>No auto-pricing</strong><span>MatchBrief does not generate a price or a legal scope. You and the provider agree commercial terms directly.</span></div></div>
+                </div>
+                <div class="wizard-actions">
+                  <button class="btn btn-ghost" type="button" data-back>Back</button>
+                  <button class="btn btn-primary" type="button" data-next>Continue to coverage</button>
+                </div>
+              </div>
+
+              <div class="wizard-step" data-step="3" aria-labelledby="step-3-title" hidden>
+                <div class="row-between" style="margin-bottom: 18px">
+                  <div><span class="wizard-count">Step 3 of 4</span><h2 id="step-3-title" style="font-size: 1.6rem">Coverage &amp; language</h2></div>
+                  <span class="badge badge-blue">Global by default</span>
+                </div>
+                <div class="stack">
+                  <div class="form-grid">
+                    <div class="field">
+                      <label for="coverage">How should the work be delivered?</label>
+                      <select id="coverage" name="coverage" required><option value="">Choose a coverage mode</option></select>
+                    </div>
+                    <div class="field">
+                      <label for="region">Your region</label>
+                      <select id="region" name="region" required><option value="">Choose a region</option></select>
+                    </div>
+                    <div class="field">
+                      <label for="language">Working language</label>
+                      <select id="language" name="language" required><option value="">Choose a language</option></select>
+                    </div>
+                    <div class="field">
+                      <label for="website">Company website <span class="muted">(optional)</span></label>
+                      <input id="website" name="website" type="url" inputmode="url" placeholder="https://example.com" autocomplete="url">
+                    </div>
+                    <div class="field span-2">
+                      <label for="notes">Anything else? <span class="muted">(optional)</span></label>
+                      <textarea id="notes" name="notes" maxlength="1000" placeholder="Constraints, existing systems, procurement process, accessibility requirements, etc."></textarea>
+                    </div>
+                  </div>
+                  <p class="hint">Do not include confidential files, customer data, passwords or API keys.</p>
+                </div>
+                <div class="wizard-actions">
+                  <button class="btn btn-ghost" type="button" data-back>Back</button>
+                  <button class="btn btn-primary" type="button" data-next>Continue to contact</button>
+                </div>
+              </div>
+
+              <div class="wizard-step" data-step="4" aria-labelledby="step-4-title" hidden>
+                <div class="row-between" style="margin-bottom: 18px">
+                  <div><span class="wizard-count">Step 4 of 4</span><h2 id="step-4-title" style="font-size: 1.6rem">Contact &amp; consent</h2></div>
+                  <span class="badge badge-teal">Private until you approve</span>
+                </div>
+                <div id="brief-summary" class="panel panel-soft" style="margin-bottom: 18px"></div>
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="contactName">Your name</label>
+                    <input id="contactName" name="contactName" type="text" maxlength="80" autocomplete="name" required>
+                  </div>
+                  <div class="field">
+                    <label for="contactRole">Your role <span class="muted">(optional)</span></label>
+                    <input id="contactRole" name="contactRole" type="text" maxlength="80" autocomplete="organization-title" placeholder="e.g. Head of Operations">
+                  </div>
+                  <div class="field">
+                    <label for="contactEmail">Work email</label>
+                    <input id="contactEmail" name="contactEmail" type="email" maxlength="254" autocomplete="email" required>
+                  </div>
+                  <div class="field">
+                    <label for="contactPhone">Phone <span class="muted">(optional)</span></label>
+                    <input id="contactPhone" name="contactPhone" type="tel" maxlength="20" autocomplete="tel" placeholder="+1 555 010 2030">
+                  </div>
+                  <div class="field span-2">
+                    <label for="companyName">Company or organisation</label>
+                    <input id="companyName" name="companyName" type="text" maxlength="120" autocomplete="organization" required>
+                  </div>
+                </div>
+                <div class="stack-sm" style="margin-top: 18px">
+                  <label class="checkbox"><input type="checkbox" name="consentContactShare" required> <span>I agree that MatchBrief may share my name, email, phone and company with a specific provider <strong>only after I approve that intro</strong>.</span></label>
+                  <label class="checkbox"><input type="checkbox" name="consentPrivacy" required> <span>I have read the <a href="privacy.html">privacy notice</a> and understand how my data is used.</span></label>
+                  <label class="checkbox"><input type="checkbox" name="consentTerms" required> <span>I accept the <a href="terms.html">terms of use</a> and understand that matched providers are independent businesses.</span></label>
+                </div>
+                <div class="honeypot" aria-hidden="true">
+                  <label for="companyWebsite">Leave this field blank</label>
+                  <input id="companyWebsite" name="companyWebsite" type="text" tabindex="-1" autocomplete="off">
+                </div>
+                <div class="wizard-actions">
+                  <button class="btn btn-ghost" type="button" data-back>Back</button>
+                  <button class="btn btn-primary" type="submit" id="submit-brief">Find my matches</button>
+                </div>
+                <p class="hint" style="margin-top: 12px">By submitting, you confirm that you are authorised to share this project information and that it contains no secrets or personal data you are not permitted to share.</p>
+              </div>
+            </form>
+
+            <section id="matches-result" class="stack" hidden aria-live="polite">
+              <div class="row-between">
+                <div><span class="eyebrow">Your matches</span><h2 style="font-size: 1.7rem; margin-top: 8px">Up to three providers, with reasons.</h2></div>
+                <a class="btn btn-secondary" href="buyer-dashboard.html">Open buyer dashboard</a>
+              </div>
+              <div id="matches-list" class="stack"></div>
+              <div class="alert alert-info"><div><strong>Contact details are still private</strong><span>Providers see an anonymised brief. Your contact details are shared only after a provider expresses interest and you approve the intro in your dashboard.</span></div></div>
+              <div class="row">
+                <a class="btn btn-primary" href="buyer-dashboard.html">Review intro requests</a>
+                <a class="btn btn-secondary" href="providers.html">Browse the full directory</a>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/page-buyer-request.js"></script>
+</body>
+</html>

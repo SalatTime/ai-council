@@ -1,0 +1,41 @@
+name: MatchBrief marketplace
+
+on:
+  push:
+    branches:
+      - main
+      - "product/global-demand-marketplace"
+  pull_request:
+    paths:
+      - "marketplace/**"
+      - "scripts/build-marketplace-functions.mjs"
+      - "scripts/provision-matchbrief-appwrite.mjs"
+      - "scripts/lib/**"
+      - "docs/matchbrief/**"
+      - "README.md"
+      - ".env.example"
+      - ".github/workflows/marketplace.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  marketplace:
+    name: Test marketplace (Node 24)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Syntax-check marketplace JavaScript
+        run: npm run marketplace:check
+      - name: Build protected function core
+        run: npm run marketplace:build:functions
+      - name: Verify additive provisioning plan
+        run: node scripts/provision-matchbrief-appwrite.mjs
+      - name: Run marketplace tests
+        run: npm run marketplace:test

@@ -1,0 +1,10 @@
+{
+  "name": "matchbrief-api",
+  "version": "0.1.0-pilot",
+  "private": true,
+  "type": "module",
+  "description": "Protected MatchBrief actions: secure matching, buyer-approved contact unlock and moderation.",
+  "dependencies": {
+    "node-appwrite": "17.0.0"
+  }
+}

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Contact &amp; abuse reporting — MatchBrief</title>
+  <meta name="description" content="Contact MatchBrief about the platform, privacy, security or a provider profile. Report spam, impersonation, harassment or privacy violations.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://matchbrief.example/contact.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Contact &amp; abuse reporting — MatchBrief">
+  <meta property="og:description" content="Contact the MatchBrief team or report a provider profile. Do not include passwords, API keys or sensitive files.">
+  <meta property="og:url" content="https://matchbrief.example/contact.html">
+  <meta property="og:image" content="https://matchbrief.example/assets/og-cover.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body data-active="contact.html">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="banner-region"></div>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main">
+    <section class="section-sm">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Contact</span>
+          <h1 style="font-size: clamp(2rem, 4vw, 3rem)">Talk to a human.</h1>
+          <p class="lead">Questions about the platform, a provider profile, privacy or security? Send a message. For urgent abuse, use the report form below.</p>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h2 style="font-size:1.3rem">General contact</h2>
+            <p class="small muted" style="margin-top:6px">Support email: <a href="mailto:support@matchbrief.example">support@matchbrief.example</a>. This is a pilot placeholder; replace it with a monitored inbox before launch.</p>
+            <div id="contact-alert" class="stack-sm" style="margin-top:14px" hidden></div>
+            <form id="contact-form" class="stack" novalidate style="margin-top:16px">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="contact-name">Your name</label>
+                  <input id="contact-name" name="name" type="text" maxlength="80" autocomplete="name" required>
+                </div>
+                <div class="field">
+                  <label for="contact-email">Email</label>
+                  <input id="contact-email" name="email" type="email" maxlength="254" autocomplete="email" required>
+                </div>
+                <div class="field span-2">
+                  <label for="contact-topic">Topic</label>
+                  <select id="contact-topic" name="topic" required>
+                    <option value="general">General question</option>
+                    <option value="provider">Provider profile or plans</option>
+                    <option value="privacy">Privacy or data request</option>
+                    <option value="security">Security</option>
+                    <option value="press">Press</option>
+                  </select>
+                </div>
+                <div class="field span-2">
+                  <label for="contact-message">Message</label>
+                  <textarea id="contact-message" name="message" minlength="20" maxlength="2000" required placeholder="Tell us what you need. Do not include passwords, API keys, customer files or sensitive personal data."></textarea>
+                </div>
+              </div>
+              <div class="honeypot" aria-hidden="true"><label for="contact-hp">Leave blank</label><input id="contact-hp" name="honeypot" type="text" tabindex="-1" autocomplete="off"></div>
+              <button class="btn btn-primary" type="submit" id="contact-submit">Send message</button>
+            </form>
+          </div>
+
+          <div class="card" id="report-abuse">
+            <h2 style="font-size:1.3rem">Report abuse</h2>
+            <p class="small muted" style="margin-top:6px">Report spam, impersonation, harassment, a privacy violation or repeated low-quality outreach. Reports are reviewed by a human moderator.</p>
+            <div id="abuse-alert" class="stack-sm" style="margin-top:14px" hidden></div>
+            <form id="abuse-form" class="stack" novalidate style="margin-top:16px">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="abuse-target-type">What are you reporting?</label>
+                  <select id="abuse-target-type" name="targetType" required>
+                    <option value="provider">A provider profile</option>
+                    <option value="buyer_request">A buyer request</option>
+                    <option value="user">A user account</option>
+                    <option value="other">Something else</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="abuse-target-id">Profile, request or user reference</label>
+                  <input id="abuse-target-id" name="targetId" type="text" maxlength="120" required placeholder="Paste the profile URL or reference">
+                </div>
+                <div class="field span-2">
+                  <label for="abuse-reason">Reason</label>
+                  <select id="abuse-reason" name="reason" required>
+                    <option value="spam">Spam or misleading profile</option>
+                    <option value="fraud">Fraud or impersonation</option>
+                    <option value="abuse">Harassment or abusive conduct</option>
+                    <option value="privacy">Privacy violation</option>
+                    <option value="quality">Repeated low-quality outreach</option>
+                    <option value="other">Something else</option>
+                  </select>
+                </div>
+                <div class="field span-2">
+                  <label for="abuse-details">What happened?</label>
+                  <textarea id="abuse-details" name="details" minlength="20" maxlength="2000" required placeholder="Include facts, dates and links. Do not include passwords, API keys or unnecessary personal data."></textarea>
+                </div>
+                <div class="field span-2">
+                  <label for="abuse-email">Your email <span class="muted">(optional)</span></label>
+                  <input id="abuse-email" name="reporterEmail" type="email" maxlength="254" autocomplete="email">
+                </div>
+              </div>
+              <div class="honeypot" aria-hidden="true"><label for="abuse-hp">Leave blank</label><input id="abuse-hp" name="honeypot" type="text" tabindex="-1" autocomplete="off"></div>
+              <button class="btn btn-primary" type="submit" id="abuse-submit">Send report</button>
+            </form>
+          </div>
+        </div>
+        <p class="tiny muted" style="margin-top: 22px">Do not send passwords, API keys, identity documents or customer files. MatchBrief will never ask for your account password by email.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/page-contact.js"></script>
+</body>
+</html>

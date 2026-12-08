@@ -1,0 +1,779 @@
+{
+  "version": 1,
+  "generatedFor": "MatchBrief demo sandbox",
+  "providers": [
+    {
+      "id": "prov_northstar_web",
+      "providerUserId": "demo_provider_northstar",
+      "slug": "northstar-web-studio",
+      "name": "Northstar Web Studio",
+      "tagline": "Accessible, fast web products for global teams.",
+      "description": "A distributed web studio building marketing sites, product front ends and CMS platforms. We specialise in accessible interfaces, performance budgets and API integrations for organisations that serve customers across multiple markets.",
+      "website": "https://northstar-web.example",
+      "categories": [
+        "web_development"
+      ],
+      "capabilities": [
+        "frontend_development",
+        "backend_development",
+        "cms_build",
+        "accessibility",
+        "web_performance",
+        "api_integration"
+      ],
+      "budgetBands": [
+        "15k_50k",
+        "50k_100k"
+      ],
+      "timelines": [
+        "1_2m",
+        "2_4m"
+      ],
+      "coverage": [
+        "remote_global"
+      ],
+      "regions": [
+        "global"
+      ],
+      "languages": [
+        "en"
+      ],
+      "availability": "2_4w",
+      "teamSize": "2_10",
+      "foundedYear": 2016,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-11-18T10:00:00.000Z",
+      "publishedAt": "2026-11-18T10:00:00.000Z"
+    },
+    {
+      "id": "prov_cobalt_pine",
+      "providerUserId": "demo_provider_cobalt",
+      "slug": "cobalt-and-pine",
+      "name": "Cobalt & Pine",
+      "tagline": "European web engineering with a design eye.",
+      "description": "Cobalt & Pine is a Berlin-based web engineering team. We build multilingual marketing sites, headless CMS integrations and performance-focused front ends for European and international clients. Hybrid workshops are available in the DACH region.",
+      "website": "https://cobalt-pine.example",
+      "categories": [
+        "web_development",
+        "ux_ui_design"
+      ],
+      "capabilities": [
+        "frontend_development",
+        "cms_build",
+        "accessibility",
+        "web_performance",
+        "ui_design",
+        "design_systems"
+      ],
+      "budgetBands": [
+        "15k_50k",
+        "50k_100k",
+        "100k_plus"
+      ],
+      "timelines": [
+        "1_2m",
+        "2_4m",
+        "flexible"
+      ],
+      "coverage": [
+        "remote_regional",
+        "hybrid"
+      ],
+      "regions": [
+        "europe"
+      ],
+      "languages": [
+        "en",
+        "de"
+      ],
+      "availability": "immediate",
+      "teamSize": "11_50",
+      "foundedYear": 2014,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-10-29T09:30:00.000Z",
+      "publishedAt": "2026-10-29T09:30:00.000Z"
+    },
+    {
+      "id": "prov_orbit_mobile",
+      "providerUserId": "demo_provider_orbit",
+      "slug": "orbit-mobile-labs",
+      "name": "Orbit Mobile Labs",
+      "tagline": "Cross-platform apps from discovery to store launch.",
+      "description": "Orbit Mobile Labs is a product-focused mobile team. We handle discovery, cross-platform development, mobile backends and store launch for startups and established service businesses. Weekly demos and clear release plans are standard.",
+      "website": "https://orbit-mobile.example",
+      "categories": [
+        "mobile_apps"
+      ],
+      "capabilities": [
+        "cross_platform_apps",
+        "mobile_backend",
+        "app_store_launch",
+        "mobile_ux",
+        "api_integration"
+      ],
+      "budgetBands": [
+        "50k_100k",
+        "100k_plus"
+      ],
+      "timelines": [
+        "2_4m",
+        "flexible"
+      ],
+      "coverage": [
+        "remote_global"
+      ],
+      "regions": [
+        "global"
+      ],
+      "languages": [
+        "en"
+      ],
+      "availability": "2_4w",
+      "teamSize": "11_50",
+      "foundedYear": 2018,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-11-02T15:10:00.000Z",
+      "publishedAt": "2026-11-02T15:10:00.000Z"
+    },
+    {
+      "id": "prov_lattice_design",
+      "providerUserId": "demo_provider_lattice",
+      "slug": "lattice-product-design",
+      "name": "Lattice Product Design",
+      "tagline": "Research-led product design and design systems.",
+      "description": "Lattice is a remote product design practice working with software teams worldwide. We run discovery research, prototype and test new flows, and leave teams with accessible design systems that engineering can ship.",
+      "website": "https://lattice-design.example",
+      "categories": [
+        "ux_ui_design"
+      ],
+      "capabilities": [
+        "ux_research",
+        "ui_design",
+        "design_systems",
+        "prototyping",
+        "usability_testing",
+        "accessibility_audit"
+      ],
+      "budgetBands": [
+        "5k_15k",
+        "15k_50k"
+      ],
+      "timelines": [
+        "urgent_2w",
+        "1_2m",
+        "2_4m"
+      ],
+      "coverage": [
+        "remote_global"
+      ],
+      "regions": [
+        "global"
+      ],
+      "languages": [
+        "en",
+        "es"
+      ],
+      "availability": "immediate",
+      "teamSize": "2_10",
+      "foundedYear": 2019,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-11-21T08:45:00.000Z",
+      "publishedAt": "2026-11-21T08:45:00.000Z"
+    },
+    {
+      "id": "prov_fieldnote_brand",
+      "providerUserId": "demo_provider_fieldnote",
+      "slug": "fieldnote-brand-co",
+      "name": "Fieldnote Brand Co.",
+      "tagline": "Positioning and identity for ambitious service brands.",
+      "description": "Fieldnote helps B2B service businesses clarify their positioning, build a visual identity and launch consistent campaigns. We work in English and French with clients across Europe and North America.",
+      "website": "https://fieldnote-brand.example",
+      "categories": [
+        "brand_marketing"
+      ],
+      "capabilities": [
+        "brand_strategy",
+        "visual_identity",
+        "messaging",
+        "campaign_management",
+        "social_media"
+      ],
+      "budgetBands": [
+        "15k_50k",
+        "50k_100k"
+      ],
+      "timelines": [
+        "1_2m",
+        "2_4m"
+      ],
+      "coverage": [
+        "remote_global",
+        "hybrid"
+      ],
+      "regions": [
+        "europe",
+        "north_america"
+      ],
+      "languages": [
+        "en",
+        "fr"
+      ],
+      "availability": "2_4w",
+      "teamSize": "2_10",
+      "foundedYear": 2017,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-10-15T12:00:00.000Z",
+      "publishedAt": "2026-10-15T12:00:00.000Z"
+    },
+    {
+      "id": "prov_signal_search",
+      "providerUserId": "demo_provider_signal",
+      "slug": "signal-and-search",
+      "name": "Signal & Search",
+      "tagline": "Technical SEO and editorial systems that compound.",
+      "description": "Signal & Search is an SEO and content studio. We fix technical foundations, design editorial operations and write for specialist B2B audiences. We work remotely with teams in Asia-Pacific, Europe and North America.",
+      "website": "https://signal-search.example",
+      "categories": [
+        "seo_content"
+      ],
+      "capabilities": [
+        "technical_seo",
+        "content_strategy",
+        "copywriting",
+        "digital_pr",
+        "local_seo",
+        "editorial_operations"
+      ],
+      "budgetBands": [
+        "5k_15k",
+        "15k_50k"
+      ],
+      "timelines": [
+        "1_2m",
+        "2_4m",
+        "flexible"
+      ],
+      "coverage": [
+        "remote_global"
+      ],
+      "regions": [
+        "global"
+      ],
+      "languages": [
+        "en"
+      ],
+      "availability": "immediate",
+      "teamSize": "2_10",
+      "foundedYear": 2015,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-11-10T07:20:00.000Z",
+      "publishedAt": "2026-11-10T07:20:00.000Z"
+    },
+    {
+      "id": "prov_metric_harbor",
+      "providerUserId": "demo_provider_metric",
+      "slug": "metric-harbor",
+      "name": "Metric Harbor",
+      "tagline": "Analytics foundations and decision-ready dashboards.",
+      "description": "Metric Harbor builds analytics implementations, data pipelines and BI dashboards for service businesses. We start with a measurement plan, instrument the product or funnel, and hand over documentation your team can maintain.",
+      "website": "https://metric-harbor.example",
+      "categories": [
+        "data_analytics"
+      ],
+      "capabilities": [
+        "data_strategy",
+        "bi_dashboards",
+        "data_engineering",
+        "analytics_implementation",
+        "forecasting",
+        "data_governance"
+      ],
+      "budgetBands": [
+        "15k_50k",
+        "50k_100k"
+      ],
+      "timelines": [
+        "1_2m",
+        "2_4m"
+      ],
+      "coverage": [
+        "remote_regional",
+        "hybrid"
+      ],
+      "regions": [
+        "north_america",
+        "europe"
+      ],
+      "languages": [
+        "en"
+      ],
+      "availability": "2_4w",
+      "teamSize": "11_50",
+      "foundedYear": 2013,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-09-30T16:00:00.000Z",
+      "publishedAt": "2026-09-30T16:00:00.000Z"
+    },
+    {
+      "id": "prov_automa_works",
+      "providerUserId": "demo_provider_automa",
+      "slug": "automa-works",
+      "name": "Automa Works",
+      "tagline": "Practical workflow automation without the hype.",
+      "description": "Automa Works helps operations teams remove repetitive work with deterministic automation and carefully scoped AI integrations. We document every workflow, keep human approval points and measure the hours saved.",
+      "website": "https://automa-works.example",
+      "categories": [
+        "ai_automation"
+      ],
+      "capabilities": [
+        "ai_strategy",
+        "workflow_automation",
+        "llm_integration",
+        "model_evaluation",
+        "ai_governance",
+        "process_mining"
+      ],
+      "budgetBands": [
+        "15k_50k",
+        "50k_100k"
+      ],
+      "timelines": [
+        "1_2m",
+        "2_4m",
+        "flexible"
+      ],
+      "coverage": [
+        "remote_global"
+      ],
+      "regions": [
+        "global"
+      ],
+      "languages": [
+        "en"
+      ],
+      "availability": "2_4w",
+      "teamSize": "2_10",
+      "foundedYear": 2020,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-11-05T11:15:00.000Z",
+      "publishedAt": "2026-11-05T11:15:00.000Z"
+    },
+    {
+      "id": "prov_cloudspan",
+      "providerUserId": "demo_provider_cloudspan",
+      "slug": "cloudspan-systems",
+      "name": "Cloudspan Systems",
+      "tagline": "Cloud platforms, CI/CD and observability that stay simple.",
+      "description": "Cloudspan is a cloud and platform engineering consultancy. We design landing zones, automate delivery pipelines, add observability and reduce cloud spend for product teams in Europe and beyond.",
+      "website": "https://cloudspan.example",
+      "categories": [
+        "cloud_devops"
+      ],
+      "capabilities": [
+        "cloud_architecture",
+        "ci_cd",
+        "containers",
+        "observability",
+        "cloud_cost_optimisation",
+        "security_hardening"
+      ],
+      "budgetBands": [
+        "15k_50k",
+        "50k_100k",
+        "100k_plus"
+      ],
+      "timelines": [
+        "1_2m",
+        "2_4m",
+        "flexible"
+      ],
+      "coverage": [
+        "remote_regional",
+        "hybrid"
+      ],
+      "regions": [
+        "europe"
+      ],
+      "languages": [
+        "en",
+        "de"
+      ],
+      "availability": "1_3m",
+      "teamSize": "11_50",
+      "foundedYear": 2012,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-10-08T09:00:00.000Z",
+      "publishedAt": "2026-10-08T09:00:00.000Z"
+    },
+    {
+      "id": "prov_sentinel_arc",
+      "providerUserId": "demo_provider_sentinel",
+      "slug": "sentinel-arc",
+      "name": "Sentinel Arc",
+      "tagline": "Security assessments and incident readiness for growing teams.",
+      "description": "Sentinel Arc provides security assessments, penetration testing and incident response planning. We translate technical findings into a prioritised plan that product and operations teams can actually execute.",
+      "website": "https://sentinel-arc.example",
+      "categories": [
+        "cybersecurity"
+      ],
+      "capabilities": [
+        "security_assessment",
+        "penetration_testing",
+        "compliance",
+        "incident_response",
+        "identity_access",
+        "security_training"
+      ],
+      "budgetBands": [
+        "15k_50k",
+        "50k_100k"
+      ],
+      "timelines": [
+        "urgent_2w",
+        "1_2m",
+        "2_4m"
+      ],
+      "coverage": [
+        "remote_global"
+      ],
+      "regions": [
+        "global"
+      ],
+      "languages": [
+        "en"
+      ],
+      "availability": "immediate",
+      "teamSize": "11_50",
+      "foundedYear": 2011,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-11-25T14:30:00.000Z",
+      "publishedAt": "2026-11-25T14:30:00.000Z"
+    },
+    {
+      "id": "prov_ledgerline",
+      "providerUserId": "demo_provider_ledgerline",
+      "slug": "ledgerline-erp",
+      "name": "Ledgerline ERP",
+      "tagline": "ERP and CRM delivery with Arabic-English support.",
+      "description": "Ledgerline implements ERP and CRM systems for mid-sized organisations across the Middle East and North Africa. We handle requirements, data migration, customisation, training and post-launch support in Arabic and English.",
+      "website": "https://ledgerline.example",
+      "categories": [
+        "erp_crm"
+      ],
+      "capabilities": [
+        "requirements_analysis",
+        "erp_implementation",
+        "crm_implementation",
+        "data_migration",
+        "customisation",
+        "training_support"
+      ],
+      "budgetBands": [
+        "50k_100k",
+        "100k_plus"
+      ],
+      "timelines": [
+        "2_4m",
+        "flexible"
+      ],
+      "coverage": [
+        "remote_regional",
+        "hybrid",
+        "onsite_local"
+      ],
+      "regions": [
+        "mena"
+      ],
+      "languages": [
+        "ar",
+        "en"
+      ],
+      "availability": "2_4w",
+      "teamSize": "51_200",
+      "foundedYear": 2009,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-09-22T10:45:00.000Z",
+      "publishedAt": "2026-09-22T10:45:00.000Z"
+    },
+    {
+      "id": "prov_cartwave",
+      "providerUserId": "demo_provider_cartwave",
+      "slug": "cartwave-commerce",
+      "name": "Cartwave Commerce",
+      "tagline": "Ecommerce builds focused on checkout and conversion.",
+      "description": "Cartwave builds and improves ecommerce experiences for Latin American and global brands. We work on storefronts, checkout flows, catalogue operations and conversion experiments with a mobile-first lens.",
+      "website": "https://cartwave.example",
+      "categories": [
+        "ecommerce"
+      ],
+      "capabilities": [
+        "storefront_build",
+        "checkout_optimisation",
+        "payments_integration",
+        "catalogue_management",
+        "marketplace_integration",
+        "conversion_optimisation"
+      ],
+      "budgetBands": [
+        "15k_50k",
+        "50k_100k"
+      ],
+      "timelines": [
+        "1_2m",
+        "2_4m"
+      ],
+      "coverage": [
+        "remote_regional",
+        "hybrid"
+      ],
+      "regions": [
+        "latam",
+        "north_america"
+      ],
+      "languages": [
+        "es",
+        "en",
+        "pt"
+      ],
+      "availability": "2_4w",
+      "teamSize": "11_50",
+      "foundedYear": 2016,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-10-19T13:20:00.000Z",
+      "publishedAt": "2026-10-19T13:20:00.000Z"
+    },
+    {
+      "id": "prov_lingua_bridge",
+      "providerUserId": "demo_provider_lingua",
+      "slug": "lingua-bridge",
+      "name": "Lingua Bridge",
+      "tagline": "Localisation that respects product context.",
+      "description": "Lingua Bridge localises software, marketing and support content across Arabic, English, French and Spanish. We combine translation with language QA and can join product reviews to keep terminology consistent.",
+      "website": "https://lingua-bridge.example",
+      "categories": [
+        "localisation"
+      ],
+      "capabilities": [
+        "translation",
+        "software_localisation",
+        "transcreation",
+        "subtitling",
+        "interpretation",
+        "language_qa"
+      ],
+      "budgetBands": [
+        "5k_15k",
+        "15k_50k"
+      ],
+      "timelines": [
+        "urgent_2w",
+        "1_2m",
+        "flexible"
+      ],
+      "coverage": [
+        "remote_global"
+      ],
+      "regions": [
+        "global"
+      ],
+      "languages": [
+        "ar",
+        "en",
+        "fr",
+        "es"
+      ],
+      "availability": "immediate",
+      "teamSize": "11_50",
+      "foundedYear": 2010,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-11-12T08:00:00.000Z",
+      "publishedAt": "2026-11-12T08:00:00.000Z"
+    },
+    {
+      "id": "prov_marketwise",
+      "providerUserId": "demo_provider_marketwise",
+      "slug": "marketwise-advisory",
+      "name": "Marketwise Advisory",
+      "tagline": "Market entry and operations design for service businesses.",
+      "description": "Marketwise Advisory supports founders and service businesses entering new African and global markets. We help with market research, pricing, operations design and go-to-market plans, with a focus on practical execution.",
+      "website": "https://marketwise.example",
+      "categories": [
+        "business_consulting"
+      ],
+      "capabilities": [
+        "market_entry",
+        "operations_design",
+        "pricing_strategy",
+        "go_to_market",
+        "process_design",
+        "fractional_leadership"
+      ],
+      "budgetBands": [
+        "5k_15k",
+        "15k_50k"
+      ],
+      "timelines": [
+        "urgent_2w",
+        "1_2m",
+        "2_4m"
+      ],
+      "coverage": [
+        "remote_global",
+        "hybrid"
+      ],
+      "regions": [
+        "africa",
+        "mena",
+        "global"
+      ],
+      "languages": [
+        "en"
+      ],
+      "availability": "immediate",
+      "teamSize": "2_10",
+      "foundedYear": 2018,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-11-08T09:10:00.000Z",
+      "publishedAt": "2026-11-08T09:10:00.000Z"
+    },
+    {
+      "id": "prov_riverbend",
+      "providerUserId": "demo_provider_riverbend",
+      "slug": "riverbend-software",
+      "name": "Riverbend Software",
+      "tagline": "Custom internal tools and system integrations.",
+      "description": "Riverbend Software builds internal tools, integrations and modern replacements for ageing business systems. We work in small senior teams, document decisions and keep delivery visible to operations stakeholders.",
+      "website": "https://riverbend.example",
+      "categories": [
+        "custom_software"
+      ],
+      "capabilities": [
+        "product_discovery",
+        "software_architecture",
+        "api_development",
+        "systems_integration",
+        "legacy_modernisation",
+        "qa_testing"
+      ],
+      "budgetBands": [
+        "50k_100k",
+        "100k_plus"
+      ],
+      "timelines": [
+        "2_4m",
+        "flexible"
+      ],
+      "coverage": [
+        "remote_regional",
+        "hybrid"
+      ],
+      "regions": [
+        "europe",
+        "north_america"
+      ],
+      "languages": [
+        "en"
+      ],
+      "availability": "1_3m",
+      "teamSize": "11_50",
+      "foundedYear": 2015,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-10-02T11:40:00.000Z",
+      "publishedAt": "2026-10-02T11:40:00.000Z"
+    },
+    {
+      "id": "prov_atlas_code",
+      "providerUserId": "demo_provider_atlas",
+      "slug": "atlas-code-works",
+      "name": "Atlas Code Works",
+      "tagline": "Custom software delivery across Asia-Pacific.",
+      "description": "Atlas Code Works is a custom software team serving clients across Asia-Pacific and global markets. We cover product discovery, architecture, APIs, integrations and QA, with bilingual English and Japanese delivery.",
+      "website": "https://atlas-code.example",
+      "categories": [
+        "custom_software",
+        "cloud_devops"
+      ],
+      "capabilities": [
+        "product_discovery",
+        "software_architecture",
+        "api_development",
+        "systems_integration",
+        "qa_testing",
+        "cloud_architecture",
+        "ci_cd"
+      ],
+      "budgetBands": [
+        "15k_50k",
+        "50k_100k"
+      ],
+      "timelines": [
+        "1_2m",
+        "2_4m",
+        "flexible"
+      ],
+      "coverage": [
+        "remote_global"
+      ],
+      "regions": [
+        "apac",
+        "global"
+      ],
+      "languages": [
+        "en",
+        "ja"
+      ],
+      "availability": "immediate",
+      "teamSize": "11_50",
+      "foundedYear": 2017,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-11-16T05:30:00.000Z",
+      "publishedAt": "2026-11-16T05:30:00.000Z"
+    },
+    {
+      "id": "prov_harborline",
+      "providerUserId": "demo_provider_harborline",
+      "slug": "harborline-digital",
+      "name": "Harborline Digital",
+      "tagline": "Small senior team for accessible, multilingual web builds.",
+      "description": "Harborline Digital is a small senior web team working with public-interest and B2B organisations. We build accessible, multilingual sites and web applications, integrate content platforms and leave teams with documentation they can use.",
+      "website": "https://harborline.example",
+      "categories": [
+        "web_development",
+        "ux_ui_design"
+      ],
+      "capabilities": [
+        "frontend_development",
+        "backend_development",
+        "cms_build",
+        "accessibility",
+        "api_integration",
+        "ui_design"
+      ],
+      "budgetBands": [
+        "5k_15k",
+        "15k_50k"
+      ],
+      "timelines": [
+        "urgent_2w",
+        "1_2m",
+        "2_4m"
+      ],
+      "coverage": [
+        "remote_global"
+      ],
+      "regions": [
+        "global"
+      ],
+      "languages": [
+        "en",
+        "fr"
+      ],
+      "availability": "immediate",
+      "teamSize": "2_10",
+      "foundedYear": 2021,
+      "verificationStatus": "verified",
+      "verifiedAt": "2026-11-27T09:00:00.000Z",
+      "publishedAt": "2026-11-27T09:00:00.000Z"
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Security &amp; trust — MatchBrief</title>
+  <meta name="description" content="How MatchBrief protects buyer and provider data: authentication, document permissions, fail-closed contact unlock, no surveillance, no AI model calls and abuse reporting.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://matchbrief.example/security.html">
+  <meta name="robots" content="index,follow">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body data-active="security.html">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="banner-region"></div>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main">
+    <section class="section-sm">
+      <div class="container">
+        <div class="legal">
+          <span class="eyebrow">Security &amp; trust</span>
+          <h1 style="font-size: clamp(2rem, 4vw, 3rem); margin-top: 10px">Security model, in plain language.</h1>
+          <p class="lead">MatchBrief is a pilot. We describe what is implemented, what is deliberately not collected, and what still needs verification before real personal data is processed.</p>
+          <div class="notice" style="margin-top: 18px"><strong>No certification claim.</strong> MatchBrief is not SOC 2 certified, ISO 27001 certified or a compliance certification product. Verification of a provider profile is not a security audit.</div>
+
+          <h2>1. Privacy boundaries</h2>
+          <ul>
+            <li>Public provider profiles never contain buyer contact details or provider private contact details.</li>
+            <li>Buyer briefs and contact records are stored separately. The public brief contains no contact fields.</li>
+            <li>Contact details are released only through a buyer-approved intro. The unlock action is designed to require a protected server-side function; it fails closed when that function is not verified.</li>
+            <li>Moderation views exclude buyer contact details.</li>
+          </ul>
+
+          <h2>2. Authentication and authorization</h2>
+          <ul>
+            <li>Authentication is delegated to the configured backend (Appwrite Auth in the reference design). Passwords are never stored in this repository or in browser source.</li>
+            <li>Authorization uses server-side document permissions and workspace-style ownership checks, not hidden UI fields.</li>
+            <li>Admin and moderation actions require an admin label checked by the server-side function. The browser check is only a convenience.</li>
+            <li>Cross-account reads and writes are rejected by ownership checks and collection permissions.</li>
+          </ul>
+
+          <h2>3. Data minimisation</h2>
+          <ul>
+            <li>No passwords, API keys, customer files, raw datasets or identity documents are requested.</li>
+            <li>No endpoint agents, keystroke monitoring, screen recording or employee surveillance.</li>
+            <li>No AI model provider receives the brief. Matching is deterministic and explainable.</li>
+            <li>No advertising trackers or data sales.</li>
+          </ul>
+
+          <h2>4. Abuse and rate limiting</h2>
+          <ul>
+            <li>Brief submissions, intro requests, abuse reports and contact messages are rate-limited.</li>
+            <li>Honeypot fields, duplicate detection and simple spam heuristics reduce automated abuse.</li>
+            <li>Buyers and providers can report profiles or conduct. Reports enter a human moderation queue.</li>
+            <li>Provider verification can be suspended, removing the profile from the directory and matching.</li>
+          </ul>
+
+          <h2>5. Auditability</h2>
+          <p>Account, request, intro, verification, moderation and data-export actions create audit events. In production, audit events should be append-only and protected from client modification. The pilot keeps an in-browser audit log in demo mode and a protected collection in the reference backend design.</p>
+
+          <h2>6. Current limitations</h2>
+          <ul>
+            <li>The public preview may run as a local sandbox with fictitious data; it does not claim remote persistence.</li>
+            <li>No backend is provisioned by this repository. Appwrite/Supabase credentials, quotas and permissions must be verified before live use.</li>
+            <li>Email delivery for password recovery depends on backend configuration and is not provided by the pilot.</li>
+            <li>No payment processing, checkout or subscription activation is enabled.</li>
+            <li>This is not legal, security or compliance advice.</li>
+          </ul>
+
+          <h2>7. Report a vulnerability</h2>
+          <p>If you believe you have found a security issue, contact us through the <a href="contact.html">contact page</a> with the topic "Security". Do not access other users' data, disrupt the service or publish details before we have had a reasonable chance to respond. We will acknowledge reports as capacity allows and may credit responsible disclosures with your permission.</p>
+
+          <h2>8. Report abuse</h2>
+          <p>Use the report link on a provider profile or the <a href="contact.html#report-abuse">abuse report form</a>. Include the profile or brief identifier and a factual description. Do not include passwords, API keys or unnecessary personal data.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/page-static.js"></script>
+</body>
+</html>

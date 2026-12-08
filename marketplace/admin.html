@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Moderation console — MatchBrief</title>
+  <meta name="description" content="MatchBrief moderation foundations for provider verification and abuse reports. Admin access is role-gated; production actions require a protected server-side function.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://matchbrief.example/admin.html">
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body data-active="admin.html">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="banner-region"></div>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main">
+    <section class="dash-header">
+      <div class="container">
+        <span class="eyebrow">Moderation foundations</span>
+        <h1 style="font-size: clamp(1.9rem, 3.4vw, 2.8rem); margin-top: 8px">Review profiles and reports.</h1>
+        <p class="muted">This console never exposes buyer contact details. Production actions must be enforced by the protected moderation function, not by hidden UI controls.</p>
+      </div>
+    </section>
+
+    <section class="section-tight">
+      <div class="container">
+        <div id="admin-alert" class="stack-sm" hidden></div>
+        <div id="admin-gate" class="card" hidden>
+          <h2 style="font-size:1.4rem">Admin access required</h2>
+          <p class="muted" style="margin-top:8px">Your account does not have the admin label. In a connected deployment, the label is set server-side and every moderation action is checked again by the protected function.</p>
+          <div class="row" style="margin-top:16px">
+            <button class="btn btn-primary" type="button" id="enable-demo-admin">Open demo moderation preview</button>
+            <a class="btn btn-secondary" href="sign-in.html">Switch account</a>
+          </div>
+          <p class="tiny muted" style="margin-top:12px">The demo preview uses fictitious local data only. It does not grant real admin access.</p>
+        </div>
+
+        <div id="admin-content" hidden>
+          <div class="tabs" role="tablist" aria-label="Moderation sections">
+            <button role="tab" id="tab-providers" aria-controls="panel-providers" aria-selected="true" type="button">Provider verification</button>
+            <button role="tab" id="tab-reports" aria-controls="panel-reports" aria-selected="false" type="button">Abuse reports</button>
+            <button role="tab" id="tab-requests" aria-controls="panel-requests" aria-selected="false" type="button">Anonymised requests</button>
+            <button role="tab" id="tab-audit" aria-controls="panel-audit" aria-selected="false" type="button">Audit log</button>
+          </div>
+
+          <div id="panel-providers" role="tabpanel" aria-labelledby="tab-providers">
+            <div id="pending-providers" class="list"></div>
+            <div id="pending-empty" class="empty-state" hidden>
+              <h3>No profiles waiting for verification.</h3>
+              <p>New provider profiles appear here after submission. Verify only after checking the business website and details.</p>
+            </div>
+          </div>
+
+          <div id="panel-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
+            <div id="abuse-reports" class="list"></div>
+            <div id="reports-empty" class="empty-state" hidden>
+              <h3>No abuse reports.</h3>
+              <p>Buyer and provider reports appear here for human review.</p>
+            </div>
+          </div>
+
+          <div id="panel-requests" role="tabpanel" aria-labelledby="tab-requests" hidden>
+            <div class="table-wrap">
+              <table>
+                <caption class="sr-only">Anonymised buyer requests</caption>
+                <thead><tr><th>Title</th><th>Category</th><th>Budget</th><th>Status</th><th>Created</th></tr></thead>
+                <tbody id="request-rows"></tbody>
+              </table>
+            </div>
+            <p class="tiny muted" style="margin-top:10px">Contact details are intentionally excluded from the moderation view.</p>
+          </div>
+
+          <div id="panel-audit" role="tabpanel" aria-labelledby="tab-audit" hidden>
+            <div class="table-wrap">
+              <table>
+                <caption class="sr-only">Audit events</caption>
+                <thead><tr><th>When</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
+                <tbody id="audit-rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/page-admin.js"></script>
+</body>
+</html>

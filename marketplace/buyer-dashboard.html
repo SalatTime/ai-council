@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Buyer dashboard — MatchBrief</title>
+  <meta name="description" content="Review your MatchBrief project briefs, explainable provider matches and intro requests. Approve contact sharing only when you choose.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://matchbrief.example/buyer-dashboard.html">
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body data-active="buyer-dashboard.html">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="banner-region"></div>
+  <header id="site-header" class="site-header"></header>
+
+  <main id="main">
+    <section class="dash-header">
+      <div class="container">
+        <div class="row-between">
+          <div class="stack-sm">
+            <span class="eyebrow">Buyer workspace</span>
+            <h1 style="font-size: clamp(1.9rem, 3.4vw, 2.8rem)">Your briefs and matches.</h1>
+            <p class="muted">Signed in as <strong data-session-name></strong>. Contact details are shared only after you approve a specific intro.</p>
+          </div>
+          <div class="row">
+            <a class="btn btn-primary" href="buyer-request.html">New brief</a>
+            <a class="btn btn-secondary" href="providers.html">Browse providers</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-tight">
+      <div class="container">
+        <div class="dash-grid" id="buyer-stats">
+          <div class="stat"><span>Briefs</span><strong id="stat-requests">0</strong><small>Submitted from this account</small></div>
+          <div class="stat"><span>Matches</span><strong id="stat-matches">0</strong><small>Explainable provider suggestions</small></div>
+          <div class="stat"><span>Intros waiting</span><strong id="stat-pending">0</strong><small>Provider interest to review</small></div>
+          <div class="stat"><span>Approved intros</span><strong id="stat-approved">0</strong><small>Contact sharing approved by you</small></div>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Buyer dashboard sections" style="margin-top: 28px">
+          <button role="tab" id="tab-requests" aria-controls="panel-requests" aria-selected="true" type="button">Briefs &amp; matches</button>
+          <button role="tab" id="tab-intros" aria-controls="panel-intros" aria-selected="false" type="button">Intro requests</button>
+          <button role="tab" id="tab-data" aria-controls="panel-data" aria-selected="false" type="button">Account &amp; data</button>
+        </div>
+
+        <div id="panel-requests" role="tabpanel" aria-labelledby="tab-requests">
+          <div id="requests-list" class="list"></div>
+          <div id="requests-empty" class="empty-state" hidden>
+            <h3>No briefs yet.</h3>
+            <p>Submit a structured brief to see up to three explainable provider matches.</p>
+            <a class="btn btn-primary" href="buyer-request.html">Submit your first brief</a>
+          </div>
+        </div>
+
+        <div id="panel-intros" role="tabpanel" aria-labelledby="tab-intros" hidden>
+          <div id="intros-list" class="list"></div>
+          <div id="intros-empty" class="empty-state" hidden>
+            <h3>No intro requests yet.</h3>
+            <p>When a matched provider expresses interest, it will appear here for your decision. You remain in control of your contact details.</p>
+            <a class="btn btn-secondary" href="providers.html">Browse providers</a>
+          </div>
+        </div>
+
+        <div id="panel-data" role="tabpanel" aria-labelledby="tab-data" hidden>
+          <div class="grid-2">
+            <div class="card">
+              <h2 style="font-size:1.25rem">Export your data</h2>
+              <p class="small muted" style="margin-top:8px">Download a JSON copy of your account, briefs, contacts and intro history. CSV covers your briefs; print/save as PDF uses your browser's print dialog.</p>
+              <div class="row" style="margin-top:16px">
+                <button class="btn btn-secondary btn-sm" type="button" id="export-json">Export JSON</button>
+                <button class="btn btn-secondary btn-sm" type="button" id="export-csv">Export briefs CSV</button>
+                <button class="btn btn-secondary btn-sm" type="button" id="print-data">Print / save as PDF</button>
+              </div>
+            </div>
+            <div class="card">
+              <h2 style="font-size:1.25rem">Privacy controls</h2>
+              <p class="small muted" style="margin-top:8px">You can delete your demo data from this browser. In a connected deployment, deletion requests are handled under the privacy notice and audit events are retained for integrity.</p>
+              <div class="row" style="margin-top:16px">
+                <button class="btn btn-danger btn-sm" type="button" id="delete-data">Delete my data</button>
+                <a class="btn btn-ghost btn-sm" href="privacy.html">Privacy notice</a>
+                <a class="btn btn-ghost btn-sm" href="contact.html#report-abuse">Report abuse</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer" class="site-footer"></footer>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="js/page-buyer-dashboard.js"></script>
+</body>
+</html>

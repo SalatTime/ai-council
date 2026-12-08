@@ -7,13 +7,19 @@ const landing = await readFile(new URL("../web/aivendormap/home.html", import.me
 const css = await readFile(new URL("../web/aivendormap.css", import.meta.url), "utf8");
 const ui = await readFile(new URL("../web/aivendormap.js", import.meta.url), "utf8");
 const core = await readFile(new URL("../src/aivendormap-core.js", import.meta.url), "utf8");
+const publicCore = await readFile(new URL("../web/aivendormap-core.js", import.meta.url), "utf8");
+const rootLanding = await readFile(new URL("../web/index.html", import.meta.url), "utf8");
 
 test("AIVendorMap demo route references the real CSS and module", () => {
   assert.match(html, /href="\.\.\/aivendormap\.css"/);
   assert.match(html, /src="\.\.\/aivendormap\.js"/);
   assert.ok(css.length > 1000);
-  assert.ok(ui.includes("../src/aivendormap-core.js"));
+  assert.ok(ui.includes("./aivendormap-core.js"));
   assert.ok(core.includes("evaluateRequest"));
+  assert.equal(publicCore, core, "published review engine must match tested source");
+  assert.match(html, /src="\.\.\/aivendormap\.js"/);
+  assert.match(rootLanding, /AIVendorMap — Approve AI at work/);
+  assert.match(rootLanding, /href="\.\/aivendormap\/index\.html"/);
 });
 
 test("demo mode is explicit and does not pretend to persist cloud data", () => {

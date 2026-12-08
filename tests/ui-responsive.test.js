@@ -42,11 +42,16 @@ test("layout supports reduced motion and keyboard-visible focus", () => {
   assert.match(html, /class="skip-link"/);
 });
 
-test("local preview never performs provider or backend network calls", () => {
+test("published site renders the static status snapshot without any network requests", () => {
   assert.doesNotMatch(js, /\bfetch\s*\(/);
   assert.doesNotMatch(js, /\bXMLHttpRequest\b/);
   assert.doesNotMatch(js, /\bWebSocket\b/);
-  assert.match(html, /لن تُرسل رسائلك إلى أي مزود/);
+  assert.match(html, /id="site-status" type="application\/json"/);
+  assert.match(html, /"apiReady": false/);
+  assert.match(html, /"liveProviderCalls": "disabled"/);
+  assert.match(html, /id="service-live-status"/);
+  assert.match(html, /id="service-live-detail"/);
+  assert.match(js, /لا يتم إرسال أي طلب/);
   assert.match(html, /جميعهم في حالة حجر احترازي/);
 });
 

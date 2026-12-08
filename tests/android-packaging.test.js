@@ -72,7 +72,9 @@ test("web code has no network or model call path", () => {
   assert.doesNotMatch(webJs, /\bEventSource\b/);
   assert.doesNotMatch(webJs, /\bsendBeacon\b/);
   assert.doesNotMatch(webJs, /https?:\/\//);
-  assert.doesNotMatch(webHtml, /(?:src|href)=["']https?:\/\//i);
+  assert.doesNotMatch(webHtml, /\bsrc=["']https?:\/\//i);
+  const absoluteHrefs = [...webHtml.matchAll(/href=["'](https?:\/\/[^"']+)["']/gi)].map((match) => match[1]);
+  assert.deepEqual(absoluteHrefs, ["https://ai-council-site.scriblith.workers.dev/"]);
   assert.match(webJs, /localStorage\.setItem\(draftStorageKey/);
 });
 

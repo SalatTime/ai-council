@@ -1,0 +1,16 @@
+{
+  "service": "ai-council",
+  "source": "deployment_snapshot",
+  "websitePublished": true,
+  "apiReady": false,
+  "councilReady": false,
+  "bindings": {
+    "database": false,
+    "workersAi": false,
+    "oidc": false,
+    "schema": false
+  },
+  "activeFreeProviders": 0,
+  "liveProviderCalls": "disabled",
+  "message": "The public static site is published. D1, OIDC, and an approved free-only provider are not connected yet."
+}

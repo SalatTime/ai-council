@@ -1,0 +1,20 @@
+{
+  "name": "AI Council | مجلس النماذج الذكي",
+  "short_name": "AI Council",
+  "description": "واجهة AI Council — مجلس نماذج متعدد مع سياسة مجانية صارمة وأمان أولاً.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#080b16",
+  "theme_color": "#080b16",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

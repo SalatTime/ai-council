@@ -187,3 +187,42 @@ providerFilterButtons.forEach((button) => {
 
 const initialScreen = window.location.hash.replace("#", "");
 setActiveScreen(Object.prototype.hasOwnProperty.call(pageTitles, initialScreen) ? initialScreen : "home");
+
+
+// Read the build-time deployment snapshot without issuing any network requests.
+// The preview has no API connection and must never dispatch a model request.
+const serviceLiveStatus = document.getElementById("service-live-status");
+const serviceLiveLabel = serviceLiveStatus?.querySelector("[data-health-label]");
+const serviceLiveDetail = document.getElementById("service-live-detail");
+const siteStatusNode = document.getElementById("site-status");
+
+if (serviceLiveStatus && serviceLiveLabel && serviceLiveDetail && siteStatusNode) {
+  try {
+    const health = JSON.parse(siteStatusNode.textContent);
+    const apiReady = health?.apiReady === true && health?.councilReady === true;
+    serviceLiveStatus.dataset.state = apiReady ? "ready" : "limited";
+    serviceLiveLabel.textContent = apiReady
+      ? "الواجهة والخدمات الخلفية متاحة"
+      : "الموقع منشور · خدمات المجلس غير جاهزة";
+
+    const bindingLabels = {
+      database: "قاعدة البيانات",
+      workersAi: "ربط محرك التنفيذ",
+      oidc: "المصادقة",
+      schema: "مخطط قاعدة البيانات",
+    };
+    const missing = Object.entries(health?.bindings || {})
+      .filter(([, ready]) => ready !== true)
+      .map(([name]) => bindingLabels[name] || name);
+    serviceLiveDetail.textContent = apiReady
+      ? "الخادم أعلن جاهزيته التقنية. لا يزال تشغيل أي محرك خاضعًا لفحوص الحصة والموافقة وسياسة المجانية."
+      : missing.length
+        ? "الموقع يعمل، لكن الخدمات التالية لم تكتمل بعد: " + missing.join("، ") +
+          ". لا يتم إرسال أي طلب إلى مزودي النماذج."
+        : "الموقع يعمل، لكن واجهة API لم تعلن الجاهزية. لا يتم إرسال أي طلب إلى مزودي النماذج.";
+  } catch {
+    serviceLiveStatus.dataset.state = "unknown";
+    serviceLiveLabel.textContent = "تعذر قراءة حالة الخدمات";
+    serviceLiveDetail.textContent = "لم تُقرأ بيانات الحالة. لا يتم إرسال أي طلب إلى مزودي النماذج.";
+  }
+}

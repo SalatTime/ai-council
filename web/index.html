@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#080b16">
   <meta name="description" content="واجهة AI Council — مجلس نماذج متعدد مع سياسة مجانية صارمة وأمان أولاً.">
+  <link rel="canonical" href="https://ai-council-site.scriblith.workers.dev/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AI Council">
+  <meta property="og:title" content="AI Council | مجلس النماذج الذكي">
+  <meta property="og:description" content="واجهة AI Council — مجلس نماذج متعدد مع سياسة مجانية صارمة وأمان أولاً.">
+  <meta property="og:url" content="https://ai-council-site.scriblith.workers.dev/">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
   <title>AI Council | مجلس النماذج الذكي</title>
   <link rel="stylesheet" href="./styles.css">
   <script src="./app.js" defer></script>
@@ -34,7 +43,7 @@
         <span class="safety-dot"></span>
         <div><strong>وضع الحماية مفعّل</strong><small>لا إنفاق تلقائيًا</small></div>
       </div>
-      <div class="sidebar-footer">نسخة الواجهة الأولية · محلية</div>
+      <div class="sidebar-footer">واجهة منشورة · خدمات المجلس قيد الإعداد</div>
     </aside>
 
     <div class="mobile-topbar">
@@ -42,14 +51,14 @@
         <span class="brand-mark" aria-hidden="true">C</span>
         <span class="brand-copy"><strong>AI Council</strong><small>مجلس النماذج الذكي</small></span>
       </a>
-      <span class="local-pill"><span class="safety-dot"></span> معاينة محلية</span>
+      <span class="local-pill"><span class="safety-dot"></span> الموقع منشور</span>
     </div>
 
     <main class="main-area" id="main-content">
       <header class="topbar">
         <div class="breadcrumbs"><span>مساحة العمل</span><b>/</b><strong id="current-page-title">الرئيسية</strong></div>
         <div class="topbar-actions">
-          <span class="environment-pill"><span class="safety-dot"></span> لا توجد اتصالات حية</span>
+          <span class="environment-pill" id="service-live-status" aria-live="polite"><span class="safety-dot"></span><span data-health-label>جارٍ فحص حالة الخدمات…</span></span>
           <button class="icon-button theme-toggle" type="button" aria-label="تبديل مظهر الواجهة" title="تبديل المظهر">◐</button>
           <span class="user-avatar" aria-label="رئيس المجلس">م</span>
         </div>
@@ -69,7 +78,7 @@
               <p class="stage-overline">عقل واحد · زوايا متعددة</p>
               <h2>الفكرة تبدأ منك.<br><em>والرؤية تتسع بالمجلس.</em></h2>
               <p>تحليل مستقل، بحث موثق، نقد متبادل، ثم خلاصة لا تخفي الاختلاف.</p>
-              <div class="stage-truth"><span class="truth-lock">⌑</span><span><strong>لا محركات متصلة حاليًا</strong><small>هذه معاينة بصرية؛ لن نعرض نشاطًا وهميًا أو نرسل بياناتك.</small></span></div>
+              <div class="stage-truth"><span class="truth-lock">⌑</span><span><strong>لا محركات متصلة حاليًا</strong><small>الموقع متاح؛ لكن محركات المجلس غير متصلة ولن نعرض نشاطًا وهميًا.</small></span></div>
             </div>
             <div class="council-orbit" aria-hidden="true">
               <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div>
@@ -81,7 +90,7 @@
         </section>
         <div class="notice-banner">
           <span class="notice-icon" aria-hidden="true">!</span>
-          <div><strong>الحماية قبل التشغيل</strong><p>لا توجد محركات نشطة أو استدعاءات API حاليًا. لن تُرسل رسائلك إلى أي مزود من هذه الواجهة.</p></div>
+          <div><strong>الحماية قبل التشغيل</strong><p id="service-live-detail" aria-live="polite">واجهة الموقع تعمل بصورة مستقلة. لم يتم تفعيل محركات المجلس أو إرسال أي طلبات إلى مزودي النماذج.</p></div>
           <button class="text-button" type="button" data-screen="engines">عرض المحركات</button>
         </div>
 
@@ -143,7 +152,7 @@
           <section class="panel prompt-panel">
             <div class="panel-heading"><div><p class="eyebrow">مسودة خاصة</p><h2>ما السؤال الذي تريد طرحه؟</h2></div><span class="local-only-tag">محلي فقط</span></div>
             <label class="field-label" for="draft-prompt">السؤال أو المهمة</label>
-            <textarea id="draft-prompt" class="prompt-input" rows="8" maxlength="12000" placeholder="اكتب سؤالك هنا... لن يُرسل إلى أي محرك في هذه النسخة."></textarea>
+            <textarea id="draft-prompt" class="prompt-input" rows="8" maxlength="12000" placeholder="اكتب سؤالك هنا... الإرسال إلى المحركات لم يُفعّل بعد."></textarea>
             <div class="field-footer"><span id="draft-count">0 / 12,000</span><span>المسودة لا تغادر متصفحك</span></div>
             <div class="form-actions"><button class="primary-button" type="button" id="save-draft">حفظ المسودة محليًا</button><button class="secondary-button" type="button" id="clear-draft">مسح</button></div>
             <p class="inline-feedback" id="draft-feedback" role="status" aria-live="polite"></p>
@@ -217,7 +226,7 @@
       </section>
 
       <section class="screen" data-screen-view="settings" hidden>
-        <div class="page-heading"><div><p class="eyebrow">التفضيلات والضوابط</p><h1>الإعدادات</h1><p class="page-subtitle">تحكم في مظهر الواجهة وتعرّف على حالة الضوابط الأساسية.</p></div><span class="status-chip status-muted">معاينة محلية</span></div>
+        <div class="page-heading"><div><p class="eyebrow">التفضيلات والضوابط</p><h1>الإعدادات</h1><p class="page-subtitle">تحكم في مظهر الواجهة وتعرّف على حالة الضوابط الأساسية.</p></div><span class="status-chip status-muted">الموقع منشور</span></div>
         <section class="panel settings-panel">
           <div class="settings-row"><div><strong>مظهر الواجهة</strong><p>تبديل بين المظهر الفاتح والداكن.</p></div><button class="secondary-button" type="button" id="settings-theme">تبديل المظهر</button></div>
           <div class="settings-row"><div><strong>اللغة واتجاه العرض</strong><p>العربية · من اليمين إلى اليسار (RTL).</p></div><span class="setting-value">العربية</span></div>
@@ -232,7 +241,7 @@
         </section>
       </section>
 
-      <footer class="main-footer"><span>AI Council</span><span>القرار النهائي لك · لا إجماع دون أدلة</span><span>واجهة أولية محلية</span></footer>
+      <footer class="main-footer"><span>AI Council</span><span>القرار النهائي لك · لا إجماع دون أدلة</span><span>موقع منشور · خدمات المجلس قيد الإعداد</span></footer>
     </main>
   </div>
 
@@ -247,6 +256,22 @@
     <button type="button" data-screen="activity">سجل النشاط</button>
     <button type="button" data-screen="settings">الإعدادات</button>
   </div>
+  <script id="site-status" type="application/json">{
+  "service": "ai-council",
+  "source": "deployment_snapshot",
+  "websitePublished": true,
+  "apiReady": false,
+  "councilReady": false,
+  "bindings": {
+    "database": false,
+    "workersAi": false,
+    "oidc": false,
+    "schema": false
+  },
+  "activeFreeProviders": 0,
+  "liveProviderCalls": "disabled",
+  "message": "The public static site is published. D1, OIDC, and an approved free-only provider are not connected yet."
+}</script>
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
 </body>
 </html>

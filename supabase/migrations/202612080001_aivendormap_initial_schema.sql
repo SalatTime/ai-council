@@ -3,6 +3,7 @@
 -- This migration is not applied to the existing Appwrite / AI Council project.
 
 create schema if not exists extensions;
+create schema if not exists app_private;
 create extension if not exists pgcrypto with schema extensions;
 
 create table if not exists public.workspaces (

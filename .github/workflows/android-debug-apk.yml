@@ -69,6 +69,7 @@ jobs:
         working-directory: android
         run: sha256sum app/build/outputs/apk/debug/app-debug.apk
       - name: Upload debug APK
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 56 }}
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: ai-council-debug-apk

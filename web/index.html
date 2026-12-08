@@ -34,7 +34,7 @@
         <span class="safety-dot"></span>
         <div><strong>وضع الحماية مفعّل</strong><small>لا إنفاق تلقائيًا</small></div>
       </div>
-      <div class="sidebar-footer">نسخة الواجهة الأولية · محلية</div>
+      <div class="sidebar-footer">واجهة منشورة · خدمات المجلس قيد الإعداد</div>
     </aside>
 
     <div class="mobile-topbar">
@@ -42,14 +42,14 @@
         <span class="brand-mark" aria-hidden="true">C</span>
         <span class="brand-copy"><strong>AI Council</strong><small>مجلس النماذج الذكي</small></span>
       </a>
-      <span class="local-pill"><span class="safety-dot"></span> معاينة محلية</span>
+      <span class="local-pill"><span class="safety-dot"></span> الموقع منشور</span>
     </div>
 
     <main class="main-area" id="main-content">
       <header class="topbar">
         <div class="breadcrumbs"><span>مساحة العمل</span><b>/</b><strong id="current-page-title">الرئيسية</strong></div>
         <div class="topbar-actions">
-          <span class="environment-pill"><span class="safety-dot"></span> لا توجد اتصالات حية</span>
+          <span class="environment-pill" id="service-live-status" aria-live="polite"><span class="safety-dot"></span><span data-health-label>جارٍ فحص حالة الخدمات…</span></span>
           <button class="icon-button theme-toggle" type="button" aria-label="تبديل مظهر الواجهة" title="تبديل المظهر">◐</button>
           <span class="user-avatar" aria-label="رئيس المجلس">م</span>
         </div>
@@ -81,7 +81,7 @@
         </section>
         <div class="notice-banner">
           <span class="notice-icon" aria-hidden="true">!</span>
-          <div><strong>الحماية قبل التشغيل</strong><p>لا توجد محركات نشطة أو استدعاءات API حاليًا. لن تُرسل رسائلك إلى أي مزود من هذه الواجهة.</p></div>
+          <div><strong>الحماية قبل التشغيل</strong><p id="service-live-detail" aria-live="polite">واجهة الموقع تعمل بصورة مستقلة. لم يتم تفعيل محركات المجلس أو إرسال أي طلبات إلى مزودي النماذج.</p></div>
           <button class="text-button" type="button" data-screen="engines">عرض المحركات</button>
         </div>
 
@@ -217,7 +217,7 @@
       </section>
 
       <section class="screen" data-screen-view="settings" hidden>
-        <div class="page-heading"><div><p class="eyebrow">التفضيلات والضوابط</p><h1>الإعدادات</h1><p class="page-subtitle">تحكم في مظهر الواجهة وتعرّف على حالة الضوابط الأساسية.</p></div><span class="status-chip status-muted">معاينة محلية</span></div>
+        <div class="page-heading"><div><p class="eyebrow">التفضيلات والضوابط</p><h1>الإعدادات</h1><p class="page-subtitle">تحكم في مظهر الواجهة وتعرّف على حالة الضوابط الأساسية.</p></div><span class="status-chip status-muted">الموقع منشور</span></div>
         <section class="panel settings-panel">
           <div class="settings-row"><div><strong>مظهر الواجهة</strong><p>تبديل بين المظهر الفاتح والداكن.</p></div><button class="secondary-button" type="button" id="settings-theme">تبديل المظهر</button></div>
           <div class="settings-row"><div><strong>اللغة واتجاه العرض</strong><p>العربية · من اليمين إلى اليسار (RTL).</p></div><span class="setting-value">العربية</span></div>

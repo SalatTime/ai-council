@@ -692,9 +692,7 @@ begin
       'coverage', v_req.coverage,
       'region', v_req.region,
       'language', v_req.language,
-      'availability', v_req.availability,
-      'projectTitle', v_req.project_title,
-      'projectSummary', v_req.project_summary
+      'availability', v_req.availability
     );
 
     insert into matchbrief.memberships (provider_user_id) values (v_match.provider_user_id)
@@ -1710,7 +1708,17 @@ begin
   delete from matchbrief.providers where owner_user_id = v_uid;
   get diagnostics v_providers = row_count;
   delete from matchbrief.memberships where provider_user_id = v_uid;
-  perform matchbrief.write_audit('account.data_deleted', v_uid, 'user', v_uid,
+  delete from matchbrief.abuse_reports where reporter_user_id = v_uid;
+  delete from matchbrief.profiles where user_id = v_uid;
+
+  -- Remove the link between the account and its prior audit events. Keep only
+  -- the minimal fact that deletion occurred, without retaining a user id.
+  update matchbrief.audit_log
+    set actor_user_id = null,
+        target_id = case when target_type = 'user' and target_id = v_uid then null else target_id end
+    where actor_user_id = v_uid
+       or (target_type = 'user' and target_id = v_uid);
+  perform matchbrief.write_audit('account.data_deleted', null, 'account', null,
     v_requests || ' briefs, ' || v_providers || ' provider profiles');
   return jsonb_build_object('ok', true, 'deletedRequests', v_requests, 'deletedProviders', v_providers, 'deletedOpportunities', v_opportunities);
 end;

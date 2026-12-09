@@ -10,6 +10,7 @@ import {
   MAX_CONVERSATION_SEARCH_LIMIT,
   REPOSITORY,
   STATUS,
+  UNKNOWN_MARKER_REFRESH_DAYS,
   UNKNOWN_OUTCOME_MARKER_PREFIX,
   buildStartPayload,
   classifyConversation,
@@ -22,10 +23,13 @@ import {
   evaluateFreeOnlyGate,
   evaluateFreeQuotaEvidence,
   evaluateGates,
+  evaluateQuotaSafety,
   launchMarkerName,
   parseCredits,
   runSupervisor,
   selectRepositoryConversations,
+  shouldRefreshUnknownMarker,
+  summarizeUnknownOutcomeMarkers,
   unknownMarkerName,
 } from "../scripts/openhands-supervisor.mjs";
 
@@ -48,7 +52,7 @@ function makeEnv(overrides = {}) {
   };
 }
 
-function makeLedger(count = 0, { unknown = 0 } = {}) {
+function makeLedger(count = 0, { unknown = 0, newestUnknownCreatedAt = null } = {}) {
   const state = { countCalls: 0, markerCalls: 0, unknownMarkerCalls: 0 };
   return {
     state,
@@ -66,22 +70,35 @@ function makeLedger(count = 0, { unknown = 0 } = {}) {
     },
     async countAllToday() {
       state.countCalls += 1;
-      return { launches: count, unknown };
+      return { launches: count, unknown, newestUnknownCreatedAt };
     },
   };
 }
 
-function makeApi({ items = [], startResult, billing, profiles, agentProfiles, freeModels, modelsError } = {}) {
+function makeApi({
+  items = [],
+  startResult,
+  billing,
+  profiles,
+  agentProfiles,
+  freeModels,
+  modelsError,
+  quota,
+  quotaError,
+} = {}) {
   const calls = {
     search: 0,
     start: [],
     billing: 0,
     subscription: 0,
     paymentMethod: 0,
+    quota: 0,
     profiles: 0,
     agentProfiles: 0,
     models: 0,
   };
+  const safeQuota =
+    quota ?? { daily_limit: 20, used_today: 0, remaining: 20, reset_at: "2026-12-07T00:00:00Z" };
   const safeBilling = billing ?? { credits: "10.00", subscription: null, hasPaymentMethod: false };
   const safeFreeModels =
     freeModels instanceof Set ? freeModels : new Set(freeModels ?? ["openhands/deepseek-v4.1-flash"]);
@@ -118,6 +135,11 @@ function makeApi({ items = [], startResult, billing, profiles, agentProfiles, fr
     async hasPaymentMethod() {
       calls.paymentMethod += 1;
       return safeBilling.hasPaymentMethod;
+    },
+    async getQuotaStatus() {
+      calls.quota += 1;
+      if (quotaError) throw new Error(quotaError);
+      return safeQuota;
     },
     async listProfiles() {
       calls.profiles += 1;
@@ -184,11 +206,14 @@ async function runWith({
   readPrompt,
   writeMarker,
   writeUnknownMarker,
+  clearUnknownMarker,
   now,
 } = {}) {
   const sinks = makeSinks();
   const markers = [];
   const unknownMarkers = [];
+  const clears = [];
+  let unknownState = null;
   const result = await runSupervisor({
     env,
     api,
@@ -204,12 +229,19 @@ async function runWith({
       writeUnknownMarker ??
       ((markerName, started) => {
         unknownMarkers.push({ markerName, started });
+        unknownState = markerName;
+      }),
+    clearUnknownMarker:
+      clearUnknownMarker ??
+      (() => {
+        clears.push(true);
+        unknownState = null;
       }),
     summarySink: sinks.summarySink,
     outputSink: sinks.outputSink,
     logger: { info() {}, error() {} },
   });
-  return { result, api, ledger, sinks, markers, unknownMarkers };
+  return { result, api, ledger, sinks, markers, unknownMarkers, unknownState, clears };
 }
 
 test("activation gates stay closed when any gate is missing", () => {
@@ -824,7 +856,8 @@ test("the workflow has a scheduled heartbeat, a branch-safe dry run, and a main-
   assert.match(workflow, /OPENHANDS_FREE_MODEL/);
   assert.match(workflow, /retention-days: 2/);
   assert.match(workflow, /retention-days: 30/);
-  assert.match(workflow, /unknown_outcome == 'true'/);
+  assert.match(workflow, /unknown_marker_name != ''/);
+  assert.match(workflow, /if-no-files-found: ignore/);
   const dryRunSection = workflow.split("Run supervisor dry run")[1].split("Run supervisor dispatch")[0];
   assert.doesNotMatch(dryRunSection, /secrets\.OPENHANDS_API_KEY/);
   assert.match(dryRunSection, /OPENHANDS_SUPERVISOR_DRY_RUN: "true"/);
@@ -899,10 +932,33 @@ test("the setup guide documents the scheduled heartbeat, free-only gate, and exa
     "PR #34",
     "integration/p2-core-consolidation",
     "غير مفعّلة",
+    "api/quota/status",
+    "BLOCKED_QUOTA_UNVERIFIED",
+    "BLOCKED_QUOTA_EXHAUSTED",
+    "30 يومًا",
+    "14 يومًا",
+    "diverged",
+    "63",
+    "لا تُعِد توجيه",
   ]) {
     assert.ok(guide.includes(required), `setup guide is missing: ${required}`);
   }
   assert.doesNotMatch(guide, /تعمل كل 10 دقائق/);
+});
+
+test("the setup guide states the marker-retention limit and the live quota source", async () => {
+  const guide = await readFile(
+    new URL("../docs/OPENHANDS_SUPERVISOR_SETUP_AR.md", import.meta.url),
+    "utf8",
+  );
+  // The block must not be described as permanent while it lives in artifacts.
+  assert.match(guide, /مدة احتفاظ محدودة/);
+  assert.match(guide, /if: always\(\)/);
+  assert.match(guide, /if-no-files-found: ignore/);
+  assert.match(guide, /لم نمنح أي صلاحية كتابة/);
+  // free:true is pricing, not remaining allowance.
+  assert.match(guide, /لا يثبت.*الحصة/s);
+  assert.match(guide, /GetQuota|quota\/status/);
 });
 
 test("the manual failover guide keeps Copilot and OpenCode disabled until free usage is verified", async () => {
@@ -1376,8 +1432,9 @@ test("an unknown start outcome writes both markers and never retries automatical
   assert.equal(first.result.launched, true);
   assert.equal(first.result.status, STATUS.BLOCKED_UNKNOWN_OUTCOME);
   assert.equal(first.markers.length, 1);
-  assert.equal(first.unknownMarkers.length, 1);
-  assert.equal(first.unknownMarkers[0].markerName, `${UNKNOWN_OUTCOME_MARKER_PREFIX}-${TODAY}-run4242`);
+  assert.ok(first.unknownMarkers.length >= 1);
+  assert.equal(first.unknownState, `${UNKNOWN_OUTCOME_MARKER_PREFIX}-${TODAY}-run4242`);
+  assert.equal(first.unknownMarkers.at(-1).markerName, `${UNKNOWN_OUTCOME_MARKER_PREFIX}-${TODAY}-run4242`);
   assert.equal(first.sinks.outputs.get("unknown_outcome"), "true");
   assert.equal(first.sinks.outputs.get("status"), STATUS.BLOCKED_UNKNOWN_OUTCOME);
   assert.match(first.sinks.summaryText(), /No retry will be attempted/);
@@ -1401,6 +1458,9 @@ test("a 4xx start rejection is known and does not create an unknown-outcome mark
     },
     async hasPaymentMethod() {
       return false;
+    },
+    async getQuotaStatus() {
+      return { daily_limit: 20, used_today: 0, remaining: 20, reset_at: "2026-12-07T00:00:00Z" };
     },
     async listProfiles() {
       return {
@@ -1435,10 +1495,11 @@ test("a 4xx start rejection is known and does not create an unknown-outcome mark
       };
     },
   };
-  const { result, unknownMarkers, sinks } = await runWith({ api });
+  const { result, unknownState, sinks } = await runWith({ api });
   assert.equal(result.status, STATUS.BLOCKED_START_REJECTED);
   assert.equal(result.launched, false);
-  assert.equal(unknownMarkers.length, 0);
+  assert.equal(unknownState, null);
+  assert.equal(sinks.outputs.get("unknown_marker_name"), "");
   assert.match(sinks.summaryText(), /rejected the start task/);
 });
 
@@ -1521,7 +1582,11 @@ test("the artifact ledger counts launch and unknown markers together", async () 
     http,
     now: () => new Date(`${TODAY}T12:00:00Z`),
   });
-  assert.deepEqual(await ledger.countAllToday(), { launches: 1, unknown: 1 });
+  assert.deepEqual(await ledger.countAllToday(), {
+    launches: 1,
+    unknown: 1,
+    newestUnknownCreatedAt: null,
+  });
   assert.equal(ledger.unknownMarkerName(), `${UNKNOWN_OUTCOME_MARKER_PREFIX}-${TODAY}-run9`);
 });
 
@@ -1570,4 +1635,173 @@ test("the default cooldown is thirty minutes and can be disabled", () => {
     now: new Date("2026-12-06T12:00:00Z"),
   });
   assert.equal(disabled.status, STATUS.READY);
+});
+
+test("an exhausted daily sandbox quota blocks dispatch before any start", async () => {
+  const { result, api, sinks } = await runWith({
+    api: makeApi({
+      quota: { daily_limit: 10, used_today: 10, remaining: 0, reset_at: "2026-12-07T00:00:00Z" },
+    }),
+  });
+  assert.equal(result.status, STATUS.BLOCKED_QUOTA_EXHAUSTED);
+  assert.equal(result.launched, false);
+  assert.equal(api.calls.quota, 1);
+  assert.equal(api.calls.start.length, 0);
+  assert.match(sinks.summaryText(), /exhausted/);
+});
+
+test("a free model flag never substitutes for a remaining daily quota", async () => {
+  // The free model is present and priced at $0, but the account has no
+  // remaining sandbox for today, so dispatch must still block.
+  const { result, api } = await runWith({
+    api: makeApi({
+      freeModels: new Set(["openhands/deepseek-v4.1-flash"]),
+      quota: { daily_limit: 10, used_today: 10, remaining: 0, reset_at: "2026-12-07T00:00:00Z" },
+    }),
+  });
+  assert.equal(result.status, STATUS.BLOCKED_QUOTA_EXHAUSTED);
+  assert.equal(api.calls.start.length, 0);
+});
+
+test("unreadable daily quota fails closed before any start", async () => {
+  const { result, api, sinks } = await runWith({
+    api: makeApi({ quotaError: "quota status failed with HTTP 500" }),
+  });
+  assert.equal(result.status, STATUS.BLOCKED_QUOTA_UNVERIFIED);
+  assert.equal(api.calls.start.length, 0);
+  assert.match(sinks.summaryText(), /Daily quota status could not be read/);
+});
+
+test("the quota client validates the documented schema", async () => {
+  const http = async () => ({
+    status: 200,
+    headers: {},
+    text: JSON.stringify({
+      daily_limit: 20,
+      used_today: 5,
+      remaining: 15,
+      reset_at: "2026-12-10T00:00:00+00:00",
+      work_email: null,
+      work_email_verified: false,
+      latest_request_status: null,
+      latest_request_requested_limit: null,
+    }),
+  });
+  const api = createOpenHandsApi({ apiKey: "k", baseUrl: API_BASE, http });
+  const quota = await api.getQuotaStatus();
+  assert.equal(quota.remaining, 15);
+
+  const badHttp = async () => ({
+    status: 200,
+    headers: {},
+    text: JSON.stringify({ daily_limit: "20", used_today: 5, remaining: 15, reset_at: "2026-12-10T00:00:00Z" }),
+  });
+  const badApi = createOpenHandsApi({ apiKey: "k", baseUrl: API_BASE, http: badHttp });
+  await assert.rejects(() => badApi.getQuotaStatus(), /daily_limit must be an integer or null/);
+});
+
+test("evaluateQuotaSafety fails closed on any unknown quota field", () => {
+  assert.equal(evaluateQuotaSafety(null).status, STATUS.BLOCKED_QUOTA_UNVERIFIED);
+  assert.equal(
+    evaluateQuotaSafety({ daily_limit: null, used_today: 0, remaining: 5, reset_at: "2026-12-07T00:00:00Z" }).status,
+    STATUS.BLOCKED_QUOTA_UNVERIFIED,
+  );
+  assert.equal(
+    evaluateQuotaSafety({ daily_limit: 20, used_today: 0, remaining: null, reset_at: "2026-12-07T00:00:00Z" }).status,
+    STATUS.BLOCKED_QUOTA_UNVERIFIED,
+  );
+  assert.equal(
+    evaluateQuotaSafety({ daily_limit: 20, used_today: -1, remaining: 5, reset_at: "2026-12-07T00:00:00Z" }).status,
+    STATUS.BLOCKED_QUOTA_UNVERIFIED,
+  );
+  assert.equal(
+    evaluateQuotaSafety({ daily_limit: 20, used_today: 0, remaining: 5, reset_at: "not-a-time" }).status,
+    STATUS.BLOCKED_QUOTA_UNVERIFIED,
+  );
+  assert.equal(
+    evaluateQuotaSafety({ daily_limit: 20, used_today: 20, remaining: 0, reset_at: "2026-12-07T00:00:00Z" }).status,
+    STATUS.BLOCKED_QUOTA_EXHAUSTED,
+  );
+  const ok = evaluateQuotaSafety({
+    daily_limit: 20,
+    used_today: 5,
+    remaining: 15,
+    reset_at: "2026-12-10T00:00:00+00:00",
+  });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.quota, {
+    dailyLimit: 20,
+    usedToday: 5,
+    remaining: 15,
+    resetAt: "2026-12-10T00:00:00.000Z",
+  });
+});
+
+test("the unknown sentinel is written before the start call and cleared on success", async () => {
+  let sentinelAtStart = null;
+  let current = null;
+  const api = makeApi({
+    startResult: { started: true, id: "task-1", status: "WORKING", url: CONVERSATION_URL, uncertain: false },
+  });
+  const originalStart = api.startConversation;
+  api.startConversation = async (payload) => {
+    sentinelAtStart = current;
+    return originalStart(payload);
+  };
+  const { result, sinks } = await runWith({
+    api,
+    writeUnknownMarker: (name) => {
+      current = name;
+    },
+    clearUnknownMarker: () => {
+      current = null;
+    },
+  });
+  assert.equal(sentinelAtStart, `${UNKNOWN_OUTCOME_MARKER_PREFIX}-${TODAY}-run4242`);
+  assert.equal(result.status, STATUS.LAUNCHED);
+  assert.equal(current, null);
+  assert.equal(sinks.outputs.get("unknown_marker_name"), "");
+});
+
+test("summarizeUnknownOutcomeMarkers reports the newest created_at", () => {
+  const artifacts = [
+    { name: `${UNKNOWN_OUTCOME_MARKER_PREFIX}-2026-12-01-run1`, created_at: "2026-12-01T10:00:00Z" },
+    { name: `${UNKNOWN_OUTCOME_MARKER_PREFIX}-2026-12-05-run2`, created_at: "2026-12-05T10:00:00Z" },
+    { name: `${LAUNCH_MARKER_PREFIX}-2026-12-06-run3` },
+  ];
+  const summary = summarizeUnknownOutcomeMarkers(artifacts);
+  assert.equal(summary.count, 2);
+  assert.equal(summary.newestCreatedAt, "2026-12-05T10:00:00.000Z");
+});
+
+test("shouldRefreshUnknownMarker refreshes before the 30-day retention can expire", () => {
+  const now = new Date("2026-12-20T00:00:00Z");
+  assert.ok(UNKNOWN_MARKER_REFRESH_DAYS < 30);
+  assert.equal(shouldRefreshUnknownMarker(null, now), true);
+  assert.equal(shouldRefreshUnknownMarker("2026-12-18T00:00:00Z", now), false);
+  assert.equal(shouldRefreshUnknownMarker("2026-12-01T00:00:00Z", now), true);
+  assert.equal(shouldRefreshUnknownMarker("not-a-date", now), true);
+});
+
+test("an old unresolved marker is refreshed so it cannot expire silently", async () => {
+  const { result, unknownMarkers, sinks } = await runWith({
+    ledger: makeLedger(0, { unknown: 1, newestUnknownCreatedAt: "2026-12-01T00:00:00Z" }),
+    now: () => new Date("2026-12-20T00:00:00Z"),
+  });
+  assert.equal(result.status, STATUS.BLOCKED_UNKNOWN_OUTCOME);
+  assert.equal(result.refreshedUnknownMarker, true);
+  assert.equal(unknownMarkers.length, 1);
+  assert.equal(sinks.outputs.get("unknown_marker_refreshed"), "true");
+  assert.match(sinks.summaryText(), /Refreshed/);
+});
+
+test("a recent unresolved marker is not refreshed on every run", async () => {
+  const { result, unknownMarkers, sinks } = await runWith({
+    ledger: makeLedger(0, { unknown: 1, newestUnknownCreatedAt: "2026-12-19T00:00:00Z" }),
+    now: () => new Date("2026-12-20T00:00:00Z"),
+  });
+  assert.equal(result.status, STATUS.BLOCKED_UNKNOWN_OUTCOME);
+  assert.equal(result.refreshedUnknownMarker, false);
+  assert.equal(unknownMarkers.length, 0);
+  assert.equal(sinks.outputs.get("unknown_marker_refreshed"), "false");
 });

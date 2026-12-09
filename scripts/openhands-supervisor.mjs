@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,6 +29,10 @@ export const MODEL_SEARCH_PAGE_LIMIT = 100;
 export const MAX_MODEL_SEARCH_PAGES = 10;
 export const BILLING_MODE_FREE_MANAGED = "free-managed";
 export const BILLING_MODE_BYOK = "byok";
+export const QUOTA_STATUS_PATH = "/api/quota/status";
+// Refresh an unresolved unknown-outcome marker before its 30-day artifact
+// retention can expire. The margin must stay well below that retention.
+export const UNKNOWN_MARKER_REFRESH_DAYS = 14;
 
 export const STATUS = Object.freeze({
   READY: "READY",
@@ -46,6 +50,8 @@ export const STATUS = Object.freeze({
   BLOCKED_FREE_QUOTA_UNVERIFIED: "BLOCKED_FREE_QUOTA_UNVERIFIED",
   BLOCKED_BILLING_UNVERIFIED: "BLOCKED_BILLING_UNVERIFIED",
   BLOCKED_BILLING_RISK: "BLOCKED_BILLING_RISK",
+  BLOCKED_QUOTA_UNVERIFIED: "BLOCKED_QUOTA_UNVERIFIED",
+  BLOCKED_QUOTA_EXHAUSTED: "BLOCKED_QUOTA_EXHAUSTED",
   BLOCKED_MODEL_PROFILE_UNVERIFIED: "BLOCKED_MODEL_PROFILE_UNVERIFIED",
   BLOCKED_START_REJECTED: "BLOCKED_START_REJECTED",
   LAUNCHED: "LAUNCHED",
@@ -365,12 +371,13 @@ export function countLaunchMarkers(artifacts, { date, prefix = LAUNCH_MARKER_PRE
   return count;
 }
 
-export function countUnknownOutcomeMarkers(artifacts, { prefix = UNKNOWN_OUTCOME_MARKER_PREFIX } = {}) {
+export function summarizeUnknownOutcomeMarkers(artifacts, { prefix = UNKNOWN_OUTCOME_MARKER_PREFIX } = {}) {
   if (!Array.isArray(artifacts)) {
     throw new Error("artifact ledger response does not contain an artifacts array");
   }
   const pattern = new RegExp(`^${prefix}-(\\d{4}-\\d{2}-\\d{2})-run(\\d+)$`);
   let count = 0;
+  let newestCreatedAt = null;
   for (const artifact of artifacts) {
     const name = artifact?.name;
     if (typeof name !== "string") {
@@ -381,8 +388,28 @@ export function countUnknownOutcomeMarkers(artifacts, { prefix = UNKNOWN_OUTCOME
       throw new Error(`unrecognised unknown-outcome artifact name: ${name}`);
     }
     count += 1;
+    const created = typeof artifact.created_at === "string" ? new Date(artifact.created_at) : null;
+    if (created && !Number.isNaN(created.getTime())) {
+      if (!newestCreatedAt || created.getTime() > newestCreatedAt.getTime()) newestCreatedAt = created;
+    }
   }
-  return count;
+  return { count, newestCreatedAt: newestCreatedAt ? newestCreatedAt.toISOString() : null };
+}
+
+export function countUnknownOutcomeMarkers(artifacts, options = {}) {
+  return summarizeUnknownOutcomeMarkers(artifacts, options).count;
+}
+
+export function shouldRefreshUnknownMarker(
+  newestCreatedAt,
+  now,
+  refreshDays = UNKNOWN_MARKER_REFRESH_DAYS,
+) {
+  if (!Number.isFinite(refreshDays) || refreshDays <= 0) return false;
+  if (typeof newestCreatedAt !== "string") return true;
+  const created = new Date(newestCreatedAt);
+  if (Number.isNaN(created.getTime())) return true;
+  return now.getTime() - created.getTime() >= refreshDays * 24 * 60 * 60 * 1000;
 }
 
 export function parseCredits(value) {
@@ -482,6 +509,70 @@ function evaluateBillingSafety(billing, { freeInference = false } = {}) {
     );
   }
   return { ok: reasons.length === 0, status, reasons, warnings };
+}
+
+// `free: true` only proves the model is priced at $0. It says nothing about
+// how many sandboxes the account may still start today, so dispatch also needs
+// this live, account-scoped remaining count. Any gap fails closed.
+export function evaluateQuotaSafety(quota) {
+  if (!quota || typeof quota !== "object" || Array.isArray(quota)) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_QUOTA_UNVERIFIED,
+      reasons: ["Daily sandbox quota status could not be read."],
+    };
+  }
+  if (!Number.isInteger(quota.daily_limit) || quota.daily_limit <= 0) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_QUOTA_UNVERIFIED,
+      reasons: ["Daily sandbox quota limit is unknown; refusing to assume remaining allowance."],
+    };
+  }
+  if (!Number.isInteger(quota.remaining)) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_QUOTA_UNVERIFIED,
+      reasons: [
+        "Remaining daily sandbox quota is unknown; a free model flag does not prove remaining allowance.",
+      ],
+    };
+  }
+  if (!Number.isInteger(quota.used_today) || quota.used_today < 0) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_QUOTA_UNVERIFIED,
+      reasons: ["Daily sandbox quota used-today count is invalid."],
+    };
+  }
+  const resetAt = parseIsoTimestamp(quota.reset_at);
+  if (!resetAt) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_QUOTA_UNVERIFIED,
+      reasons: ["Daily sandbox quota reset_at is not a valid timestamp."],
+    };
+  }
+  if (quota.remaining <= 0) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_QUOTA_EXHAUSTED,
+      reasons: [
+        `Daily sandbox quota is exhausted (${quota.used_today}/${quota.daily_limit} used); it resets at ${resetAt.toISOString()}.`,
+      ],
+    };
+  }
+  return {
+    ok: true,
+    status: "QUOTA_AVAILABLE",
+    reasons: [],
+    quota: {
+      dailyLimit: quota.daily_limit,
+      usedToday: quota.used_today,
+      remaining: quota.remaining,
+      resetAt: resetAt.toISOString(),
+    },
+  };
 }
 
 function evaluateProfileSafety({ env, profiles, agentProfiles, freeModels }) {
@@ -747,6 +838,25 @@ export function createOpenHandsApi({ apiKey, baseUrl = DEFAULT_API_BASE_URL, htt
       }
       return payload;
     },
+    async getQuotaStatus() {
+      const payload = await getJson(QUOTA_STATUS_PATH, "quota status");
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+        throw new Error("quota status: unexpected response schema");
+      }
+      if (payload.daily_limit !== null && !Number.isInteger(payload.daily_limit)) {
+        throw new Error("quota status: daily_limit must be an integer or null");
+      }
+      if (payload.remaining !== null && !Number.isInteger(payload.remaining)) {
+        throw new Error("quota status: remaining must be an integer or null");
+      }
+      if (!Number.isInteger(payload.used_today) || payload.used_today < 0) {
+        throw new Error("quota status: used_today must be a non-negative integer");
+      }
+      if (typeof payload.reset_at !== "string" || payload.reset_at.trim() === "") {
+        throw new Error("quota status: reset_at must be a timestamp");
+      }
+      return payload;
+    },
     async listProfiles() {
       const payload = await getJson("/api/v1/settings/profiles", "LLM profiles");
       if (!payload || typeof payload !== "object" || !Array.isArray(payload.profiles)) {
@@ -981,9 +1091,11 @@ export function createArtifactLedger({
     },
     async countAllToday() {
       const artifacts = await listArtifacts();
+      const unknownSummary = summarizeUnknownOutcomeMarkers(artifacts);
       return {
         launches: countLaunchMarkers(artifacts, { date }),
-        unknown: countUnknownOutcomeMarkers(artifacts),
+        unknown: unknownSummary.count,
+        newestUnknownCreatedAt: unknownSummary.newestCreatedAt,
       };
     },
   };
@@ -999,6 +1111,7 @@ function renderSummary({
   ledgerError,
   launchesToday,
   unknownMarkers,
+  quota,
   started,
   promptError,
   freeOnly,
@@ -1042,6 +1155,13 @@ function renderSummary({
   }
   if (typeof unknownMarkers === "number") {
     lines.push(`Unresolved unknown-outcome markers: **${unknownMarkers}**.`, "");
+  }
+  if (quota) {
+    lines.push("### Live daily sandbox quota", "");
+    lines.push(
+      `Remaining today: **${quota.remaining}/${quota.dailyLimit}** (used ${quota.usedToday}); resets ${quota.resetAt}.`,
+      "",
+    );
   }
   if (freeOnly) {
     lines.push("### Free-only dispatch gate", "");
@@ -1137,6 +1257,13 @@ export async function runSupervisor({
       `${JSON.stringify({ marker: markerName, conversation: started?.url ?? null, recorded_at: new Date().toISOString() })}\n`,
       "utf8",
     );
+  },
+  clearUnknownMarker = () => {
+    try {
+      unlinkSync(UNKNOWN_MARKER_PATH);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
   },
   summarySink,
   outputSink,
@@ -1252,11 +1379,13 @@ export async function runSupervisor({
 
   let launchesToday;
   let unknownMarkers;
+  let newestUnknownCreatedAt = null;
   try {
     if (typeof launchLedger.countAllToday === "function") {
       const counts = await launchLedger.countAllToday();
       launchesToday = counts.launches;
       unknownMarkers = counts.unknown;
+      newestUnknownCreatedAt = counts.newestUnknownCreatedAt ?? null;
     } else {
       launchesToday = await launchLedger.countToday();
       unknownMarkers = 0;
@@ -1274,13 +1403,48 @@ export async function runSupervisor({
 
   if (unknownMarkers > 0) {
     const status = STATUS.BLOCKED_UNKNOWN_OUTCOME;
-    const reason = `${unknownMarkers} unknown-outcome marker(s) exist. A previous start request may have created a task; no automatic retry is allowed until the owner reviews and deletes the marker artifact.`;
-    summary.append(renderSummary({ mode, dryRun, gates, status, reason, launchesToday, unknownMarkers }));
+    const refresh = shouldRefreshUnknownMarker(newestUnknownCreatedAt, now());
+    const refreshName =
+      typeof launchLedger.unknownMarkerName === "function"
+        ? launchLedger.unknownMarkerName()
+        : unknownMarkerName({ date: now().toISOString().slice(0, 10), runId: env.GITHUB_RUN_ID ?? "0" });
+    if (refresh) {
+      // Artifacts expire, so a marker left untouched can silently unblock
+      // dispatch. Re-emit a fresh marker while the block is still active.
+      writeUnknownMarker(refreshName, { phase: "refresh" });
+      outputs.set("unknown_marker_name", refreshName);
+    }
+    const reason = `${unknownMarkers} unknown-outcome marker(s) exist. A previous start request may have created a task; no automatic retry is allowed until the owner reviews and deletes the marker artifact.${
+      refresh
+        ? " Refreshed the marker so it cannot expire while the supervisor keeps running."
+        : " The newest marker is still inside the refresh margin."
+    }`;
+    summary.append(
+      renderSummary({
+        mode,
+        dryRun,
+        gates,
+        status,
+        reason,
+        launchesToday,
+        unknownMarkers,
+        unknownMarkerName: refresh ? refreshName : undefined,
+      }),
+    );
     outputs.set("status", status);
     outputs.set("launched", "false");
     outputs.set("unknown_outcome", "false");
+    outputs.set("unknown_marker_refreshed", refresh ? "true" : "false");
     logger.error?.(`supervisor: ${reason}`);
-    return { code: 0, launched: false, status, mode, reason: "unknown-outcome-marker-present" };
+    return {
+      code: 0,
+      launched: false,
+      status,
+      mode,
+      reason: "unknown-outcome-marker-present",
+      refreshedUnknownMarker: refresh,
+      unknownMarkerName: refresh ? refreshName : undefined,
+    };
   }
 
   let conversations;
@@ -1340,6 +1504,25 @@ export async function runSupervisor({
       reasons: [`Free-model metadata could not be read: ${message}`],
     };
   }
+  let quotaEvidence = null;
+  if (!freeOnly) {
+    try {
+      const quotaStatus = await openHands.getQuotaStatus();
+      const quotaResult = evaluateQuotaSafety(quotaStatus);
+      if (!quotaResult.ok) {
+        freeOnly = quotaResult;
+      } else {
+        quotaEvidence = quotaResult.quota;
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      freeOnly = {
+        ok: false,
+        status: STATUS.BLOCKED_QUOTA_UNVERIFIED,
+        reasons: [`Daily quota status could not be read: ${message}`],
+      };
+    }
+  }
   if (!freeOnly) {
     try {
       const credits = await openHands.getBillingCredits();
@@ -1372,6 +1555,7 @@ export async function runSupervisor({
         decision,
         launchesToday,
         unknownMarkers,
+        quota: quotaEvidence,
         freeOnly,
       }),
     );
@@ -1388,6 +1572,18 @@ export async function runSupervisor({
     agentProfileId: freeOnly.dispatch.agentProfileId,
   });
 
+  const attemptDate = now().toISOString().slice(0, 10);
+  const attemptRunId = env.GITHUB_RUN_ID ?? "0";
+  const recordedUnknownName =
+    typeof launchLedger.unknownMarkerName === "function"
+      ? launchLedger.unknownMarkerName()
+      : unknownMarkerName({ date: attemptDate, runId: attemptRunId });
+  // Write and expose the sentinel before the POST. If the job is cancelled
+  // mid-request, the always() upload step can still persist the marker; the
+  // definitive-outcome paths below clear it again.
+  writeUnknownMarker(recordedUnknownName, { phase: "pre-post" });
+  outputs.set("unknown_marker_name", recordedUnknownName);
+
   let started;
   try {
     started = normalizeStartResult(await openHands.startConversation(payload));
@@ -1397,12 +1593,6 @@ export async function runSupervisor({
   }
 
   if (started.uncertain) {
-    const date = now().toISOString().slice(0, 10);
-    const runId = env.GITHUB_RUN_ID ?? "0";
-    const recordedUnknownName =
-      typeof launchLedger.unknownMarkerName === "function"
-        ? launchLedger.unknownMarkerName()
-        : unknownMarkerName({ date, runId });
     let recordedMarkerName;
     if (started.started) {
       recordedMarkerName = launchLedger.markerName();
@@ -1421,6 +1611,7 @@ export async function runSupervisor({
         decision,
         launchesToday,
         unknownMarkers,
+        quota: quotaEvidence,
         freeOnly,
         started,
         markerName: recordedMarkerName,
@@ -1458,23 +1649,28 @@ export async function runSupervisor({
         decision,
         launchesToday,
         unknownMarkers,
+        quota: quotaEvidence,
         freeOnly,
         started,
       }),
     );
+    clearUnknownMarker();
     outputs.set("status", status);
     outputs.set("launched", "false");
     outputs.set("unknown_outcome", "false");
+    outputs.set("unknown_marker_name", "");
     logger.error?.("supervisor: OpenHands rejected the start task; no task is running");
     return { code: 1, launched: false, status, mode, reason: "start-rejected", decision, started };
   }
 
   const markerName = launchLedger.markerName();
   writeMarker(markerName, started);
+  clearUnknownMarker();
   const status = STATUS.LAUNCHED;
   outputs.set("status", status);
   outputs.set("launched", "true");
   outputs.set("unknown_outcome", "false");
+  outputs.set("unknown_marker_name", "");
   outputs.set("marker_name", markerName);
   outputs.set("conversation_url", started.url);
   summary.append(
@@ -1487,6 +1683,7 @@ export async function runSupervisor({
       decision,
       launchesToday,
       unknownMarkers,
+      quota: quotaEvidence,
       freeOnly,
       started,
       markerName,

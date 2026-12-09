@@ -140,14 +140,24 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+      # The supervisor writes this sentinel before the POST and clears it only on
+      # a definitive outcome. `always()` therefore persists it even if the job is
+      # cancelled mid-request. `if-no-files-found: ignore` is required because a
+      # successful or rejected run deletes the file before this step.
+      #
+      # Durability limit: artifact retention is finite (30 days). A run blocked
+      # by an existing marker re-uploads a fresh one once it is older than 14
+      # days, so the block survives as long as the supervisor keeps running. A
+      # permanent, artifact-independent block would need an issues-write or
+      # contents-write scope; that is intentionally NOT enabled.
       - name: Upload unknown-outcome marker
-        if: always() && steps.supervisor.outputs.unknown_outcome == 'true'
+        if: always() && steps.supervisor.outputs.unknown_marker_name != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.supervisor.outputs.unknown_marker_name }}
           path: .openhands-supervisor/unknown.txt
           retention-days: 30
-          if-no-files-found: error
+          if-no-files-found: ignore
           compression-level: 0
 
       - name: Report status

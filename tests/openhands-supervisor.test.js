@@ -1,24 +1,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-
 import {
   BYOK_ACK_LITERAL,
   CONVERSATION_SEARCH_LIMIT,
+  DEFAULT_MIN_LAUNCH_INTERVAL_MINUTES,
   LAUNCH_MARKER_PREFIX,
   MAX_AUTOMATED_LAUNCHES_PER_DAY,
+  MAX_CONVERSATION_SEARCH_LIMIT,
   REPOSITORY,
+  STATUS,
+  UNKNOWN_OUTCOME_MARKER_PREFIX,
   buildStartPayload,
   classifyConversation,
   countLaunchMarkers,
+  countUnknownOutcomeMarkers,
   createArtifactLedger,
   createHttpClient,
   createOpenHandsApi,
   decide,
+  evaluateFreeOnlyGate,
+  evaluateFreeQuotaEvidence,
   evaluateGates,
   launchMarkerName,
+  parseCredits,
   runSupervisor,
   selectRepositoryConversations,
+  unknownMarkerName,
 } from "../scripts/openhands-supervisor.mjs";
 
 const API_BASE = "https://app.all-hands.dev";
@@ -29,6 +37,9 @@ function makeEnv(overrides = {}) {
   return {
     OPENHANDS_SUPERVISOR_ENABLED: "true",
     OPENHANDS_FREE_BYOK_ACK: BYOK_ACK_LITERAL,
+    OPENHANDS_FREE_QUOTA_EXPIRES_AT: "2099-01-01T00:00:00Z",
+    OPENHANDS_FREE_PROFILE_NAME: "FreeBYOK",
+    OPENHANDS_FREE_MODEL: "deepseek/deepseek-chat",
     OPENHANDS_API_KEY: "test-api-key-value",
     GITHUB_TOKEN: "test-github-token",
     GITHUB_REPOSITORY: REPOSITORY,
@@ -37,29 +48,81 @@ function makeEnv(overrides = {}) {
   };
 }
 
-function makeLedger(count = 0) {
-  const state = { countCalls: 0, markerCalls: 0 };
+function makeLedger(count = 0, { unknown = 0 } = {}) {
+  const state = { countCalls: 0, markerCalls: 0, unknownMarkerCalls: 0 };
   return {
     state,
     markerName() {
       state.markerCalls += 1;
       return `${LAUNCH_MARKER_PREFIX}-${TODAY}-run4242`;
     },
+    unknownMarkerName() {
+      state.unknownMarkerCalls += 1;
+      return `${UNKNOWN_OUTCOME_MARKER_PREFIX}-${TODAY}-run4242`;
+    },
     async countToday() {
       state.countCalls += 1;
       return count;
     },
+    async countAllToday() {
+      state.countCalls += 1;
+      return { launches: count, unknown };
+    },
   };
 }
 
-function makeApi({ items = [], startResult } = {}) {
-  const calls = { search: 0, start: [] };
+function makeApi({ items = [], startResult, billing, profiles, agentProfiles } = {}) {
+  const calls = {
+    search: 0,
+    start: [],
+    billing: 0,
+    subscription: 0,
+    paymentMethod: 0,
+    profiles: 0,
+    agentProfiles: 0,
+  };
+  const safeBilling = billing ?? { credits: "10.00", subscription: null, hasPaymentMethod: false };
+  const safeProfiles = profiles ?? {
+    profiles: [
+      {
+        name: "FreeBYOK",
+        model: "deepseek/deepseek-chat",
+        base_url: "https://api.deepseek.com",
+        api_key_set: true,
+      },
+    ],
+    active_profile: "FreeBYOK",
+  };
+  const safeAgentProfiles = agentProfiles ?? {
+    profiles: [{ id: "agent-1", name: "Free Agent", llm_profile_ref: "FreeBYOK" }],
+    active_agent_profile_id: "agent-1",
+  };
   return {
     calls,
     async searchRecentConversations(limit) {
       calls.search += 1;
       calls.searchLimit = limit;
       return items;
+    },
+    async getBillingCredits() {
+      calls.billing += 1;
+      return { credits: safeBilling.credits };
+    },
+    async getSubscriptionAccess() {
+      calls.subscription += 1;
+      return safeBilling.subscription;
+    },
+    async hasPaymentMethod() {
+      calls.paymentMethod += 1;
+      return safeBilling.hasPaymentMethod;
+    },
+    async listProfiles() {
+      calls.profiles += 1;
+      return safeProfiles;
+    },
+    async listAgentProfiles() {
+      calls.agentProfiles += 1;
+      return safeAgentProfiles;
     },
     async startConversation(payload) {
       calls.start.push(payload);
@@ -98,43 +161,59 @@ function conversation(overrides = {}) {
   };
 }
 
-async function runWith({ env = makeEnv(), api = makeApi(), ledger = makeLedger(0), readPrompt, writeMarker } = {}) {
+async function runWith({
+  env = makeEnv(),
+  api = makeApi(),
+  ledger = makeLedger(0),
+  readPrompt,
+  writeMarker,
+  writeUnknownMarker,
+  now,
+} = {}) {
   const sinks = makeSinks();
   const markers = [];
+  const unknownMarkers = [];
   const result = await runSupervisor({
     env,
     api,
     ledger,
+    now,
     readPrompt: readPrompt ?? (async () => "نص مهمة تجريبي طويل بما يكفي لتجاوز الحد الأدنى المطلوب في السكربت.".repeat(8)),
     writeMarker:
       writeMarker ??
       ((markerName, started) => {
         markers.push({ markerName, started });
       }),
+    writeUnknownMarker:
+      writeUnknownMarker ??
+      ((markerName, started) => {
+        unknownMarkers.push({ markerName, started });
+      }),
     summarySink: sinks.summarySink,
     outputSink: sinks.outputSink,
     logger: { info() {}, error() {} },
   });
-  return { result, api, ledger, sinks, markers };
+  return { result, api, ledger, sinks, markers, unknownMarkers };
 }
 
 test("activation gates stay closed when any gate is missing", () => {
   const cases = [
     { OPENHANDS_SUPERVISOR_ENABLED: undefined },
     { OPENHANDS_SUPERVISOR_ENABLED: "TRUE" },
-    { OPENHANDS_FREE_BYOK_ACK: undefined },
-    { OPENHANDS_FREE_BYOK_ACK: "verified" },
     { OPENHANDS_API_KEY: "" },
     { OPENHANDS_API_KEY: undefined },
     { GITHUB_REPOSITORY: "someone/else" },
     { OPENHANDS_SUPERVISOR_REPOSITORY: "someone/else" },
+    { OPENHANDS_SUPERVISOR_DRY_RUN: "yes" },
+    { OPENHANDS_SUPERVISOR_MIN_LAUNCH_INTERVAL_MINUTES: "-1" },
+    { GITHUB_REF: "refs/heads/automation/openhands-supervisor-10m" },
   ];
   for (const override of cases) {
     const gates = evaluateGates(makeEnv(override));
     assert.equal(gates.ok, false, `expected closed gates for ${JSON.stringify(override)}`);
     assert.ok(gates.reasons.length > 0);
   }
-  assert.deepEqual(evaluateGates(makeEnv()), { ok: true, reasons: [] });
+  assert.deepEqual(evaluateGates(makeEnv()), { ok: true, reasons: [], warnings: [] });
 });
 
 test("closed gates make no API call and never launch", async () => {
@@ -161,30 +240,39 @@ test("start payload matches the documented V1 shape exactly", () => {
   assert.throws(() => buildStartPayload({ prompt: "   " }), /prompt is empty/);
 });
 
-test("supervisor launches once with the repository prompt file when nothing is active", async () => {
+test("supervisor launches once with explicit free profile selection when nothing is active", async () => {
   const prompt = await readFile(new URL("../docs/AI_COUNCIL_AUTONOMOUS_SUPERVISOR_AR.md", import.meta.url), "utf8");
   const { result, api, sinks, markers } = await runWith({ readPrompt: async () => prompt });
 
   assert.equal(result.code, 0);
   assert.equal(result.launched, true);
+  assert.equal(result.status, STATUS.LAUNCHED);
   assert.equal(api.calls.search, 1);
   assert.equal(api.calls.searchLimit, CONVERSATION_SEARCH_LIMIT);
+  assert.equal(api.calls.billing, 1);
+  assert.equal(api.calls.subscription, 1);
+  assert.equal(api.calls.paymentMethod, 1);
+  assert.equal(api.calls.profiles, 1);
+  assert.equal(api.calls.agentProfiles, 1);
   assert.equal(api.calls.start.length, 1);
   assert.deepEqual(api.calls.start[0], {
     initial_message: { content: [{ type: "text", text: prompt }] },
     selected_repository: REPOSITORY,
+    llm_model: "deepseek/deepseek-chat",
+    agent_profile_id: "agent-1",
   });
   assert.equal(markers.length, 1);
   assert.equal(markers[0].markerName, `${LAUNCH_MARKER_PREFIX}-${TODAY}-run4242`);
   assert.equal(sinks.outputs.get("launched"), "true");
+  assert.equal(sinks.outputs.get("status"), STATUS.LAUNCHED);
   assert.equal(sinks.outputs.get("marker_name"), markers[0].markerName);
   assert.match(sinks.summaryText(), /Started a new OpenHands task/);
+  assert.match(sinks.summaryText(), /Free-only dispatch gate/);
 });
 
 test("one active repository conversation blocks a new launch", async () => {
   const activeStates = [
     conversation({ execution_status: "running", sandbox_status: "RUNNING" }),
-    conversation({ execution_status: "idle", sandbox_status: "RUNNING" }),
     conversation({ execution_status: "paused", sandbox_status: "RUNNING" }),
     conversation({ execution_status: undefined, sandbox_status: "RUNNING" }),
     conversation({ execution_status: undefined, sandbox_status: "STARTING" }),
@@ -198,16 +286,47 @@ test("one active repository conversation blocks a new launch", async () => {
   for (const item of activeStates) {
     const { result, api } = await runWith({ api: makeApi({ items: [item] }) });
     assert.equal(result.launched, false, `expected no launch for ${JSON.stringify(item)}`);
+    assert.equal(result.status, STATUS.BLOCKED_ACTIVE_TASK);
     assert.equal(api.calls.start.length, 0);
   }
 });
 
-test("finished repository conversations do not block a launch", async () => {
-  const { result, api } = await runWith({
-    api: makeApi({ items: [conversation({ execution_status: "finished", sandbox_status: "MISSING" })] }),
+test("idle repository conversations do not block a launch", async () => {
+  const { result, api, sinks } = await runWith({
+    api: makeApi({ items: [conversation({ execution_status: "idle", sandbox_status: "RUNNING" })] }),
   });
+  assert.equal(result.status, STATUS.LAUNCHED);
   assert.equal(result.launched, true);
   assert.equal(api.calls.start.length, 1);
+  assert.doesNotMatch(sinks.summaryText(), /execution_status=idle/);
+});
+
+test("finished repository conversations do not block a launch", async () => {
+  const { result, api } = await runWith({
+    api: makeApi({
+      items: [
+        conversation({
+          execution_status: "finished",
+          sandbox_status: "MISSING",
+          created_at: "2020-01-01T00:00:00Z",
+        }),
+      ],
+    }),
+  });
+  assert.equal(result.status, STATUS.LAUNCHED);
+  assert.equal(result.launched, true);
+  assert.equal(api.calls.start.length, 1);
+});
+
+test("failed and deleting conversations are classified correctly", () => {
+  const failed = classifyConversation(conversation({ execution_status: "failed" }));
+  assert.equal(failed.blocking, true);
+  assert.equal(failed.attention, true);
+  assert.match(failed.reason, /failed/);
+
+  const deleting = classifyConversation(conversation({ execution_status: "deleting" }));
+  assert.equal(deleting.blocking, false);
+  assert.equal(deleting.attention, false);
 });
 
 test("waiting_for_confirmation blocks and reports the conversation URL", async () => {
@@ -416,15 +535,17 @@ test("a broken launch ledger fails closed before any conversation search", async
   assert.match(sinks.summaryText(), /Launch ledger unavailable/);
 });
 
-test("decision logic treats idle as occupied and validates the ledger count", () => {
+test("decision logic treats idle as free and validates the ledger count", () => {
   const idle = decide({ conversations: [conversation({ execution_status: "idle" })], launchesToday: 0 });
-  assert.equal(idle.launch, false);
+  assert.equal(idle.launch, true);
+  assert.equal(idle.status, STATUS.READY);
 
   const free = decide({ conversations: [], launchesToday: 0 });
   assert.equal(free.launch, true);
 
   const capped = decide({ conversations: [], launchesToday: 8 });
   assert.equal(capped.launch, false);
+  assert.equal(capped.status, STATUS.BLOCKED_DAILY_CAP);
 
   assert.throws(() => decide({ conversations: [], launchesToday: -1 }), /invalid count/);
   assert.throws(() => decide({ conversations: [], launchesToday: 1.5 }), /invalid count/);
@@ -606,26 +727,39 @@ test("a missing ledger configuration fails closed before any API call", async ()
   assert.match(sinks.summaryText(), /Launch ledger unavailable/);
 });
 
-test("the workflow is owner-triggered only, has no cron, and keeps concurrency/read-only permissions", async () => {
+test("the workflow has a scheduled heartbeat, a branch-safe dry run, and a main-only dispatch guard", async () => {
   const workflow = await readFile(
     new URL("../.github/workflows/openhands-supervisor.yml", import.meta.url),
     "utf8",
   );
-  assert.doesNotMatch(workflow, /schedule:|cron:/i);
+  assert.match(workflow, /schedule:/);
+  assert.match(workflow, /cron: "\*\/10 \* \* \* \*"/);
   assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /issue_comment:/);
+  assert.match(workflow, /options:\s*\n\s*- dry-run\s*\n\s*- dispatch/);
+  assert.match(workflow, /default: dry-run/);
+  assert.match(workflow, /mode=dry-run/);
+  assert.match(workflow, /refs\/heads\/main/);
   assert.match(workflow, /github\.event\.comment\.body == '\/openhands-next'/);
   assert.match(workflow, /github\.event\.comment\.user\.login == 'SalatTime'/);
   assert.match(workflow, /group: openhands-supervisor-ai-council/);
   assert.match(workflow, /cancel-in-progress: false/);
-  assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /contents: read/);
   assert.match(workflow, /actions: read/);
   assert.doesNotMatch(workflow, /write-all|contents: write|actions: write|issues: write|pull-requests: write/);
   assert.match(workflow, /OPENHANDS_SUPERVISOR_ENABLED/);
-  assert.match(workflow, /verified-free-byok-no-at-cost-v1/);
-  assert.match(workflow, /secrets\.OPENHANDS_API_KEY/);
+  assert.match(workflow, /OPENHANDS_FREE_BYOK_ACK/);
+  assert.match(workflow, /OPENHANDS_FREE_QUOTA_EXPIRES_AT/);
+  assert.match(workflow, /OPENHANDS_FREE_PROFILE_NAME/);
+  assert.match(workflow, /OPENHANDS_FREE_MODEL/);
   assert.match(workflow, /retention-days: 2/);
+  assert.match(workflow, /retention-days: 30/);
+  assert.match(workflow, /unknown_outcome == 'true'/);
+  const dryRunSection = workflow.split("Run supervisor dry run")[1].split("Run supervisor dispatch")[0];
+  assert.doesNotMatch(dryRunSection, /secrets\.OPENHANDS_API_KEY/);
+  assert.match(dryRunSection, /OPENHANDS_SUPERVISOR_DRY_RUN: "true"/);
+  const dispatchSection = workflow.split("Run supervisor dispatch")[1];
+  assert.match(dispatchSection, /secrets\.OPENHANDS_API_KEY/);
+  assert.match(dispatchSection, /OPENHANDS_SUPERVISOR_DRY_RUN: "false"/);
   for (const match of workflow.matchAll(/uses: ([^\s]+)@([0-9a-f]+)/g)) {
     assert.equal(match[2].length, 40, `${match[1]} must be pinned to a full commit SHA`);
   }
@@ -661,7 +795,7 @@ test("the task prompt preserves every owner rule", async () => {
   }
 });
 
-test("the setup guide explains on-demand triggers, manual failover, gates and daily cap", async () => {
+test("the setup guide documents the scheduled heartbeat, free-only gate, and exact owner action", async () => {
   const guide = await readFile(
     new URL("../docs/OPENHANDS_SUPERVISOR_SETUP_AR.md", import.meta.url),
     "utf8",
@@ -674,12 +808,18 @@ test("the setup guide explains on-demand triggers, manual failover, gates and da
     "OPENHANDS_SUPERVISOR_ENABLED",
     "OPENHANDS_FREE_BYOK_ACK",
     "verified-free-byok-no-at-cost-v1",
+    "OPENHANDS_FREE_QUOTA_EXPIRES_AT",
+    "OPENHANDS_FREE_PROFILE_NAME",
+    "OPENHANDS_FREE_MODEL",
     "الفرع الافتراضي",
     "8",
-    "بلا Cron",
     "/openhands-next",
     "ChatGPT",
     "المسار الاحتياطي",
+    "نبضة كل 10 دقائق",
+    "DRY_RUN",
+    "BLOCKED_FREE_QUOTA_UNVERIFIED",
+    "llm-proxy.app.all-hands.dev",
   ]) {
     assert.ok(guide.includes(required), `setup guide is missing: ${required}`);
   }
@@ -713,4 +853,455 @@ test("the HTTP client reports transport failures without leaking request headers
       return true;
     },
   );
+});
+
+test("dry run makes no API calls and reports DRY_RUN_OK", async () => {
+  const { result, api, ledger, sinks } = await runWith({
+    env: makeEnv({ OPENHANDS_SUPERVISOR_DRY_RUN: "true", OPENHANDS_API_KEY: undefined }),
+  });
+  assert.equal(result.code, 0);
+  assert.equal(result.launched, false);
+  assert.equal(result.status, STATUS.DRY_RUN_OK);
+  assert.equal(api.calls.search, 0);
+  assert.equal(api.calls.start.length, 0);
+  assert.equal(api.calls.billing, 0);
+  assert.equal(ledger.state.countCalls, 0);
+  assert.equal(sinks.outputs.get("mode"), "dry-run");
+  assert.equal(sinks.outputs.get("status"), STATUS.DRY_RUN_OK);
+  assert.equal(sinks.outputs.get("launched"), "false");
+  assert.match(sinks.summaryText(), /DRY RUN/);
+  assert.match(sinks.summaryText(), /no OpenHands API calls were made/);
+});
+
+test("dry run reports DRY_RUN_WOULD_BLOCK when free-quota evidence is missing", async () => {
+  const { result, api, sinks } = await runWith({
+    env: makeEnv({ OPENHANDS_SUPERVISOR_DRY_RUN: "true", OPENHANDS_FREE_QUOTA_EXPIRES_AT: undefined }),
+  });
+  assert.equal(result.status, STATUS.DRY_RUN_WOULD_BLOCK);
+  assert.equal(api.calls.search, 0);
+  assert.equal(api.calls.start.length, 0);
+  assert.match(sinks.summaryText(), /BLOCKED_FREE_QUOTA_UNVERIFIED/);
+  assert.match(sinks.summaryText(), /OPENHANDS_FREE_QUOTA_EXPIRES_AT/);
+});
+
+test("free-quota evidence must be complete and current", () => {
+  const now = new Date("2026-12-06T12:00:00Z");
+  assert.equal(evaluateFreeQuotaEvidence(makeEnv(), now).ok, true);
+
+  const missingAck = evaluateFreeQuotaEvidence(makeEnv({ OPENHANDS_FREE_BYOK_ACK: undefined }), now);
+  assert.equal(missingAck.ok, false);
+  assert.ok(missingAck.reasons.some((reason) => /OPENHANDS_FREE_BYOK_ACK/.test(reason)));
+
+  const missingExpiry = evaluateFreeQuotaEvidence(makeEnv({ OPENHANDS_FREE_QUOTA_EXPIRES_AT: undefined }), now);
+  assert.equal(missingExpiry.ok, false);
+
+  const expired = evaluateFreeQuotaEvidence(makeEnv({ OPENHANDS_FREE_QUOTA_EXPIRES_AT: "2026-12-01T00:00:00Z" }), now);
+  assert.equal(expired.ok, false);
+  assert.ok(expired.reasons.some((reason) => /expired/.test(reason)));
+
+  assert.equal(evaluateFreeQuotaEvidence(makeEnv({ OPENHANDS_FREE_PROFILE_NAME: undefined }), now).ok, false);
+  assert.equal(evaluateFreeQuotaEvidence(makeEnv({ OPENHANDS_FREE_MODEL: undefined }), now).ok, false);
+  assert.equal(evaluateFreeQuotaEvidence(makeEnv({ OPENHANDS_FREE_QUOTA_EXPIRES_AT: "2099-01-01" }), now).ok, false);
+});
+
+test("billing risk and unknown billing block dispatch before any start call", async () => {
+  const cases = [
+    {
+      billing: { credits: "10.00", subscription: null, hasPaymentMethod: true },
+      status: STATUS.BLOCKED_BILLING_RISK,
+    },
+    {
+      billing: { credits: "10.00", subscription: { start_at: "2026-01-01" }, hasPaymentMethod: false },
+      status: STATUS.BLOCKED_BILLING_RISK,
+    },
+    {
+      billing: { credits: "0.00", subscription: null, hasPaymentMethod: false },
+      status: STATUS.BLOCKED_BILLING_RISK,
+    },
+    {
+      billing: { credits: null, subscription: null, hasPaymentMethod: false },
+      status: STATUS.BLOCKED_BILLING_UNVERIFIED,
+    },
+    {
+      billing: { credits: "10.00", subscription: undefined, hasPaymentMethod: false },
+      status: STATUS.BLOCKED_BILLING_UNVERIFIED,
+    },
+  ];
+  for (const item of cases) {
+    const { result, api, sinks } = await runWith({ api: makeApi({ billing: item.billing }) });
+    assert.equal(result.status, item.status, `expected ${item.status} for ${JSON.stringify(item.billing)}`);
+    assert.equal(result.launched, false);
+    assert.equal(api.calls.start.length, 0);
+    assert.match(sinks.summaryText(), /Free-only dispatch gate/);
+  }
+});
+
+test("the active model profile must be a pinned BYOK profile, not the managed proxy", async () => {
+  const cases = [
+    {
+      profiles: {
+        profiles: [
+          { name: "Other", model: "deepseek/deepseek-chat", base_url: "https://api.deepseek.com", api_key_set: true },
+        ],
+        active_profile: "Other",
+      },
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+    },
+    {
+      profiles: {
+        profiles: [
+          { name: "FreeBYOK", model: "other-model", base_url: "https://api.deepseek.com", api_key_set: true },
+        ],
+        active_profile: "FreeBYOK",
+      },
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+    },
+    {
+      profiles: {
+        profiles: [
+          { name: "FreeBYOK", model: "deepseek/deepseek-chat", base_url: "https://api.deepseek.com", api_key_set: false },
+        ],
+        active_profile: "FreeBYOK",
+      },
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+    },
+    {
+      profiles: {
+        profiles: [
+          {
+            name: "FreeBYOK",
+            model: "deepseek/deepseek-chat",
+            base_url: "https://llm-proxy.app.all-hands.dev",
+            api_key_set: true,
+          },
+        ],
+        active_profile: "FreeBYOK",
+      },
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+    },
+    {
+      profiles: {
+        profiles: [
+          { name: "FreeBYOK", model: "deepseek/deepseek-chat", base_url: null, api_key_set: true },
+        ],
+        active_profile: "FreeBYOK",
+      },
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+    },
+    {
+      agentProfiles: { profiles: [], active_agent_profile_id: null },
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+    },
+  ];
+  for (const item of cases) {
+    const { result, api, sinks } = await runWith({
+      api: makeApi({ profiles: item.profiles, agentProfiles: item.agentProfiles }),
+    });
+    assert.equal(result.status, item.status, `expected ${item.status} for ${JSON.stringify(item)}`);
+    assert.equal(api.calls.start.length, 0);
+    assert.match(sinks.summaryText(), /Free-only dispatch gate/);
+  }
+});
+
+test("free-only gate passes only with billing safety, a BYOK profile, and a matching agent profile", () => {
+  const result = evaluateFreeOnlyGate({
+    env: makeEnv(),
+    billing: { credits: "10.00", subscription: null, hasPaymentMethod: false },
+    profiles: {
+      profiles: [
+        {
+          name: "FreeBYOK",
+          model: "deepseek/deepseek-chat",
+          base_url: "https://api.deepseek.com",
+          api_key_set: true,
+        },
+      ],
+      active_profile: "FreeBYOK",
+    },
+    agentProfiles: {
+      profiles: [{ id: "agent-1", name: "Free Agent", llm_profile_ref: "FreeBYOK" }],
+      active_agent_profile_id: "agent-1",
+    },
+    now: new Date("2026-12-06T12:00:00Z"),
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.status, "FREE_ONLY_VERIFIED");
+  assert.deepEqual(result.dispatch, {
+    llmModel: "deepseek/deepseek-chat",
+    agentProfileId: "agent-1",
+    profileName: "FreeBYOK",
+    baseUrlHost: "api.deepseek.com",
+    creditsPositive: true,
+  });
+  assert.equal(parseCredits("10.00"), 10);
+  assert.equal(parseCredits(""), null);
+  assert.equal(parseCredits(null), null);
+  assert.equal(parseCredits("not-a-number"), null);
+});
+
+test("cooldown blocks a launch shortly after a repository conversation was created", async () => {
+  const now = new Date("2026-12-06T12:00:00Z");
+  const recent = await runWith({
+    now: () => now,
+    api: makeApi({
+      items: [
+        conversation({
+          execution_status: "finished",
+          sandbox_status: "MISSING",
+          created_at: "2026-12-06T11:55:00Z",
+        }),
+      ],
+    }),
+  });
+  assert.equal(recent.result.status, STATUS.BLOCKED_COOLDOWN);
+  assert.equal(recent.api.calls.start.length, 0);
+  assert.match(recent.sinks.summaryText(), /minimum interval is 30/);
+
+  const old = await runWith({
+    now: () => now,
+    api: makeApi({
+      items: [
+        conversation({
+          execution_status: "finished",
+          sandbox_status: "MISSING",
+          created_at: "2026-12-06T10:00:00Z",
+        }),
+      ],
+    }),
+  });
+  assert.equal(old.result.status, STATUS.LAUNCHED);
+  assert.equal(old.api.calls.start.length, 1);
+
+  const invalid = await runWith({
+    now: () => now,
+    api: makeApi({
+      items: [
+        conversation({
+          execution_status: "finished",
+          sandbox_status: "MISSING",
+          created_at: "not-a-date",
+        }),
+      ],
+    }),
+  });
+  assert.equal(invalid.result.status, STATUS.BLOCKED_COOLDOWN);
+  assert.equal(invalid.api.calls.start.length, 0);
+});
+
+test("an unresolved unknown-outcome marker blocks every later run", async () => {
+  const { result, api, sinks } = await runWith({ ledger: makeLedger(0, { unknown: 1 }) });
+  assert.equal(result.status, STATUS.BLOCKED_UNKNOWN_OUTCOME);
+  assert.equal(result.launched, false);
+  assert.equal(api.calls.search, 0);
+  assert.equal(api.calls.start.length, 0);
+  assert.match(sinks.summaryText(), /no automatic retry/);
+});
+
+test("an unknown start outcome writes both markers and never retries automatically", async () => {
+  const first = await runWith({
+    api: makeApi({
+      startResult: {
+        started: true,
+        id: "task-1",
+        status: "QUEUED",
+        url: CONVERSATION_URL,
+        uncertain: true,
+      },
+    }),
+  });
+  assert.equal(first.result.code, 1);
+  assert.equal(first.result.launched, true);
+  assert.equal(first.result.status, STATUS.BLOCKED_UNKNOWN_OUTCOME);
+  assert.equal(first.markers.length, 1);
+  assert.equal(first.unknownMarkers.length, 1);
+  assert.equal(first.unknownMarkers[0].markerName, `${UNKNOWN_OUTCOME_MARKER_PREFIX}-${TODAY}-run4242`);
+  assert.equal(first.sinks.outputs.get("unknown_outcome"), "true");
+  assert.equal(first.sinks.outputs.get("status"), STATUS.BLOCKED_UNKNOWN_OUTCOME);
+  assert.match(first.sinks.summaryText(), /No retry will be attempted/);
+
+  const second = await runWith({ ledger: makeLedger(1, { unknown: 1 }) });
+  assert.equal(second.result.status, STATUS.BLOCKED_UNKNOWN_OUTCOME);
+  assert.equal(second.api.calls.start.length, 0);
+  assert.equal(second.api.calls.search, 0);
+});
+
+test("a 4xx start rejection is known and does not create an unknown-outcome marker", async () => {
+  const api = {
+    async searchRecentConversations() {
+      return [];
+    },
+    async getBillingCredits() {
+      return { credits: "10.00" };
+    },
+    async getSubscriptionAccess() {
+      return null;
+    },
+    async hasPaymentMethod() {
+      return false;
+    },
+    async listProfiles() {
+      return {
+        profiles: [
+          {
+            name: "FreeBYOK",
+            model: "deepseek/deepseek-chat",
+            base_url: "https://api.deepseek.com",
+            api_key_set: true,
+          },
+        ],
+        active_profile: "FreeBYOK",
+      };
+    },
+    async listAgentProfiles() {
+      return {
+        profiles: [{ id: "agent-1", name: "Free Agent", llm_profile_ref: "FreeBYOK" }],
+        active_agent_profile_id: "agent-1",
+      };
+    },
+    async startConversation() {
+      return {
+        ok: false,
+        started: false,
+        uncertain: false,
+        rejected: true,
+        httpStatus: 400,
+        error: "start conversation was rejected with HTTP 400",
+      };
+    },
+  };
+  const { result, unknownMarkers, sinks } = await runWith({ api });
+  assert.equal(result.status, STATUS.BLOCKED_START_REJECTED);
+  assert.equal(result.launched, false);
+  assert.equal(unknownMarkers.length, 0);
+  assert.match(sinks.summaryText(), /rejected the start task/);
+});
+
+test("5xx and transport start failures are unknown outcomes", async () => {
+  const http500 = async () => ({ status: 500, headers: {}, text: "{}" });
+  const api500 = createOpenHandsApi({ apiKey: "k", http: http500 });
+  const result500 = await api500.startConversation(buildStartPayload({ prompt: "x" }));
+  assert.equal(result500.uncertain, true);
+  assert.equal(result500.started, false);
+
+  const httpThrow = async () => {
+    throw new Error("socket hang up");
+  };
+  const apiThrow = createOpenHandsApi({ apiKey: "k", http: httpThrow });
+  const resultThrow = await apiThrow.startConversation(buildStartPayload({ prompt: "x" }));
+  assert.equal(resultThrow.uncertain, true);
+  assert.equal(resultThrow.started, false);
+
+  const http400 = async () => ({ status: 400, headers: {}, text: "{}" });
+  const api400 = createOpenHandsApi({ apiKey: "k", http: http400 });
+  const result400 = await api400.startConversation(buildStartPayload({ prompt: "x" }));
+  assert.equal(result400.uncertain, false);
+  assert.equal(result400.rejected, true);
+});
+
+test("the summary never contains the API key or GitHub token", async () => {
+  const env = makeEnv({
+    OPENHANDS_API_KEY: "super-secret-api-key",
+    GITHUB_TOKEN: "super-secret-github-token",
+  });
+  const { sinks } = await runWith({ env });
+  assert.doesNotMatch(sinks.summaryText(), /super-secret-api-key/);
+  assert.doesNotMatch(sinks.summaryText(), /super-secret-github-token/);
+});
+
+test("unknown marker names and counts are validated", () => {
+  assert.equal(unknownMarkerName({ date: TODAY, runId: "7" }), `${UNKNOWN_OUTCOME_MARKER_PREFIX}-${TODAY}-run7`);
+  assert.throws(() => unknownMarkerName({ date: "6-12-2026", runId: "7" }), /invalid ledger date/);
+
+  const artifacts = [
+    { name: `${UNKNOWN_OUTCOME_MARKER_PREFIX}-${TODAY}-run1` },
+    { name: `${UNKNOWN_OUTCOME_MARKER_PREFIX}-2026-12-05-run2` },
+    { name: `${LAUNCH_MARKER_PREFIX}-${TODAY}-run3` },
+  ];
+  assert.equal(countUnknownOutcomeMarkers(artifacts), 2);
+  assert.throws(
+    () => countUnknownOutcomeMarkers([{ name: `${UNKNOWN_OUTCOME_MARKER_PREFIX}-bad` }]),
+    /unrecognised unknown-outcome artifact name/,
+  );
+  assert.throws(() => countUnknownOutcomeMarkers(null), /artifacts array/);
+});
+
+test("conversation discovery is bounded and the limit is enforced", async () => {
+  assert.ok(CONVERSATION_SEARCH_LIMIT <= MAX_CONVERSATION_SEARCH_LIMIT);
+  const http = async () => ({ status: 200, headers: {}, text: JSON.stringify({ items: [] }) });
+  const api = createOpenHandsApi({ apiKey: "k", http });
+  await assert.rejects(
+    () => api.searchRecentConversations(MAX_CONVERSATION_SEARCH_LIMIT + 1),
+    /between 1 and/,
+  );
+  await assert.rejects(() => api.searchRecentConversations(0), /between 1 and/);
+});
+
+test("the artifact ledger counts launch and unknown markers together", async () => {
+  const http = async () => ({
+    status: 200,
+    headers: {},
+    text: JSON.stringify({
+      artifacts: [
+        { name: `${LAUNCH_MARKER_PREFIX}-${TODAY}-run1` },
+        { name: `${LAUNCH_MARKER_PREFIX}-2026-12-05-run2` },
+        { name: `${UNKNOWN_OUTCOME_MARKER_PREFIX}-${TODAY}-run3` },
+      ],
+    }),
+  });
+  const ledger = createArtifactLedger({
+    token: "t",
+    repository: REPOSITORY,
+    runId: "9",
+    http,
+    now: () => new Date(`${TODAY}T12:00:00Z`),
+  });
+  assert.deepEqual(await ledger.countAllToday(), { launches: 1, unknown: 1 });
+  assert.equal(ledger.unknownMarkerName(), `${UNKNOWN_OUTCOME_MARKER_PREFIX}-${TODAY}-run9`);
+});
+
+test("a non-main ref blocks real dispatch but allows dry run", async () => {
+  const dispatch = await runWith({
+    env: makeEnv({ GITHUB_REF: "refs/heads/automation/openhands-supervisor-10m" }),
+  });
+  assert.equal(dispatch.result.status, STATUS.BLOCKED_GATES);
+  assert.equal(dispatch.api.calls.search, 0);
+
+  const dry = await runWith({
+    env: makeEnv({
+      GITHUB_REF: "refs/heads/automation/openhands-supervisor-10m",
+      OPENHANDS_SUPERVISOR_DRY_RUN: "true",
+    }),
+  });
+  assert.equal(dry.result.status, STATUS.DRY_RUN_OK);
+  assert.equal(dry.api.calls.search, 0);
+});
+
+test("the default cooldown is thirty minutes and can be disabled", () => {
+  assert.equal(DEFAULT_MIN_LAUNCH_INTERVAL_MINUTES, 30);
+  const recent = decide({
+    conversations: [
+      conversation({
+        execution_status: "finished",
+        sandbox_status: "MISSING",
+        created_at: "2026-12-06T11:50:00Z",
+      }),
+    ],
+    launchesToday: 0,
+    now: new Date("2026-12-06T12:00:00Z"),
+  });
+  assert.equal(recent.status, STATUS.BLOCKED_COOLDOWN);
+
+  const disabled = decide({
+    conversations: [
+      conversation({
+        execution_status: "finished",
+        sandbox_status: "MISSING",
+        created_at: "2026-12-06T11:59:00Z",
+      }),
+    ],
+    launchesToday: 0,
+    minLaunchIntervalMinutes: 0,
+    now: new Date("2026-12-06T12:00:00Z"),
+  });
+  assert.equal(disabled.status, STATUS.READY);
 });

@@ -1,11 +1,21 @@
-name: AI Council OpenHands on-demand runner
+name: AI Council OpenHands supervisor
 
-# Owner-triggered only. There is deliberately no cron or periodic polling.
-# Trigger manually from Actions, or comment exactly "/openhands-next" as the repo owner.
-# The task prompt is generic: it inspects repository state and selects one safe next task.
+# A scheduled heartbeat on the default branch, an owner-triggered dispatch path,
+# and a branch-safe dry run that never calls the OpenHands API.
+# Real dispatch is only allowed on refs/heads/main.
 
 on:
+  schedule:
+    - cron: "*/10 * * * *"
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run makes no OpenHands API calls; dispatch is allowed only on main"
+        type: choice
+        options:
+          - dry-run
+          - dispatch
+        default: dry-run
   issue_comment:
     types: [created]
 
@@ -21,79 +31,121 @@ concurrency:
 
 jobs:
   supervise:
-    name: Check free quota and active work, then launch at most one task
+    name: Supervise one bounded task
     runs-on: ubuntu-latest
     timeout-minutes: 10
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' ||
       (
-        github.event_name == 'workflow_dispatch' ||
-        (
-          github.event_name == 'issue_comment' &&
-          github.event.comment.user.login == 'SalatTime' &&
-          github.event.comment.body == '/openhands-next'
-        )
+        github.event_name == 'schedule' &&
+        github.ref == 'refs/heads/main'
+      ) ||
+      (
+        github.event_name == 'issue_comment' &&
+        github.ref == 'refs/heads/main' &&
+        github.event.comment.user.login == 'SalatTime' &&
+        github.event.comment.body == '/openhands-next'
       )
     steps:
-      - name: Evaluate activation gates
-        id: gates
+      - name: Resolve mode and enforce the branch guard
+        id: mode
         env:
-          OPENHANDS_SUPERVISOR_ENABLED: \${{ vars.OPENHANDS_SUPERVISOR_ENABLED }}
-          OPENHANDS_FREE_BYOK_ACK: \${{ vars.OPENHANDS_FREE_BYOK_ACK }}
-          OPENHANDS_API_KEY: \${{ secrets.OPENHANDS_API_KEY }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ github.event.inputs.mode }}
+          REF: ${{ github.ref }}
         run: |
-          reasons=()
-          if [ "\${OPENHANDS_SUPERVISOR_ENABLED:-}" != "true" ]; then
-            reasons+=("- Repository variable OPENHANDS_SUPERVISOR_ENABLED is not enabled.")
+          mode="dispatch"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            mode="${INPUT_MODE:-dry-run}"
           fi
-          if [ "\${OPENHANDS_FREE_BYOK_ACK:-}" != "verified-free-byok-no-at-cost-v1" ]; then
-            reasons+=("- Repository variable OPENHANDS_FREE_BYOK_ACK does not match the required acknowledgement literal.")
+          if [ "$mode" != "dry-run" ] && [ "$mode" != "dispatch" ]; then
+            echo "::error::Unknown supervisor mode: $mode"
+            exit 1
           fi
-          if [ -z "\${OPENHANDS_API_KEY:-}" ]; then
-            reasons+=("- Secret OPENHANDS_API_KEY is missing or empty.")
+          if [ "$mode" = "dispatch" ] && [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Real dispatch is only allowed on refs/heads/main. Use mode=dry-run on this branch."
+            exit 1
           fi
-          if [ "\${#reasons[@]}" -gt 0 ]; then
-            {
-              echo "## AI Council OpenHands on-demand runner"
-              echo
-              echo "Disabled by gates. No OpenHands API call was made and no task was launched."
-              echo
-              for reason in "\${reasons[@]}"; do
-                echo "$reason"
-              done
-              echo "See docs/OPENHANDS_SUPERVISOR_SETUP_AR.md for setup."
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "proceed=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" = "dry-run" ]; then
+            echo "dry_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dry_run=false" >> "$GITHUB_OUTPUT"
           fi
-          echo "proceed=true" >> "$GITHUB_OUTPUT"
 
       - name: Check out repository
-        if: steps.gates.outputs.proceed == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Check quota and active tasks, then launch at most one task
-        id: supervisor
-        if: steps.gates.outputs.proceed == 'true'
+      - name: Run supervisor dry run (no API calls)
+        id: dry_run
+        if: steps.mode.outputs.dry_run == 'true'
         env:
-          OPENHANDS_API_KEY: \${{ secrets.OPENHANDS_API_KEY }}
+          OPENHANDS_SUPERVISOR_DRY_RUN: "true"
+          OPENHANDS_SUPERVISOR_ENABLED: ${{ vars.OPENHANDS_SUPERVISOR_ENABLED }}
+          OPENHANDS_FREE_BYOK_ACK: ${{ vars.OPENHANDS_FREE_BYOK_ACK }}
+          OPENHANDS_FREE_QUOTA_EXPIRES_AT: ${{ vars.OPENHANDS_FREE_QUOTA_EXPIRES_AT }}
+          OPENHANDS_FREE_PROFILE_NAME: ${{ vars.OPENHANDS_FREE_PROFILE_NAME }}
+          OPENHANDS_FREE_MODEL: ${{ vars.OPENHANDS_FREE_MODEL }}
+          GITHUB_REF: ${{ github.ref }}
+        run: node scripts/openhands-supervisor.mjs
+
+      - name: Run supervisor dispatch (real OpenHands task)
+        id: supervisor
+        if: steps.mode.outputs.dry_run == 'false'
+        env:
+          OPENHANDS_SUPERVISOR_DRY_RUN: "false"
+          OPENHANDS_SUPERVISOR_ENABLED: ${{ vars.OPENHANDS_SUPERVISOR_ENABLED }}
+          OPENHANDS_FREE_BYOK_ACK: ${{ vars.OPENHANDS_FREE_BYOK_ACK }}
+          OPENHANDS_FREE_QUOTA_EXPIRES_AT: ${{ vars.OPENHANDS_FREE_QUOTA_EXPIRES_AT }}
+          OPENHANDS_FREE_PROFILE_NAME: ${{ vars.OPENHANDS_FREE_PROFILE_NAME }}
+          OPENHANDS_FREE_MODEL: ${{ vars.OPENHANDS_FREE_MODEL }}
+          OPENHANDS_SUPERVISOR_MIN_LAUNCH_INTERVAL_MINUTES: ${{ vars.OPENHANDS_SUPERVISOR_MIN_LAUNCH_INTERVAL_MINUTES }}
+          OPENHANDS_API_KEY: ${{ secrets.OPENHANDS_API_KEY }}
           OPENHANDS_API_BASE_URL: https://app.all-hands.dev
           OPENHANDS_SUPERVISOR_REPOSITORY: SalatTime/ai-council
           OPENHANDS_SUPERVISOR_TIMEOUT_MS: "15000"
-          GITHUB_TOKEN: \${{ github.token }}
-          GITHUB_REPOSITORY: \${{ github.repository }}
-          GITHUB_RUN_ID: \${{ github.run_id }}
-          GITHUB_API_URL: \${{ github.api_url }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_REF: ${{ github.ref }}
         run: node scripts/openhands-supervisor.mjs
 
-      - name: Record launch marker in the daily ledger
+      - name: Upload launch marker
         if: always() && steps.supervisor.outputs.launched == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: \${{ steps.supervisor.outputs.marker_name }}
+          name: ${{ steps.supervisor.outputs.marker_name }}
           path: .openhands-supervisor/marker.txt
           retention-days: 2
           if-no-files-found: error
           compression-level: 0
+
+      - name: Upload unknown-outcome marker
+        if: always() && steps.supervisor.outputs.unknown_outcome == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.supervisor.outputs.unknown_marker_name }}
+          path: .openhands-supervisor/unknown.txt
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Report status
+        if: always()
+        env:
+          STATUS: ${{ steps.supervisor.outputs.status || steps.dry_run.outputs.status || 'UNKNOWN' }}
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          echo "Supervisor mode: $MODE"
+          echo "Supervisor status: $STATUS"
+          case "$STATUS" in
+            BLOCKED_*)
+              echo "::warning title=Supervisor blocked::$STATUS — see the job summary and docs/OPENHANDS_SUPERVISOR_SETUP_AR.md"
+              ;;
+            DRY_RUN_WOULD_BLOCK)
+              echo "::warning title=Supervisor dry run would block::$STATUS — see the job summary"
+              ;;
+          esac

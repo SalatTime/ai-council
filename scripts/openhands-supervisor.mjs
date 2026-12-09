@@ -8,14 +8,44 @@ export const REPOSITORY = "SalatTime/ai-council";
 export const DEFAULT_API_BASE_URL = "https://app.all-hands.dev";
 export const DEFAULT_GITHUB_API_URL = "https://api.github.com";
 export const MAX_AUTOMATED_LAUNCHES_PER_DAY = 8;
+export const DEFAULT_MIN_LAUNCH_INTERVAL_MINUTES = 30;
+export const MAX_CONVERSATION_SEARCH_LIMIT = 100;
 export const LAUNCH_MARKER_PREFIX = "openhands-supervisor-launch";
+export const UNKNOWN_OUTCOME_MARKER_PREFIX = "openhands-supervisor-unknown";
 export const SUPERVISOR_ENABLED_LITERAL = "true";
 export const BYOK_ACK_LITERAL = "verified-free-byok-no-at-cost-v1";
 export const PROMPT_PATH = "docs/AI_COUNCIL_AUTONOMOUS_SUPERVISOR_AR.md";
 export const CONVERSATION_SEARCH_LIMIT = 50;
 export const MARKER_DIRECTORY = ".openhands-supervisor";
 export const MARKER_PATH = join(MARKER_DIRECTORY, "marker.txt");
+export const UNKNOWN_MARKER_PATH = join(MARKER_DIRECTORY, "unknown.txt");
 export const MIN_PROMPT_LENGTH = 400;
+export const SUPERVISOR_MODE_DRY_RUN = "dry-run";
+export const SUPERVISOR_MODE_DISPATCH = "dispatch";
+export const DEFAULT_BRANCH_REF = "refs/heads/main";
+export const MANAGED_LLM_PROXY_HOSTS = new Set(["llm-proxy.app.all-hands.dev"]);
+
+export const STATUS = Object.freeze({
+  READY: "READY",
+  DRY_RUN_OK: "DRY_RUN_OK",
+  DRY_RUN_WOULD_BLOCK: "DRY_RUN_WOULD_BLOCK",
+  BLOCKED_GATES: "BLOCKED_GATES",
+  BLOCKED_CLIENT: "BLOCKED_CLIENT",
+  BLOCKED_LEDGER: "BLOCKED_LEDGER",
+  BLOCKED_UNKNOWN_OUTCOME: "BLOCKED_UNKNOWN_OUTCOME",
+  BLOCKED_SEARCH: "BLOCKED_SEARCH",
+  BLOCKED_PROMPT: "BLOCKED_PROMPT",
+  BLOCKED_ACTIVE_TASK: "BLOCKED_ACTIVE_TASK",
+  BLOCKED_DAILY_CAP: "BLOCKED_DAILY_CAP",
+  BLOCKED_COOLDOWN: "BLOCKED_COOLDOWN",
+  BLOCKED_FREE_QUOTA_UNVERIFIED: "BLOCKED_FREE_QUOTA_UNVERIFIED",
+  BLOCKED_BILLING_UNVERIFIED: "BLOCKED_BILLING_UNVERIFIED",
+  BLOCKED_BILLING_RISK: "BLOCKED_BILLING_RISK",
+  BLOCKED_MODEL_PROFILE_UNVERIFIED: "BLOCKED_MODEL_PROFILE_UNVERIFIED",
+  BLOCKED_START_REJECTED: "BLOCKED_START_REJECTED",
+  LAUNCHED: "LAUNCHED",
+  NO_LAUNCH: "NO_LAUNCH",
+});
 
 const STARTUP_KNOWN = new Set([
   "STARTING",
@@ -42,10 +72,12 @@ const EXECUTION_KNOWN = new Set([
   "waiting_for_confirmation",
   "finished",
   "error",
+  "failed",
   "stuck",
+  "deleting",
 ]);
-const EXECUTION_BLOCKING = new Set(["running", "paused", "idle"]);
-const EXECUTION_ATTENTION = new Set(["waiting_for_confirmation", "stuck", "error"]);
+const EXECUTION_BLOCKING = new Set(["running", "paused"]);
+const EXECUTION_ATTENTION = new Set(["waiting_for_confirmation", "stuck", "error", "failed"]);
 const START_STATUSES = new Set([
   "STARTING",
   "WORKING",
@@ -55,20 +87,31 @@ const START_STATUSES = new Set([
   "READY",
 ]);
 
-export function evaluateGates(env = process.env) {
+function isNonEmptyString(value) {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+export function resolveMode(env = process.env) {
+  const value = env.OPENHANDS_SUPERVISOR_DRY_RUN;
+  if (value === undefined || value === "" || value === "false") return SUPERVISOR_MODE_DISPATCH;
+  if (value === "true") return SUPERVISOR_MODE_DRY_RUN;
+  return "invalid";
+}
+
+export function evaluateGates(env = process.env, { mode = SUPERVISOR_MODE_DISPATCH } = {}) {
   const reasons = [];
+  const warnings = [];
   if (env.OPENHANDS_SUPERVISOR_ENABLED !== SUPERVISOR_ENABLED_LITERAL) {
     reasons.push(
       `Repository variable OPENHANDS_SUPERVISOR_ENABLED must equal "${SUPERVISOR_ENABLED_LITERAL}".`,
     );
   }
-  if (env.OPENHANDS_FREE_BYOK_ACK !== BYOK_ACK_LITERAL) {
-    reasons.push(
-      `Repository variable OPENHANDS_FREE_BYOK_ACK must equal "${BYOK_ACK_LITERAL}".`,
-    );
-  }
-  if (typeof env.OPENHANDS_API_KEY !== "string" || env.OPENHANDS_API_KEY.trim() === "") {
-    reasons.push("Secret OPENHANDS_API_KEY is missing or empty.");
+  if (mode === SUPERVISOR_MODE_DISPATCH) {
+    if (!isNonEmptyString(env.OPENHANDS_API_KEY)) {
+      reasons.push("Secret OPENHANDS_API_KEY is missing or empty.");
+    }
+  } else if (!isNonEmptyString(env.OPENHANDS_API_KEY)) {
+    warnings.push("Secret OPENHANDS_API_KEY is not present in this dry run; no API call will be made.");
   }
   if (env.OPENHANDS_SUPERVISOR_REPOSITORY !== undefined && env.OPENHANDS_SUPERVISOR_REPOSITORY !== REPOSITORY) {
     reasons.push(`Supervisor repository must be exactly ${REPOSITORY}.`);
@@ -76,7 +119,24 @@ export function evaluateGates(env = process.env) {
   if (env.GITHUB_REPOSITORY !== undefined && env.GITHUB_REPOSITORY !== REPOSITORY) {
     reasons.push(`Artifact ledger repository must be exactly ${REPOSITORY}.`);
   }
-  return { ok: reasons.length === 0, reasons };
+  if (mode === SUPERVISOR_MODE_DISPATCH && env.GITHUB_REF !== undefined && env.GITHUB_REF !== DEFAULT_BRANCH_REF) {
+    reasons.push(`Real dispatch is only allowed on ${DEFAULT_BRANCH_REF}; this run is ${env.GITHUB_REF}.`);
+  }
+  if (
+    env.OPENHANDS_SUPERVISOR_DRY_RUN !== undefined &&
+    env.OPENHANDS_SUPERVISOR_DRY_RUN !== "" &&
+    env.OPENHANDS_SUPERVISOR_DRY_RUN !== "true" &&
+    env.OPENHANDS_SUPERVISOR_DRY_RUN !== "false"
+  ) {
+    reasons.push('OPENHANDS_SUPERVISOR_DRY_RUN must be "true" or "false".');
+  }
+  if (env.OPENHANDS_SUPERVISOR_MIN_LAUNCH_INTERVAL_MINUTES !== undefined) {
+    const minutes = Number(env.OPENHANDS_SUPERVISOR_MIN_LAUNCH_INTERVAL_MINUTES);
+    if (!Number.isInteger(minutes) || minutes < 0) {
+      reasons.push("OPENHANDS_SUPERVISOR_MIN_LAUNCH_INTERVAL_MINUTES must be a non-negative integer.");
+    }
+  }
+  return { ok: reasons.length === 0, reasons, warnings };
 }
 
 export function classifyConversation(item) {
@@ -99,11 +159,26 @@ export function classifyConversation(item) {
     return { id, url, blocking: true, attention: true, reason: `unknown start task status: ${String(startStatus)}` };
   }
 
-  if (execution === "finished") {
-    // A finished task is terminal. Its sandbox may linger in RUNNING or PAUSED while
-    // it is reclaimed, so treating those sandbox states as blocking here would pin the
-    // supervisor forever and it would never launch again.
-    return { id, url, blocking: false, attention: false, reason: "execution_status=finished" };
+  if (execution === "finished" || execution === "deleting") {
+    const attention = sandbox === "ERROR";
+    return {
+      id,
+      url,
+      blocking: false,
+      attention,
+      reason: attention ? `execution_status=${execution}; sandbox_status=ERROR` : `execution_status=${execution}`,
+    };
+  }
+
+  if (execution === "idle") {
+    const attention = sandbox === "ERROR";
+    return {
+      id,
+      url,
+      blocking: false,
+      attention,
+      reason: attention ? "execution_status=idle; sandbox_status=ERROR" : "execution_status=idle",
+    };
   }
 
   if (EXECUTION_ATTENTION.has(execution)) {
@@ -122,7 +197,6 @@ export function classifyConversation(item) {
     return { id, url, blocking: true, attention: false, reason: `start task status=${startStatus}` };
   }
   if (sandbox === "MISSING") {
-    // A deleted sandbox cannot be doing work, so it does not occupy the worker.
     return { id, url, blocking: false, attention: false, reason: "sandbox_status=MISSING" };
   }
   if (execution === undefined && sandbox === undefined && startStatus === undefined) {
@@ -152,15 +226,47 @@ export function selectRepositoryConversations(items, repository = REPOSITORY) {
   return selected;
 }
 
-export function decide({ conversations, launchesToday, maxPerDay = MAX_AUTOMATED_LAUNCHES_PER_DAY }) {
+function cooldownFromConversations(conversations, now, minLaunchIntervalMinutes) {
+  if (minLaunchIntervalMinutes <= 0) return null;
+  let newest;
+  for (const item of conversations) {
+    if (item.created_at === undefined || item.created_at === null) continue;
+    const created = new Date(item.created_at);
+    if (Number.isNaN(created.getTime())) {
+      return { invalid: true, id: item.id, value: item.created_at };
+    }
+    if (!newest || created.getTime() > newest.created.getTime()) {
+      newest = { created, id: item.id };
+    }
+  }
+  if (!newest) return null;
+  const ageMs = Math.max(0, now.getTime() - newest.created.getTime());
+  const ageMinutes = Math.floor(ageMs / 60000);
+  if (ageMinutes < minLaunchIntervalMinutes) {
+    return { id: newest.id, createdAt: newest.created.toISOString(), ageMinutes };
+  }
+  return null;
+}
+
+export function decide({
+  conversations,
+  launchesToday,
+  maxPerDay = MAX_AUTOMATED_LAUNCHES_PER_DAY,
+  minLaunchIntervalMinutes = DEFAULT_MIN_LAUNCH_INTERVAL_MINUTES,
+  now = new Date(),
+}) {
   if (!Number.isInteger(launchesToday) || launchesToday < 0) {
     throw new Error(`launch ledger returned an invalid count: ${String(launchesToday)}`);
+  }
+  if (!Number.isInteger(minLaunchIntervalMinutes) || minLaunchIntervalMinutes < 0) {
+    throw new Error(`invalid minimum launch interval: ${String(minLaunchIntervalMinutes)}`);
   }
   const classifications = conversations.map(classifyConversation);
   const blocking = classifications.filter((entry) => entry.blocking);
   if (blocking.length > 0) {
     return {
       launch: false,
+      status: STATUS.BLOCKED_ACTIVE_TASK,
       reason: `${blocking.length} repository conversation(s) are still active or need attention`,
       blocking,
       launchesToday,
@@ -169,27 +275,53 @@ export function decide({ conversations, launchesToday, maxPerDay = MAX_AUTOMATED
   if (launchesToday >= maxPerDay) {
     return {
       launch: false,
+      status: STATUS.BLOCKED_DAILY_CAP,
       reason: `daily cap reached (${launchesToday}/${maxPerDay} automated launches used today)`,
       blocking: [],
       launchesToday,
     };
   }
+  const cooldown = cooldownFromConversations(conversations, now, minLaunchIntervalMinutes);
+  if (cooldown?.invalid) {
+    return {
+      launch: false,
+      status: STATUS.BLOCKED_COOLDOWN,
+      reason: `repository conversation ${cooldown.id} has an invalid created_at (${String(cooldown.value)}); fail closed`,
+      blocking: [],
+      launchesToday,
+      cooldown,
+    };
+  }
+  if (cooldown) {
+    return {
+      launch: false,
+      status: STATUS.BLOCKED_COOLDOWN,
+      reason: `last repository conversation ${cooldown.id} was created ${cooldown.ageMinutes} minute(s) ago; minimum interval is ${minLaunchIntervalMinutes}`,
+      blocking: [],
+      launchesToday,
+      cooldown,
+    };
+  }
   return {
     launch: true,
-    reason: `no active repository conversation and ${launchesToday}/${maxPerDay} automated launches used today`,
+    status: STATUS.READY,
+    reason: `no active repository conversation, cooldown clear, and ${launchesToday}/${maxPerDay} automated launches used today`,
     blocking: [],
     launchesToday,
   };
 }
 
-export function buildStartPayload({ prompt, repository = REPOSITORY }) {
+export function buildStartPayload({ prompt, repository = REPOSITORY, llmModel, agentProfileId }) {
   if (typeof prompt !== "string" || prompt.trim() === "") {
     throw new Error("task prompt is empty");
   }
-  return {
+  const payload = {
     initial_message: { content: [{ type: "text", text: prompt }] },
     selected_repository: repository,
   };
+  if (isNonEmptyString(llmModel)) payload.llm_model = llmModel.trim();
+  if (isNonEmptyString(agentProfileId)) payload.agent_profile_id = agentProfileId.trim();
+  return payload;
 }
 
 export function launchMarkerName({ date, runId, prefix = LAUNCH_MARKER_PREFIX }) {
@@ -200,6 +332,10 @@ export function launchMarkerName({ date, runId, prefix = LAUNCH_MARKER_PREFIX })
     throw new Error(`invalid workflow run id: ${String(runId)}`);
   }
   return `${prefix}-${date}-run${runId}`;
+}
+
+export function unknownMarkerName({ date, runId }) {
+  return launchMarkerName({ date, runId, prefix: UNKNOWN_OUTCOME_MARKER_PREFIX });
 }
 
 export function countLaunchMarkers(artifacts, { date, prefix = LAUNCH_MARKER_PREFIX }) {
@@ -222,6 +358,223 @@ export function countLaunchMarkers(artifacts, { date, prefix = LAUNCH_MARKER_PRE
     count += 1;
   }
   return count;
+}
+
+export function countUnknownOutcomeMarkers(artifacts, { prefix = UNKNOWN_OUTCOME_MARKER_PREFIX } = {}) {
+  if (!Array.isArray(artifacts)) {
+    throw new Error("artifact ledger response does not contain an artifacts array");
+  }
+  const pattern = new RegExp(`^${prefix}-(\\d{4}-\\d{2}-\\d{2})-run(\\d+)$`);
+  let count = 0;
+  for (const artifact of artifacts) {
+    const name = artifact?.name;
+    if (typeof name !== "string") {
+      throw new Error("artifact ledger response contains an entry without a name");
+    }
+    if (!name.startsWith(`${prefix}-`)) continue;
+    if (!pattern.test(name)) {
+      throw new Error(`unrecognised unknown-outcome artifact name: ${name}`);
+    }
+    count += 1;
+  }
+  return count;
+}
+
+export function parseCredits(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parseIsoTimestamp(value) {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const raw = value.trim();
+  if (!/(Z|[+-]\d{2}:?\d{2})$/.test(raw)) return null;
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function evaluateFreeQuotaEvidence(env = {}, now = new Date()) {
+  const reasons = [];
+  if (env.OPENHANDS_FREE_BYOK_ACK !== BYOK_ACK_LITERAL) {
+    reasons.push(
+      `Repository variable OPENHANDS_FREE_BYOK_ACK must equal "${BYOK_ACK_LITERAL}" after the owner verifies a free BYOK profile and no at-cost model.`,
+    );
+  }
+  const expiresAt = parseIsoTimestamp(env.OPENHANDS_FREE_QUOTA_EXPIRES_AT);
+  if (!expiresAt) {
+    reasons.push("Repository variable OPENHANDS_FREE_QUOTA_EXPIRES_AT must be an ISO-8601 timestamp with a timezone.");
+  } else if (expiresAt.getTime() <= now.getTime()) {
+    reasons.push(`Free-quota evidence expired at ${expiresAt.toISOString()}; re-verify before dispatch.`);
+  }
+  if (!isNonEmptyString(env.OPENHANDS_FREE_PROFILE_NAME)) {
+    reasons.push("Repository variable OPENHANDS_FREE_PROFILE_NAME must name the verified free LLM profile.");
+  }
+  if (!isNonEmptyString(env.OPENHANDS_FREE_MODEL)) {
+    reasons.push("Repository variable OPENHANDS_FREE_MODEL must name the verified free model.");
+  }
+  return { ok: reasons.length === 0, reasons };
+}
+
+function hostFromUrl(value) {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const raw = value.trim();
+  try {
+    return new URL(raw.includes("://") ? raw : `https://${raw}`).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+export function isManagedProxyHost(host) {
+  if (typeof host !== "string" || host === "") return false;
+  const normalized = host.toLowerCase();
+  return MANAGED_LLM_PROXY_HOSTS.has(normalized) || normalized.endsWith(".all-hands.dev");
+}
+
+function evaluateBillingSafety(billing) {
+  if (!billing || typeof billing !== "object") {
+    return { ok: false, status: STATUS.BLOCKED_BILLING_UNVERIFIED, reasons: ["Billing evidence could not be read."] };
+  }
+  const reasons = [];
+  let status = null;
+  if (typeof billing.hasPaymentMethod !== "boolean") {
+    status ??= STATUS.BLOCKED_BILLING_UNVERIFIED;
+    reasons.push("Payment-method status is unknown.");
+  } else if (billing.hasPaymentMethod) {
+    status ??= STATUS.BLOCKED_BILLING_RISK;
+    reasons.push("A payment method is on file; a paid fallback or auto-recharge could occur.");
+  }
+  if (billing.subscription === undefined) {
+    status ??= STATUS.BLOCKED_BILLING_UNVERIFIED;
+    reasons.push("Subscription status is unknown.");
+  } else if (billing.subscription !== null) {
+    status ??= STATUS.BLOCKED_BILLING_RISK;
+    reasons.push("An active paid subscription exists on the OpenHands account.");
+  }
+  const credits = parseCredits(billing.credits);
+  if (credits === null) {
+    status ??= STATUS.BLOCKED_BILLING_UNVERIFIED;
+    reasons.push("Credit balance is unknown.");
+  } else if (credits <= 0) {
+    status ??= STATUS.BLOCKED_BILLING_RISK;
+    reasons.push("Credit balance is not positive; a task could require a paid top-up.");
+  }
+  return { ok: reasons.length === 0, status, reasons };
+}
+
+function evaluateProfileSafety({ env, profiles, agentProfiles }) {
+  const pinnedProfile = env.OPENHANDS_FREE_PROFILE_NAME;
+  const pinnedModel = env.OPENHANDS_FREE_MODEL;
+  if (!profiles || typeof profiles !== "object" || !Array.isArray(profiles.profiles)) {
+    return { ok: false, status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED, reasons: ["LLM profiles could not be read."] };
+  }
+  if (!isNonEmptyString(profiles.active_profile)) {
+    return { ok: false, status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED, reasons: ["No active LLM profile is set."] };
+  }
+  if (profiles.active_profile !== pinnedProfile) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+      reasons: [
+        `Active LLM profile "${profiles.active_profile}" does not match OPENHANDS_FREE_PROFILE_NAME "${pinnedProfile}".`,
+      ],
+    };
+  }
+  const profile = profiles.profiles.find((candidate) => candidate && candidate.name === profiles.active_profile);
+  if (!profile) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+      reasons: [`Active LLM profile "${profiles.active_profile}" is missing from the profile list.`],
+    };
+  }
+  if (profile.model !== pinnedModel) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+      reasons: [`Active profile model "${String(profile.model)}" does not match OPENHANDS_FREE_MODEL "${pinnedModel}".`],
+    };
+  }
+  if (profile.api_key_set !== true) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+      reasons: ["The active profile has no stored BYOK API key; it may use an OpenHands-managed at-cost model."],
+    };
+  }
+  const baseUrlHost = hostFromUrl(profile.base_url);
+  if (!baseUrlHost) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+      reasons: ["The active profile has no custom base_url; it may use the OpenHands managed LLM proxy."],
+    };
+  }
+  if (isManagedProxyHost(baseUrlHost)) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+      reasons: [`The active profile uses the OpenHands managed LLM proxy (${baseUrlHost}), not a free BYOK endpoint.`],
+    };
+  }
+  if (!agentProfiles || typeof agentProfiles !== "object" || !Array.isArray(agentProfiles.profiles)) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+      reasons: ["Agent profiles could not be read; create one that references the verified free LLM profile."],
+    };
+  }
+  const candidates = agentProfiles.profiles.filter(
+    (candidate) =>
+      candidate &&
+      typeof candidate.id === "string" &&
+      candidate.id !== "" &&
+      candidate.llm_profile_ref === profile.name,
+  );
+  const activeAgentId = agentProfiles.active_agent_profile_id;
+  const agent = candidates.find((candidate) => candidate.id === activeAgentId) ?? candidates[0];
+  if (!agent) {
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+      reasons: [
+        `No agent profile references the verified free LLM profile "${profile.name}"; create one in OpenHands settings.`,
+      ],
+    };
+  }
+  return {
+    ok: true,
+    status: "FREE_ONLY_VERIFIED",
+    reasons: [],
+    dispatch: {
+      llmModel: profile.model,
+      agentProfileId: agent.id,
+      profileName: profile.name,
+      baseUrlHost,
+      creditsPositive: true,
+    },
+  };
+}
+
+export function evaluateFreeOnlyGate({ env = {}, billing, profiles, agentProfiles, now = new Date() } = {}) {
+  const evidence = evaluateFreeQuotaEvidence(env, now);
+  if (!evidence.ok) {
+    return { ok: false, status: STATUS.BLOCKED_FREE_QUOTA_UNVERIFIED, reasons: evidence.reasons };
+  }
+  const billingResult = evaluateBillingSafety(billing);
+  const profileResult = evaluateProfileSafety({ env, profiles, agentProfiles });
+  if (!billingResult.ok || !profileResult.ok) {
+    return {
+      ok: false,
+      status: billingResult.status ?? profileResult.status,
+      reasons: [...billingResult.reasons, ...profileResult.reasons],
+    };
+  }
+  return profileResult;
 }
 
 async function readBoundedBody(response, maxBytes) {
@@ -294,32 +647,148 @@ export function createOpenHandsApi({ apiKey, baseUrl = DEFAULT_API_BASE_URL, htt
     throw new Error("an http client is required");
   }
   const authHeaders = { Authorization: `Bearer ${apiKey}`, Accept: "application/json" };
+
+  async function getJson(path, label) {
+    const response = await http(`${baseUrl}${path}`, { headers: authHeaders });
+    if (response.status !== 200) {
+      throw new Error(`${label} failed with HTTP ${response.status}`);
+    }
+    return parseJson(response.text, label);
+  }
+
   return {
     async searchRecentConversations(limit = CONVERSATION_SEARCH_LIMIT) {
-      const response = await http(`${baseUrl}/api/v1/app-conversations/search?limit=${limit}`, {
-        headers: authHeaders,
-      });
-      if (response.status !== 200) {
-        throw new Error(`conversation search failed with HTTP ${response.status}`);
+      if (!Number.isInteger(limit) || limit < 1 || limit > MAX_CONVERSATION_SEARCH_LIMIT) {
+        throw new Error(`conversation search limit must be between 1 and ${MAX_CONVERSATION_SEARCH_LIMIT}`);
       }
-      const payload = parseJson(response.text, "conversation search");
+      const payload = await getJson(`/api/v1/app-conversations/search?limit=${limit}`, "conversation search");
       if (!payload || typeof payload !== "object" || !Array.isArray(payload.items)) {
         throw new Error("conversation search: unexpected response schema");
       }
       return payload.items;
     },
-    async startConversation(payload) {
-      const response = await http(`${baseUrl}/api/v1/app-conversations`, {
-        method: "POST",
-        headers: { ...authHeaders, "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (response.status < 200 || response.status >= 300) {
-        throw new Error(`start conversation failed with HTTP ${response.status}`);
+    async getBillingCredits() {
+      const payload = await getJson("/api/billing/credits", "billing credits");
+      if (!payload || typeof payload !== "object" || !("credits" in payload)) {
+        throw new Error("billing credits: unexpected response schema");
       }
-      const result = parseJson(response.text, "start conversation");
+      if (payload.credits !== null && typeof payload.credits !== "string") {
+        throw new Error("billing credits: credits must be a string or null");
+      }
+      return payload;
+    },
+    async getSubscriptionAccess() {
+      const payload = await getJson("/api/billing/subscription-access", "subscription access");
+      if (payload === null) return null;
+      if (typeof payload !== "object" || Array.isArray(payload)) {
+        throw new Error("subscription access: unexpected response schema");
+      }
+      return payload;
+    },
+    async hasPaymentMethod() {
+      const response = await http(`${baseUrl}/api/billing/has-payment-method`, {
+        method: "POST",
+        headers: authHeaders,
+      });
+      if (response.status !== 200) {
+        throw new Error(`payment-method check failed with HTTP ${response.status}`);
+      }
+      const payload = parseJson(response.text, "payment-method check");
+      if (typeof payload !== "boolean") {
+        throw new Error("payment-method check: unexpected response schema");
+      }
+      return payload;
+    },
+    async listProfiles() {
+      const payload = await getJson("/api/v1/settings/profiles", "LLM profiles");
+      if (!payload || typeof payload !== "object" || !Array.isArray(payload.profiles)) {
+        throw new Error("LLM profiles: unexpected response schema");
+      }
+      if (payload.active_profile !== null && typeof payload.active_profile !== "string") {
+        throw new Error("LLM profiles: active_profile must be a string or null");
+      }
+      for (const profile of payload.profiles) {
+        if (!profile || typeof profile !== "object" || !isNonEmptyString(profile.name)) {
+          throw new Error("LLM profiles: profile entry is malformed");
+        }
+        if (profile.model !== null && typeof profile.model !== "string") {
+          throw new Error("LLM profiles: profile model must be a string or null");
+        }
+        if (profile.base_url !== null && typeof profile.base_url !== "string") {
+          throw new Error("LLM profiles: profile base_url must be a string or null");
+        }
+        if (typeof profile.api_key_set !== "boolean") {
+          throw new Error("LLM profiles: profile api_key_set must be a boolean");
+        }
+      }
+      return payload;
+    },
+    async listAgentProfiles() {
+      const payload = await getJson("/api/agent-profiles", "agent profiles");
+      if (!payload || typeof payload !== "object" || !Array.isArray(payload.profiles)) {
+        throw new Error("agent profiles: unexpected response schema");
+      }
+      if (payload.active_agent_profile_id !== null && typeof payload.active_agent_profile_id !== "string") {
+        throw new Error("agent profiles: active_agent_profile_id must be a string or null");
+      }
+      for (const profile of payload.profiles) {
+        if (!profile || typeof profile !== "object" || !isNonEmptyString(profile.name)) {
+          throw new Error("agent profiles: profile entry is malformed");
+        }
+        if (profile.id !== null && typeof profile.id !== "string") {
+          throw new Error("agent profiles: profile id must be a string or null");
+        }
+        if (profile.llm_profile_ref !== null && typeof profile.llm_profile_ref !== "string") {
+          throw new Error("agent profiles: llm_profile_ref must be a string or null");
+        }
+      }
+      return payload;
+    },
+    async startConversation(payload) {
+      let response;
+      try {
+        response = await http(`${baseUrl}/api/v1/app-conversations`, {
+          method: "POST",
+          headers: { ...authHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { ok: false, started: false, uncertain: true, error: message };
+      }
+      if (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429) {
+        return {
+          ok: false,
+          started: false,
+          uncertain: false,
+          rejected: true,
+          httpStatus: response.status,
+          error: `start conversation was rejected with HTTP ${response.status}`,
+        };
+      }
+      if (response.status < 200 || response.status >= 300) {
+        return {
+          ok: false,
+          started: false,
+          uncertain: true,
+          httpStatus: response.status,
+          error: `start conversation returned HTTP ${response.status}; outcome is unknown`,
+        };
+      }
+      let result;
+      try {
+        result = parseJson(response.text, "start conversation");
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { ok: false, started: false, uncertain: true, error: message };
+      }
       if (!result || typeof result !== "object" || typeof result.id !== "string" || result.id === "") {
-        throw new Error("start conversation: unexpected response schema");
+        return {
+          ok: false,
+          started: false,
+          uncertain: true,
+          error: "start conversation: unexpected response schema",
+        };
       }
       const conversationId =
         typeof result.app_conversation_id === "string" && result.app_conversation_id !== ""
@@ -328,11 +797,11 @@ export function createOpenHandsApi({ apiKey, baseUrl = DEFAULT_API_BASE_URL, htt
       const url = `${baseUrl}/conversations/${conversationId}`;
       if (!START_STATUSES.has(result.status)) {
         if (result.status === "ERROR") {
-          return { started: false, id: result.id, status: result.status, url, uncertain: false };
+          return { ok: true, started: false, id: result.id, status: result.status, url, uncertain: false };
         }
-        return { started: true, id: result.id, status: String(result.status), url, uncertain: true };
+        return { ok: true, started: true, id: result.id, status: String(result.status), url, uncertain: true };
       }
-      return { started: true, id: result.id, status: result.status, url, uncertain: false };
+      return { ok: true, started: true, id: result.id, status: result.status, url, uncertain: false };
     },
   };
 }
@@ -407,20 +876,60 @@ export function createArtifactLedger({
   return {
     date,
     markerName: () => launchMarkerName({ date, runId }),
+    unknownMarkerName: () => unknownMarkerName({ date, runId }),
     async countToday() {
       const artifacts = await listArtifacts();
       return countLaunchMarkers(artifacts, { date });
     },
+    async countAllToday() {
+      const artifacts = await listArtifacts();
+      return {
+        launches: countLaunchMarkers(artifacts, { date }),
+        unknown: countUnknownOutcomeMarkers(artifacts),
+      };
+    },
   };
 }
 
-function renderSummary({ gates, decision, ledgerError, launchesToday, started, promptError, error }) {
+function renderSummary({
+  mode = SUPERVISOR_MODE_DISPATCH,
+  dryRun = false,
+  gates,
+  status,
+  reason,
+  decision,
+  ledgerError,
+  launchesToday,
+  unknownMarkers,
+  started,
+  promptError,
+  freeOnly,
+  error,
+  markerName,
+  unknownMarkerName: unknownName,
+}) {
   const lines = ["## AI Council OpenHands supervisor", ""];
+  if (dryRun) {
+    lines.push("**DRY RUN — no OpenHands API calls were made and no task was launched.**", "");
+  }
+  lines.push(`Mode: **${mode}**`, "");
+  if (status) lines.push(`Status: **${status}**`, "");
+  if (reason) lines.push(`Reason: ${reason}`, "");
+  lines.push("");
   if (gates && !gates.ok) {
     lines.push("**Disabled by gates. No OpenHands API call was made and no task was launched.**", "");
-    for (const reason of gates.reasons) lines.push(`- ${reason}`);
+    for (const gateReason of gates.reasons) lines.push(`- ${gateReason}`);
+    if (gates.warnings?.length) {
+      lines.push("", "Warnings:", "");
+      for (const warning of gates.warnings) lines.push(`- ${warning}`);
+    }
     lines.push("", "See `docs/OPENHANDS_SUPERVISOR_SETUP_AR.md` for the owner setup steps.");
     return `${lines.join("\n")}\n`;
+  }
+  if (gates?.warnings?.length) {
+    lines.push("Warnings:", "");
+    for (const warning of gates.warnings) lines.push(`- ${warning}`);
+    lines.push("");
   }
   if (ledgerError) {
     lines.push(`**Launch ledger unavailable, so the run failed closed.** ${ledgerError}`, "");
@@ -432,6 +941,20 @@ function renderSummary({ gates, decision, ledgerError, launchesToday, started, p
   }
   if (typeof launchesToday === "number") {
     lines.push(`Automated launches used today: **${launchesToday}/${MAX_AUTOMATED_LAUNCHES_PER_DAY}**.`, "");
+  }
+  if (typeof unknownMarkers === "number") {
+    lines.push(`Unresolved unknown-outcome markers: **${unknownMarkers}**.`, "");
+  }
+  if (freeOnly) {
+    lines.push("### Free-only dispatch gate", "");
+    lines.push(`Result: **${freeOnly.status}**`, "");
+    for (const gateReason of freeOnly.reasons ?? []) lines.push(`- ${gateReason}`);
+    if (freeOnly.dispatch) {
+      lines.push(`- Profile: ${freeOnly.dispatch.profileName} (${freeOnly.dispatch.baseUrlHost})`);
+      lines.push(`- Model: ${freeOnly.dispatch.llmModel}`);
+      lines.push(`- Agent profile id: ${freeOnly.dispatch.agentProfileId}`);
+    }
+    lines.push("");
   }
   if (decision) {
     lines.push(`Decision: **${decision.launch ? "launch one task" : "do not launch"}** — ${decision.reason}.`, "");
@@ -456,11 +979,22 @@ function renderSummary({ gates, decision, ledgerError, launchesToday, started, p
     lines.push(`**Task prompt could not be used:** ${promptError}`, "");
   }
   if (started) {
-    if (started.started) {
+    if (started.uncertain) {
+      lines.push("**Start outcome is unknown. No retry will be attempted.**", "");
+      if (started.url) {
+        lines.push(`Possible conversation: ${started.url} (status: ${started.status ?? "unknown"}).`, "");
+      }
+      lines.push("Review the conversation, then delete the unknown-outcome marker artifact only after you confirm the state.");
+      if (unknownName) lines.push(`Unknown-outcome marker: \`${unknownName}\`.`, "");
+    } else if (started.started) {
       lines.push(`Started a new OpenHands task: ${started.url} (start status: ${started.status}).`, "");
+      if (markerName) lines.push(`Launch marker: \`${markerName}\`.`, "");
     } else {
-      lines.push(`OpenHands rejected the start task (status: ${started.status}). No task is running.`, "");
+      lines.push(`OpenHands rejected the start task (status: ${started.status ?? "unknown"}). No task is running.`, "");
     }
+  }
+  if (dryRun && status === STATUS.DRY_RUN_OK) {
+    lines.push("Dry run passed the local checks. Real dispatch still requires the free-only gate to pass on the default branch.", "");
   }
   return `${lines.join("\n")}\n`;
 }
@@ -471,6 +1005,14 @@ function createSummary(sink) {
       if (typeof sink === "function") sink(markdown);
     },
   };
+}
+
+function normalizeStartResult(result) {
+  if (!result || typeof result !== "object") {
+    return { ok: false, started: false, uncertain: true, error: "start conversation returned an invalid result" };
+  }
+  if (typeof result.ok === "boolean") return result;
+  return { ok: true, ...result };
 }
 
 export async function runSupervisor({
@@ -488,6 +1030,14 @@ export async function runSupervisor({
       "utf8",
     );
   },
+  writeUnknownMarker = (markerName, started) => {
+    mkdirSync(MARKER_DIRECTORY, { recursive: true });
+    writeFileSync(
+      UNKNOWN_MARKER_PATH,
+      `${JSON.stringify({ marker: markerName, conversation: started?.url ?? null, recorded_at: new Date().toISOString() })}\n`,
+      "utf8",
+    );
+  },
   summarySink,
   outputSink,
   logger = console,
@@ -498,13 +1048,60 @@ export async function runSupervisor({
       if (typeof outputSink === "function") outputSink(key, String(value));
     },
   };
+  const mode = resolveMode(env);
+  const dryRun = mode === SUPERVISOR_MODE_DRY_RUN;
+  outputs.set("mode", mode);
 
-  const gates = evaluateGates(env);
+  const gates = evaluateGates(env, { mode });
   if (!gates.ok) {
-    summary.append(renderSummary({ gates }));
+    const status = STATUS.BLOCKED_GATES;
+    summary.append(renderSummary({ mode, dryRun, gates, status, reason: gates.reasons.join(" ") }));
+    outputs.set("status", status);
     outputs.set("launched", "false");
+    outputs.set("unknown_outcome", "false");
     logger.info?.("supervisor: activation gates are closed; no API call was made");
-    return { code: 0, launched: false, reason: "gates-closed" };
+    return { code: 0, launched: false, status, mode, reason: "gates-closed" };
+  }
+
+  let prompt;
+  try {
+    prompt = await readPrompt();
+    if (typeof prompt !== "string" || prompt.trim().length < MIN_PROMPT_LENGTH) {
+      throw new Error(`task prompt must contain at least ${MIN_PROMPT_LENGTH} characters`);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const status = STATUS.BLOCKED_PROMPT;
+    summary.append(renderSummary({ mode, dryRun, gates, status, reason: message, promptError: message }));
+    outputs.set("status", status);
+    outputs.set("launched", "false");
+    outputs.set("unknown_outcome", "false");
+    logger.error?.(`supervisor: task prompt unavailable: ${message}`);
+    return { code: 1, launched: false, status, mode, reason: "prompt-unavailable" };
+  }
+
+  if (dryRun) {
+    const evidence = evaluateFreeQuotaEvidence(env, now());
+    const status = evidence.ok ? STATUS.DRY_RUN_OK : STATUS.DRY_RUN_WOULD_BLOCK;
+    summary.append(
+      renderSummary({
+        mode,
+        dryRun,
+        gates,
+        status,
+        reason: evidence.ok
+          ? "local gates and prompt are valid; no OpenHands API call was made"
+          : evidence.reasons.join(" "),
+        freeOnly: evidence.ok
+          ? undefined
+          : { status: STATUS.BLOCKED_FREE_QUOTA_UNVERIFIED, reasons: evidence.reasons },
+      }),
+    );
+    outputs.set("status", status);
+    outputs.set("launched", "false");
+    outputs.set("unknown_outcome", "false");
+    logger.info?.(`supervisor: dry run completed with status ${status}`);
+    return { code: 0, launched: false, status, mode, reason: evidence.ok ? "dry-run-ok" : "dry-run-would-block" };
   }
 
   const httpClient =
@@ -520,10 +1117,13 @@ export async function runSupervisor({
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      summary.append(renderSummary({ error: `OpenHands client unavailable: ${message}` }));
+      const status = STATUS.BLOCKED_CLIENT;
+      summary.append(renderSummary({ mode, dryRun, gates, status, error: `OpenHands client unavailable: ${message}` }));
+      outputs.set("status", status);
       outputs.set("launched", "false");
+      outputs.set("unknown_outcome", "false");
       logger.error?.(`supervisor: OpenHands client unavailable: ${message}`);
-      return { code: 1, launched: false, reason: "client-unavailable" };
+      return { code: 1, launched: false, status, mode, reason: "client-unavailable" };
     }
   }
 
@@ -540,22 +1140,47 @@ export async function runSupervisor({
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      summary.append(renderSummary({ ledgerError: `configuration rejected: ${message}` }));
+      const status = STATUS.BLOCKED_LEDGER;
+      summary.append(renderSummary({ mode, dryRun, gates, status, ledgerError: `configuration rejected: ${message}` }));
+      outputs.set("status", status);
       outputs.set("launched", "false");
+      outputs.set("unknown_outcome", "false");
       logger.error?.(`supervisor: launch ledger unavailable: ${message}`);
-      return { code: 1, launched: false, reason: "ledger-unavailable" };
+      return { code: 1, launched: false, status, mode, reason: "ledger-unavailable" };
     }
   }
 
   let launchesToday;
+  let unknownMarkers;
   try {
-    launchesToday = await launchLedger.countToday();
+    if (typeof launchLedger.countAllToday === "function") {
+      const counts = await launchLedger.countAllToday();
+      launchesToday = counts.launches;
+      unknownMarkers = counts.unknown;
+    } else {
+      launchesToday = await launchLedger.countToday();
+      unknownMarkers = 0;
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    summary.append(renderSummary({ ledgerError: message }));
+    const status = STATUS.BLOCKED_LEDGER;
+    summary.append(renderSummary({ mode, dryRun, gates, status, ledgerError: message }));
+    outputs.set("status", status);
     outputs.set("launched", "false");
+    outputs.set("unknown_outcome", "false");
     logger.error?.(`supervisor: launch ledger failed: ${message}`);
-    return { code: 1, launched: false, reason: "ledger-unavailable" };
+    return { code: 1, launched: false, status, mode, reason: "ledger-unavailable" };
+  }
+
+  if (unknownMarkers > 0) {
+    const status = STATUS.BLOCKED_UNKNOWN_OUTCOME;
+    const reason = `${unknownMarkers} unknown-outcome marker(s) exist. A previous start request may have created a task; no automatic retry is allowed until the owner reviews and deletes the marker artifact.`;
+    summary.append(renderSummary({ mode, dryRun, gates, status, reason, launchesToday, unknownMarkers }));
+    outputs.set("status", status);
+    outputs.set("launched", "false");
+    outputs.set("unknown_outcome", "false");
+    logger.error?.(`supervisor: ${reason}`);
+    return { code: 0, launched: false, status, mode, reason: "unknown-outcome-marker-present" };
   }
 
   let conversations;
@@ -564,65 +1189,197 @@ export async function runSupervisor({
     conversations = selectRepositoryConversations(items);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    summary.append(renderSummary({ launchesToday, error: message }));
+    const status = STATUS.BLOCKED_SEARCH;
+    summary.append(renderSummary({ mode, dryRun, gates, status, launchesToday, unknownMarkers, error: message }));
+    outputs.set("status", status);
     outputs.set("launched", "false");
+    outputs.set("unknown_outcome", "false");
     logger.error?.(`supervisor: conversation search failed: ${message}`);
-    return { code: 1, launched: false, reason: "search-failed" };
+    return { code: 1, launched: false, status, mode, reason: "search-failed" };
   }
 
-  const decision = decide({ conversations, launchesToday });
+  const minLaunchIntervalMinutes =
+    env.OPENHANDS_SUPERVISOR_MIN_LAUNCH_INTERVAL_MINUTES === undefined
+      ? DEFAULT_MIN_LAUNCH_INTERVAL_MINUTES
+      : Number(env.OPENHANDS_SUPERVISOR_MIN_LAUNCH_INTERVAL_MINUTES);
+  const decision = decide({
+    conversations,
+    launchesToday,
+    minLaunchIntervalMinutes,
+    now: now(),
+  });
   if (!decision.launch) {
-    summary.append(renderSummary({ decision, launchesToday }));
+    summary.append(
+      renderSummary({
+        mode,
+        dryRun,
+        gates,
+        status: decision.status,
+        reason: decision.reason,
+        decision,
+        launchesToday,
+        unknownMarkers,
+      }),
+    );
+    outputs.set("status", decision.status);
     outputs.set("launched", "false");
+    outputs.set("unknown_outcome", "false");
     logger.info?.(`supervisor: no launch — ${decision.reason}`);
-    return { code: 0, launched: false, reason: "no-launch", decision };
+    return { code: 0, launched: false, status: decision.status, mode, reason: "no-launch", decision };
   }
 
-  let prompt;
+  let freeOnly;
   try {
-    prompt = await readPrompt();
-    if (typeof prompt !== "string" || prompt.trim().length < MIN_PROMPT_LENGTH) {
-      throw new Error(`task prompt must contain at least ${MIN_PROMPT_LENGTH} characters`);
-    }
+    const credits = await openHands.getBillingCredits();
+    const subscription = await openHands.getSubscriptionAccess();
+    const hasPaymentMethod = await openHands.hasPaymentMethod();
+    const profiles = await openHands.listProfiles();
+    const agentProfiles = await openHands.listAgentProfiles();
+    freeOnly = evaluateFreeOnlyGate({
+      env,
+      billing: { credits: credits.credits, subscription, hasPaymentMethod },
+      profiles,
+      agentProfiles,
+      now: now(),
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    summary.append(renderSummary({ decision, launchesToday, promptError: message }));
-    outputs.set("launched", "false");
-    logger.error?.(`supervisor: task prompt unavailable: ${message}`);
-    return { code: 1, launched: false, reason: "prompt-unavailable" };
+    freeOnly = { ok: false, status: STATUS.BLOCKED_BILLING_UNVERIFIED, reasons: [message] };
   }
 
-  const payload = buildStartPayload({ prompt });
+  if (!freeOnly.ok) {
+    summary.append(
+      renderSummary({
+        mode,
+        dryRun,
+        gates,
+        status: freeOnly.status,
+        reason: freeOnly.reasons.join(" "),
+        decision,
+        launchesToday,
+        unknownMarkers,
+        freeOnly,
+      }),
+    );
+    outputs.set("status", freeOnly.status);
+    outputs.set("launched", "false");
+    outputs.set("unknown_outcome", "false");
+    logger.info?.(`supervisor: blocked by free-only gate — ${freeOnly.status}: ${freeOnly.reasons.join(" ")}`);
+    return { code: 0, launched: false, status: freeOnly.status, mode, reason: "free-only-blocked", decision, freeOnly };
+  }
+
+  const payload = buildStartPayload({
+    prompt,
+    llmModel: freeOnly.dispatch.llmModel,
+    agentProfileId: freeOnly.dispatch.agentProfileId,
+  });
+
   let started;
   try {
-    started = await openHands.startConversation(payload);
+    started = normalizeStartResult(await openHands.startConversation(payload));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    summary.append(renderSummary({ decision, launchesToday, error: message }));
-    outputs.set("launched", "false");
-    logger.error?.(`supervisor: start conversation failed: ${message}`);
-    return { code: 1, launched: false, reason: "start-failed" };
+    started = { ok: false, started: false, uncertain: true, error: message };
+  }
+
+  if (started.uncertain) {
+    const date = now().toISOString().slice(0, 10);
+    const runId = env.GITHUB_RUN_ID ?? "0";
+    const recordedUnknownName =
+      typeof launchLedger.unknownMarkerName === "function"
+        ? launchLedger.unknownMarkerName()
+        : unknownMarkerName({ date, runId });
+    let recordedMarkerName;
+    if (started.started) {
+      recordedMarkerName = launchLedger.markerName();
+      writeMarker(recordedMarkerName, started);
+      outputs.set("marker_name", recordedMarkerName);
+    }
+    writeUnknownMarker(recordedUnknownName, started);
+    const status = STATUS.BLOCKED_UNKNOWN_OUTCOME;
+    summary.append(
+      renderSummary({
+        mode,
+        dryRun,
+        gates,
+        status,
+        reason: started.error ?? "start outcome is unknown",
+        decision,
+        launchesToday,
+        unknownMarkers,
+        freeOnly,
+        started,
+        markerName: recordedMarkerName,
+        unknownMarkerName: recordedUnknownName,
+      }),
+    );
+    outputs.set("status", status);
+    outputs.set("launched", started.started ? "true" : "false");
+    outputs.set("unknown_outcome", "true");
+    outputs.set("unknown_marker_name", recordedUnknownName);
+    if (started.url) outputs.set("conversation_url", started.url);
+    logger.error?.(`supervisor: start outcome unknown; recorded ${recordedUnknownName}; no retry`);
+    return {
+      code: 1,
+      launched: Boolean(started.started),
+      status,
+      mode,
+      reason: "start-status-unknown",
+      decision,
+      started,
+      markerName: recordedMarkerName,
+      unknownMarkerName: recordedUnknownName,
+    };
   }
 
   if (!started.started) {
-    summary.append(renderSummary({ decision, launchesToday, started }));
+    const status = STATUS.BLOCKED_START_REJECTED;
+    summary.append(
+      renderSummary({
+        mode,
+        dryRun,
+        gates,
+        status,
+        reason: started.error ?? `OpenHands rejected the start task (status: ${started.status ?? "unknown"})`,
+        decision,
+        launchesToday,
+        unknownMarkers,
+        freeOnly,
+        started,
+      }),
+    );
+    outputs.set("status", status);
     outputs.set("launched", "false");
-    logger.error?.("supervisor: OpenHands reported an ERROR start task; no task is running");
-    return { code: 1, launched: false, reason: "start-rejected", decision, started };
+    outputs.set("unknown_outcome", "false");
+    logger.error?.("supervisor: OpenHands rejected the start task; no task is running");
+    return { code: 1, launched: false, status, mode, reason: "start-rejected", decision, started };
   }
 
   const markerName = launchLedger.markerName();
   writeMarker(markerName, started);
+  const status = STATUS.LAUNCHED;
+  outputs.set("status", status);
   outputs.set("launched", "true");
+  outputs.set("unknown_outcome", "false");
   outputs.set("marker_name", markerName);
   outputs.set("conversation_url", started.url);
-  summary.append(renderSummary({ decision, launchesToday, started }));
+  summary.append(
+    renderSummary({
+      mode,
+      dryRun,
+      gates,
+      status,
+      reason: "launched",
+      decision,
+      launchesToday,
+      unknownMarkers,
+      freeOnly,
+      started,
+      markerName,
+    }),
+  );
   logger.info?.(`supervisor: launched ${started.url} (marker ${markerName})`);
-
-  if (started.uncertain) {
-    return { code: 1, launched: true, reason: "start-status-unknown", decision, started, markerName };
-  }
-  return { code: 0, launched: true, reason: "launched", decision, started, markerName };
+  return { code: 0, launched: true, status, mode, reason: "launched", decision, started, markerName };
 }
 
 function main() {

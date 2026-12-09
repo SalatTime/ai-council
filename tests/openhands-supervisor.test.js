@@ -71,7 +71,7 @@ function makeLedger(count = 0, { unknown = 0 } = {}) {
   };
 }
 
-function makeApi({ items = [], startResult, billing, profiles, agentProfiles } = {}) {
+function makeApi({ items = [], startResult, billing, profiles, agentProfiles, freeModels, modelsError } = {}) {
   const calls = {
     search: 0,
     start: [],
@@ -80,8 +80,11 @@ function makeApi({ items = [], startResult, billing, profiles, agentProfiles } =
     paymentMethod: 0,
     profiles: 0,
     agentProfiles: 0,
+    models: 0,
   };
   const safeBilling = billing ?? { credits: "10.00", subscription: null, hasPaymentMethod: false };
+  const safeFreeModels =
+    freeModels instanceof Set ? freeModels : new Set(freeModels ?? ["openhands/deepseek-v4.1-flash"]);
   const safeProfiles = profiles ?? {
     profiles: [
       {
@@ -123,6 +126,19 @@ function makeApi({ items = [], startResult, billing, profiles, agentProfiles } =
     async listAgentProfiles() {
       calls.agentProfiles += 1;
       return safeAgentProfiles;
+    },
+    async searchOpenHandsModels() {
+      calls.models += 1;
+      if (modelsError) throw new Error(modelsError);
+      return {
+        freeModels: safeFreeModels,
+        items: [...safeFreeModels].map((id) => ({
+          provider: "openhands",
+          name: id.replace(/^openhands\//, ""),
+          free: true,
+          verified: true,
+        })),
+      };
     },
     async startConversation(payload) {
       calls.start.push(payload);
@@ -254,6 +270,7 @@ test("supervisor launches once with explicit free profile selection when nothing
   assert.equal(api.calls.paymentMethod, 1);
   assert.equal(api.calls.profiles, 1);
   assert.equal(api.calls.agentProfiles, 1);
+  assert.equal(api.calls.models, 1);
   assert.equal(api.calls.start.length, 1);
   assert.deepEqual(api.calls.start[0], {
     initial_message: { content: [{ type: "text", text: prompt }] },
@@ -425,6 +442,54 @@ test("unknown JSON from the search endpoint fails closed through the API client"
   const schemaHttp = async () => ({ status: 200, headers: {}, text: JSON.stringify({ results: [] }) });
   const schemaApi = createOpenHandsApi({ apiKey: "k", http: schemaHttp });
   await assert.rejects(() => schemaApi.searchRecentConversations(), /unexpected response schema/);
+});
+
+test("the OpenHands model search reads the DB-driven free flag and paginates", async () => {
+  const pages = [
+    {
+      items: [
+        { provider: "openhands", name: "deepseek-v4.1-flash", free: true, verified: true },
+        { provider: "openhands", name: "deepseek-v4-pro", free: false, verified: true },
+      ],
+      next_page_id: "page-2",
+    },
+    {
+      items: [{ provider: "openhands", name: "deepseek-v4-flash", free: true, verified: true }],
+      next_page_id: null,
+    },
+  ];
+  const urls = [];
+  const http = async (url) => {
+    urls.push(url);
+    return { status: 200, headers: {}, text: JSON.stringify(pages.shift()) };
+  };
+  const api = createOpenHandsApi({ apiKey: "k", baseUrl: API_BASE, http });
+  const result = await api.searchOpenHandsModels();
+  assert.deepEqual(
+    [...result.freeModels].sort(),
+    ["openhands/deepseek-v4-flash", "openhands/deepseek-v4.1-flash"].sort(),
+  );
+  assert.equal(result.items.length, 3);
+  assert.equal(urls[0], `${API_BASE}/api/v1/config/models/search?provider__eq=openhands&limit=100`);
+  assert.equal(urls[1], `${API_BASE}/api/v1/config/models/search?provider__eq=openhands&limit=100&page_id=page-2`);
+});
+
+test("the OpenHands model search fails closed on malformed or unavailable metadata", async () => {
+  const malformedHttp = async () => ({
+    status: 200,
+    headers: {},
+    text: JSON.stringify({ items: [{ provider: "openhands", name: "x", free: "yes" }], next_page_id: null }),
+  });
+  const malformedApi = createOpenHandsApi({ apiKey: "k", http: malformedHttp });
+  await assert.rejects(() => malformedApi.searchOpenHandsModels(), /free flag must be a boolean/);
+
+  const errorHttp = async () => ({ status: 500, headers: {}, text: "" });
+  const errorApi = createOpenHandsApi({ apiKey: "k", http: errorHttp });
+  await assert.rejects(() => errorApi.searchOpenHandsModels(), /HTTP 500/);
+
+  const missingItemsHttp = async () => ({ status: 200, headers: {}, text: JSON.stringify({ models: [] }) });
+  const missingItemsApi = createOpenHandsApi({ apiKey: "k", http: missingItemsHttp });
+  await assert.rejects(() => missingItemsApi.searchOpenHandsModels(), /unexpected response schema/);
 });
 
 test("authentication and API failures fail closed without launching", async () => {
@@ -739,6 +804,8 @@ test("the workflow has a scheduled heartbeat, a branch-safe dry run, and a main-
   assert.match(workflow, /default: dry-run/);
   assert.match(workflow, /mode=dry-run/);
   assert.match(workflow, /refs\/heads\/main/);
+  assert.match(workflow, /github\.event\.inputs\.mode != 'dispatch'/);
+  assert.match(workflow, /default branch/);
   assert.match(workflow, /github\.event\.comment\.body == '\/openhands-next'/);
   assert.match(workflow, /github\.event\.comment\.user\.login == 'SalatTime'/);
   assert.match(workflow, /group: openhands-supervisor-ai-council/);
@@ -746,6 +813,10 @@ test("the workflow has a scheduled heartbeat, a branch-safe dry run, and a main-
   assert.match(workflow, /contents: read/);
   assert.match(workflow, /actions: read/);
   assert.doesNotMatch(workflow, /write-all|contents: write|actions: write|issues: write|pull-requests: write/);
+  const debugSection = workflow.split("Debug context (no secrets)")[1].split("Resolve mode")[0];
+  assert.match(debugSection, /github\.event_name/);
+  assert.match(debugSection, /github\.ref/);
+  assert.doesNotMatch(debugSection, /secrets\./);
   assert.match(workflow, /OPENHANDS_SUPERVISOR_ENABLED/);
   assert.match(workflow, /OPENHANDS_FREE_BYOK_ACK/);
   assert.match(workflow, /OPENHANDS_FREE_QUOTA_EXPIRES_AT/);
@@ -820,6 +891,14 @@ test("the setup guide documents the scheduled heartbeat, free-only gate, and exa
     "DRY_RUN",
     "BLOCKED_FREE_QUOTA_UNVERIFIED",
     "llm-proxy.app.all-hands.dev",
+    "openhands/deepseek-v4.1-flash",
+    "config/models/search",
+    "free: true",
+    "Agent Profile",
+    "ملف وكيل",
+    "PR #34",
+    "integration/p2-core-consolidation",
+    "غير مفعّلة",
   ]) {
     assert.ok(guide.includes(required), `setup guide is missing: ${required}`);
   }
@@ -915,7 +994,7 @@ test("billing risk and unknown billing block dispatch before any start call", as
       status: STATUS.BLOCKED_BILLING_RISK,
     },
     {
-      billing: { credits: "0.00", subscription: null, hasPaymentMethod: false },
+      billing: { credits: "-1.00", subscription: null, hasPaymentMethod: false },
       status: STATUS.BLOCKED_BILLING_RISK,
     },
     {
@@ -936,7 +1015,7 @@ test("billing risk and unknown billing block dispatch before any start call", as
   }
 });
 
-test("the active model profile must be a pinned BYOK profile, not the managed proxy", async () => {
+test("the profile gate accepts only a verified free BYOK profile or a verified free managed model", async () => {
   const cases = [
     {
       profiles: {
@@ -982,7 +1061,21 @@ test("the active model profile must be a pinned BYOK profile, not the managed pr
     {
       profiles: {
         profiles: [
-          { name: "FreeBYOK", model: "deepseek/deepseek-chat", base_url: null, api_key_set: true },
+          {
+            name: "FreeBYOK",
+            model: "deepseek/deepseek-chat",
+            base_url: "https://llm-proxy.app.all-hands.dev",
+            api_key_set: false,
+          },
+        ],
+        active_profile: "FreeBYOK",
+      },
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+    },
+    {
+      profiles: {
+        profiles: [
+          { name: "FreeBYOK", model: "deepseek/deepseek-chat", base_url: null, api_key_set: false },
         ],
         active_profile: "FreeBYOK",
       },
@@ -1003,8 +1096,84 @@ test("the active model profile must be a pinned BYOK profile, not the managed pr
   }
 });
 
-test("free-only gate passes only with billing safety, a BYOK profile, and a matching agent profile", () => {
-  const result = evaluateFreeOnlyGate({
+test("the real free OpenHands-routed model dispatches at $0 with zero credits", async () => {
+  const { result, api, sinks } = await runWith({
+    env: makeEnv({
+      OPENHANDS_FREE_PROFILE_NAME: "Default",
+      OPENHANDS_FREE_MODEL: "openhands/deepseek-v4.1-flash",
+    }),
+    api: makeApi({
+      billing: { credits: "0.00", subscription: null, hasPaymentMethod: false },
+      profiles: {
+        profiles: [
+          {
+            name: "Default",
+            model: "openhands/deepseek-v4.1-flash",
+            base_url: "https://llm-proxy.app.all-hands.dev",
+            api_key_set: false,
+          },
+        ],
+        active_profile: "Default",
+      },
+      agentProfiles: {
+        profiles: [{ id: "agent-default", name: "default", llm_profile_ref: "Default" }],
+        active_agent_profile_id: null,
+      },
+      freeModels: new Set(["openhands/deepseek-v4.1-flash"]),
+    }),
+  });
+  assert.equal(result.code, 0);
+  assert.equal(result.launched, true);
+  assert.equal(result.status, STATUS.LAUNCHED);
+  assert.equal(api.calls.start.length, 1);
+  assert.equal(api.calls.start[0].llm_model, "openhands/deepseek-v4.1-flash");
+  assert.equal(api.calls.start[0].agent_profile_id, "agent-default");
+  assert.match(sinks.summaryText(), /free-managed/);
+  assert.match(sinks.summaryText(), /\(free\)/);
+  assert.match(sinks.summaryText(), /Credit balance is 0.00/);
+});
+
+test("a managed model that is not marked free stays blocked", async () => {
+  const { result, api, sinks } = await runWith({
+    env: makeEnv({
+      OPENHANDS_FREE_PROFILE_NAME: "Default",
+      OPENHANDS_FREE_MODEL: "openhands/deepseek-v4-pro",
+    }),
+    api: makeApi({
+      profiles: {
+        profiles: [
+          {
+            name: "Default",
+            model: "openhands/deepseek-v4-pro",
+            base_url: "https://llm-proxy.app.all-hands.dev",
+            api_key_set: false,
+          },
+        ],
+        active_profile: "Default",
+      },
+      agentProfiles: {
+        profiles: [{ id: "agent-default", name: "default", llm_profile_ref: "Default" }],
+        active_agent_profile_id: null,
+      },
+      freeModels: new Set(["openhands/deepseek-v4.1-flash"]),
+    }),
+  });
+  assert.equal(result.status, STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED);
+  assert.equal(api.calls.start.length, 0);
+  assert.match(sinks.summaryText(), /not marked free/);
+});
+
+test("unreadable free-model metadata fails closed before any start call", async () => {
+  const { result, api, sinks } = await runWith({
+    api: makeApi({ modelsError: "model search returned HTTP 500" }),
+  });
+  assert.equal(result.status, STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED);
+  assert.equal(api.calls.start.length, 0);
+  assert.match(sinks.summaryText(), /Free-model metadata could not be read/);
+});
+
+test("free-only gate accepts a verified free BYOK profile and a verified free managed model", () => {
+  const byok = evaluateFreeOnlyGate({
     env: makeEnv(),
     billing: { credits: "10.00", subscription: null, hasPaymentMethod: false },
     profiles: {
@@ -1022,17 +1191,111 @@ test("free-only gate passes only with billing safety, a BYOK profile, and a matc
       profiles: [{ id: "agent-1", name: "Free Agent", llm_profile_ref: "FreeBYOK" }],
       active_agent_profile_id: "agent-1",
     },
+    freeModels: new Set(["openhands/deepseek-v4.1-flash"]),
     now: new Date("2026-12-06T12:00:00Z"),
   });
-  assert.equal(result.ok, true);
-  assert.equal(result.status, "FREE_ONLY_VERIFIED");
-  assert.deepEqual(result.dispatch, {
+  assert.equal(byok.ok, true);
+  assert.equal(byok.status, "FREE_ONLY_VERIFIED");
+  assert.deepEqual(byok.dispatch, {
     llmModel: "deepseek/deepseek-chat",
     agentProfileId: "agent-1",
     profileName: "FreeBYOK",
     baseUrlHost: "api.deepseek.com",
-    creditsPositive: true,
+    billingMode: "byok",
+    modelIsFree: false,
   });
+
+  const managed = evaluateFreeOnlyGate({
+    env: makeEnv({
+      OPENHANDS_FREE_PROFILE_NAME: "Default",
+      OPENHANDS_FREE_MODEL: "openhands/deepseek-v4.1-flash",
+    }),
+    billing: { credits: "0.00", subscription: null, hasPaymentMethod: false },
+    profiles: {
+      profiles: [
+        {
+          name: "Default",
+          model: "openhands/deepseek-v4.1-flash",
+          base_url: "https://llm-proxy.app.all-hands.dev",
+          api_key_set: false,
+        },
+      ],
+      active_profile: "Default",
+    },
+    agentProfiles: {
+      profiles: [{ id: "agent-default", name: "default", llm_profile_ref: "Default" }],
+      active_agent_profile_id: null,
+    },
+    freeModels: new Set(["openhands/deepseek-v4.1-flash"]),
+    now: new Date("2026-12-06T12:00:00Z"),
+  });
+  assert.equal(managed.ok, true);
+  assert.equal(managed.status, "FREE_ONLY_VERIFIED");
+  assert.deepEqual(managed.dispatch, {
+    llmModel: "openhands/deepseek-v4.1-flash",
+    agentProfileId: "agent-default",
+    profileName: "Default",
+    baseUrlHost: "llm-proxy.app.all-hands.dev",
+    billingMode: "free-managed",
+    modelIsFree: true,
+  });
+  assert.equal(managed.warnings.length, 1);
+
+  const noFreeMetadata = evaluateFreeOnlyGate({
+    env: makeEnv({
+      OPENHANDS_FREE_PROFILE_NAME: "Default",
+      OPENHANDS_FREE_MODEL: "openhands/deepseek-v4.1-flash",
+    }),
+    billing: { credits: "0.00", subscription: null, hasPaymentMethod: false },
+    profiles: {
+      profiles: [
+        {
+          name: "Default",
+          model: "openhands/deepseek-v4.1-flash",
+          base_url: "https://llm-proxy.app.all-hands.dev",
+          api_key_set: false,
+        },
+      ],
+      active_profile: "Default",
+    },
+    agentProfiles: {
+      profiles: [{ id: "agent-default", name: "default", llm_profile_ref: "Default" }],
+      active_agent_profile_id: null,
+    },
+    now: new Date("2026-12-06T12:00:00Z"),
+  });
+  assert.equal(noFreeMetadata.ok, false);
+  assert.equal(noFreeMetadata.status, STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED);
+  assert.ok(noFreeMetadata.reasons.some((reason) => /Free-model metadata could not be read/.test(reason)));
+
+  const managedWithKey = evaluateFreeOnlyGate({
+    env: makeEnv({
+      OPENHANDS_FREE_PROFILE_NAME: "Default",
+      OPENHANDS_FREE_MODEL: "openhands/deepseek-v4.1-flash",
+    }),
+    billing: { credits: "0.00", subscription: null, hasPaymentMethod: false },
+    profiles: {
+      profiles: [
+        {
+          name: "Default",
+          model: "openhands/deepseek-v4.1-flash",
+          base_url: "https://llm-proxy.app.all-hands.dev",
+          api_key_set: true,
+        },
+      ],
+      active_profile: "Default",
+    },
+    agentProfiles: {
+      profiles: [{ id: "agent-default", name: "default", llm_profile_ref: "Default" }],
+      active_agent_profile_id: null,
+    },
+    freeModels: new Set(["openhands/deepseek-v4.1-flash"]),
+    now: new Date("2026-12-06T12:00:00Z"),
+  });
+  assert.equal(managedWithKey.ok, false);
+  assert.equal(managedWithKey.status, STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED);
+  assert.ok(managedWithKey.reasons.some((reason) => /must not carry a stored user key/.test(reason)));
+
   assert.equal(parseCredits("10.00"), 10);
   assert.equal(parseCredits(""), null);
   assert.equal(parseCredits(null), null);
@@ -1157,6 +1420,9 @@ test("a 4xx start rejection is known and does not create an unknown-outcome mark
         profiles: [{ id: "agent-1", name: "Free Agent", llm_profile_ref: "FreeBYOK" }],
         active_agent_profile_id: "agent-1",
       };
+    },
+    async searchOpenHandsModels() {
+      return { freeModels: new Set(["openhands/deepseek-v4.1-flash"]), items: [] };
     },
     async startConversation() {
       return {

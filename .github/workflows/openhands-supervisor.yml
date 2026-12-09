@@ -3,6 +3,11 @@ name: AI Council OpenHands supervisor
 # A scheduled heartbeat on the default branch, an owner-triggered dispatch path,
 # and a branch-safe dry run that never calls the OpenHands API.
 # Real dispatch is only allowed on refs/heads/main.
+#
+# Activation is owner-controlled: GitHub evaluates `schedule` and `issue_comment`
+# only from the repository default branch (`main`). This file must be merged to
+# `main` before either trigger can fire. Until then, only a manual dry run is
+# available, and `mode=dispatch` is refused on any ref other than `main`.
 
 on:
   schedule:
@@ -35,7 +40,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event_name == 'workflow_dispatch' &&
+        (
+          github.event.inputs.mode != 'dispatch' ||
+          github.ref == 'refs/heads/main'
+        )
+      ) ||
       (
         github.event_name == 'schedule' &&
         github.ref == 'refs/heads/main'
@@ -47,6 +58,12 @@ jobs:
         github.event.comment.body == '/openhands-next'
       )
     steps:
+      - name: Debug context (no secrets)
+        run: |
+          echo "event=${{ github.event_name }}"
+          echo "ref=${{ github.ref }}"
+          echo "input_mode=${{ github.event.inputs.mode }}"
+
       - name: Resolve mode and enforce the branch guard
         id: mode
         env:

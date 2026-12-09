@@ -24,6 +24,11 @@ export const SUPERVISOR_MODE_DRY_RUN = "dry-run";
 export const SUPERVISOR_MODE_DISPATCH = "dispatch";
 export const DEFAULT_BRANCH_REF = "refs/heads/main";
 export const MANAGED_LLM_PROXY_HOSTS = new Set(["llm-proxy.app.all-hands.dev"]);
+export const OPENHANDS_PROVIDER = "openhands";
+export const MODEL_SEARCH_PAGE_LIMIT = 100;
+export const MAX_MODEL_SEARCH_PAGES = 10;
+export const BILLING_MODE_FREE_MANAGED = "free-managed";
+export const BILLING_MODE_BYOK = "byok";
 
 export const STATUS = Object.freeze({
   READY: "READY",
@@ -435,11 +440,17 @@ export function isManagedProxyHost(host) {
   return MANAGED_LLM_PROXY_HOSTS.has(normalized) || normalized.endsWith(".all-hands.dev");
 }
 
-function evaluateBillingSafety(billing) {
+function evaluateBillingSafety(billing, { freeInference = false } = {}) {
   if (!billing || typeof billing !== "object") {
-    return { ok: false, status: STATUS.BLOCKED_BILLING_UNVERIFIED, reasons: ["Billing evidence could not be read."] };
+    return {
+      ok: false,
+      status: STATUS.BLOCKED_BILLING_UNVERIFIED,
+      reasons: ["Billing evidence could not be read."],
+      warnings: [],
+    };
   }
   const reasons = [];
+  const warnings = [];
   let status = null;
   if (typeof billing.hasPaymentMethod !== "boolean") {
     status ??= STATUS.BLOCKED_BILLING_UNVERIFIED;
@@ -459,14 +470,21 @@ function evaluateBillingSafety(billing) {
   if (credits === null) {
     status ??= STATUS.BLOCKED_BILLING_UNVERIFIED;
     reasons.push("Credit balance is unknown.");
-  } else if (credits <= 0) {
+  } else if (credits < 0) {
     status ??= STATUS.BLOCKED_BILLING_RISK;
-    reasons.push("Credit balance is not positive; a task could require a paid top-up.");
+    reasons.push("Credit balance is negative; the account may be in arrears, so dispatch stays blocked.");
+  } else if (!freeInference && credits <= 0) {
+    status ??= STATUS.BLOCKED_BILLING_RISK;
+    reasons.push("Credit balance is not positive and the inference path is not verified free.");
+  } else if (freeInference && credits === 0) {
+    warnings.push(
+      "Credit balance is 0.00; dispatch is allowed only because the verified inference path is free and OpenHands does not charge it.",
+    );
   }
-  return { ok: reasons.length === 0, status, reasons };
+  return { ok: reasons.length === 0, status, reasons, warnings };
 }
 
-function evaluateProfileSafety({ env, profiles, agentProfiles }) {
+function evaluateProfileSafety({ env, profiles, agentProfiles, freeModels }) {
   const pinnedProfile = env.OPENHANDS_FREE_PROFILE_NAME;
   const pinnedModel = env.OPENHANDS_FREE_MODEL;
   if (!profiles || typeof profiles !== "object" || !Array.isArray(profiles.profiles)) {
@@ -499,27 +517,48 @@ function evaluateProfileSafety({ env, profiles, agentProfiles }) {
       reasons: [`Active profile model "${String(profile.model)}" does not match OPENHANDS_FREE_MODEL "${pinnedModel}".`],
     };
   }
-  if (profile.api_key_set !== true) {
+  if (!(freeModels instanceof Set)) {
     return {
       ok: false,
       status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
-      reasons: ["The active profile has no stored BYOK API key; it may use an OpenHands-managed at-cost model."],
+      reasons: ["Free-model metadata could not be read; refusing to assume any model is free."],
     };
   }
   const baseUrlHost = hostFromUrl(profile.base_url);
-  if (!baseUrlHost) {
-    return {
-      ok: false,
-      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
-      reasons: ["The active profile has no custom base_url; it may use the OpenHands managed LLM proxy."],
-    };
-  }
-  if (isManagedProxyHost(baseUrlHost)) {
-    return {
-      ok: false,
-      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
-      reasons: [`The active profile uses the OpenHands managed LLM proxy (${baseUrlHost}), not a free BYOK endpoint.`],
-    };
+  // A missing base_url means the profile falls back to the OpenHands-managed
+  // provider, so treat it like the managed proxy rather than a BYOK endpoint.
+  const managedHost = baseUrlHost === null || isManagedProxyHost(baseUrlHost);
+  const modelIsFree = freeModels.has(profile.model);
+  let billingMode;
+  if (managedHost) {
+    if (profile.api_key_set !== false) {
+      return {
+        ok: false,
+        status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+        reasons: [
+          "A managed OpenHands profile must not carry a stored user key; a stored key may route to an at-cost LLM key.",
+        ],
+      };
+    }
+    if (!modelIsFree) {
+      return {
+        ok: false,
+        status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+        reasons: [
+          `The managed model "${String(profile.model)}" is not marked free by the OpenHands model list; it may be at-cost.`,
+        ],
+      };
+    }
+    billingMode = BILLING_MODE_FREE_MANAGED;
+  } else {
+    if (profile.api_key_set !== true) {
+      return {
+        ok: false,
+        status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+        reasons: ["The active BYOK profile has no stored API key; it may use an OpenHands-managed at-cost model."],
+      };
+    }
+    billingMode = BILLING_MODE_BYOK;
   }
   if (!agentProfiles || typeof agentProfiles !== "object" || !Array.isArray(agentProfiles.profiles)) {
     return {
@@ -554,27 +593,36 @@ function evaluateProfileSafety({ env, profiles, agentProfiles }) {
       llmModel: profile.model,
       agentProfileId: agent.id,
       profileName: profile.name,
-      baseUrlHost,
-      creditsPositive: true,
+      baseUrlHost: baseUrlHost ?? "managed",
+      billingMode,
+      modelIsFree,
     },
   };
 }
 
-export function evaluateFreeOnlyGate({ env = {}, billing, profiles, agentProfiles, now = new Date() } = {}) {
+export function evaluateFreeOnlyGate({
+  env = {},
+  billing,
+  profiles,
+  agentProfiles,
+  freeModels,
+  now = new Date(),
+} = {}) {
   const evidence = evaluateFreeQuotaEvidence(env, now);
   if (!evidence.ok) {
-    return { ok: false, status: STATUS.BLOCKED_FREE_QUOTA_UNVERIFIED, reasons: evidence.reasons };
+    return { ok: false, status: STATUS.BLOCKED_FREE_QUOTA_UNVERIFIED, reasons: evidence.reasons, warnings: [] };
   }
-  const billingResult = evaluateBillingSafety(billing);
-  const profileResult = evaluateProfileSafety({ env, profiles, agentProfiles });
+  const profileResult = evaluateProfileSafety({ env, profiles, agentProfiles, freeModels });
+  const billingResult = evaluateBillingSafety(billing, { freeInference: profileResult.ok });
   if (!billingResult.ok || !profileResult.ok) {
     return {
       ok: false,
-      status: billingResult.status ?? profileResult.status,
-      reasons: [...billingResult.reasons, ...profileResult.reasons],
+      status: profileResult.ok ? billingResult.status : profileResult.status,
+      reasons: [...profileResult.reasons, ...billingResult.reasons],
+      warnings: [...(profileResult.warnings ?? []), ...(billingResult.warnings ?? [])],
     };
   }
-  return profileResult;
+  return { ...profileResult, warnings: billingResult.warnings ?? [] };
 }
 
 async function readBoundedBody(response, maxBytes) {
@@ -743,6 +791,56 @@ export function createOpenHandsApi({ apiKey, baseUrl = DEFAULT_API_BASE_URL, htt
         }
       }
       return payload;
+    },
+    async searchOpenHandsModels() {
+      const freeModels = new Set();
+      const items = [];
+      const seenPageIds = new Set();
+      let pageId;
+      for (let page = 0; page < MAX_MODEL_SEARCH_PAGES; page += 1) {
+        const params = new URLSearchParams({
+          provider__eq: OPENHANDS_PROVIDER,
+          limit: String(MODEL_SEARCH_PAGE_LIMIT),
+        });
+        if (pageId) params.set("page_id", pageId);
+        const payload = await getJson(
+          `/api/v1/config/models/search?${params.toString()}`,
+          "OpenHands model search",
+        );
+        if (!payload || typeof payload !== "object" || !Array.isArray(payload.items)) {
+          throw new Error("OpenHands model search: unexpected response schema");
+        }
+        for (const item of payload.items) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) {
+            throw new Error("OpenHands model search: malformed model entry");
+          }
+          if (!isNonEmptyString(item.name)) {
+            throw new Error("OpenHands model search: model entry has no name");
+          }
+          if (item.free !== undefined && typeof item.free !== "boolean") {
+            throw new Error("OpenHands model search: model free flag must be a boolean");
+          }
+          items.push(item);
+          if (item.free === true) {
+            freeModels.add(`${OPENHANDS_PROVIDER}/${item.name}`);
+          }
+        }
+        const next = payload.next_page_id;
+        if (next === null || next === undefined) {
+          return { freeModels, items };
+        }
+        if (!isNonEmptyString(next)) {
+          throw new Error("OpenHands model search: next_page_id must be a string or null");
+        }
+        if (seenPageIds.has(next)) {
+          throw new Error("OpenHands model search: repeated page id");
+        }
+        seenPageIds.add(next);
+        pageId = next;
+      }
+      throw new Error(
+        `OpenHands model search: more than ${MAX_MODEL_SEARCH_PAGES} pages, refusing to guess free status`,
+      );
     },
     async startConversation(payload) {
       let response;
@@ -949,9 +1047,11 @@ function renderSummary({
     lines.push("### Free-only dispatch gate", "");
     lines.push(`Result: **${freeOnly.status}**`, "");
     for (const gateReason of freeOnly.reasons ?? []) lines.push(`- ${gateReason}`);
+    for (const warning of freeOnly.warnings ?? []) lines.push(`- Warning: ${warning}`);
     if (freeOnly.dispatch) {
       lines.push(`- Profile: ${freeOnly.dispatch.profileName} (${freeOnly.dispatch.baseUrlHost})`);
-      lines.push(`- Model: ${freeOnly.dispatch.llmModel}`);
+      lines.push(`- Model: ${freeOnly.dispatch.llmModel}${freeOnly.dispatch.modelIsFree ? " (free)" : ""}`);
+      lines.push(`- Billing mode: ${freeOnly.dispatch.billingMode}`);
       lines.push(`- Agent profile id: ${freeOnly.dispatch.agentProfileId}`);
     }
     lines.push("");
@@ -1229,22 +1329,36 @@ export async function runSupervisor({
   }
 
   let freeOnly;
+  let freeModelMetadata;
   try {
-    const credits = await openHands.getBillingCredits();
-    const subscription = await openHands.getSubscriptionAccess();
-    const hasPaymentMethod = await openHands.hasPaymentMethod();
-    const profiles = await openHands.listProfiles();
-    const agentProfiles = await openHands.listAgentProfiles();
-    freeOnly = evaluateFreeOnlyGate({
-      env,
-      billing: { credits: credits.credits, subscription, hasPaymentMethod },
-      profiles,
-      agentProfiles,
-      now: now(),
-    });
+    freeModelMetadata = await openHands.searchOpenHandsModels();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    freeOnly = { ok: false, status: STATUS.BLOCKED_BILLING_UNVERIFIED, reasons: [message] };
+    freeOnly = {
+      ok: false,
+      status: STATUS.BLOCKED_MODEL_PROFILE_UNVERIFIED,
+      reasons: [`Free-model metadata could not be read: ${message}`],
+    };
+  }
+  if (!freeOnly) {
+    try {
+      const credits = await openHands.getBillingCredits();
+      const subscription = await openHands.getSubscriptionAccess();
+      const hasPaymentMethod = await openHands.hasPaymentMethod();
+      const profiles = await openHands.listProfiles();
+      const agentProfiles = await openHands.listAgentProfiles();
+      freeOnly = evaluateFreeOnlyGate({
+        env,
+        billing: { credits: credits.credits, subscription, hasPaymentMethod },
+        profiles,
+        agentProfiles,
+        freeModels: freeModelMetadata.freeModels,
+        now: now(),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      freeOnly = { ok: false, status: STATUS.BLOCKED_BILLING_UNVERIFIED, reasons: [message] };
+    }
   }
 
   if (!freeOnly.ok) {

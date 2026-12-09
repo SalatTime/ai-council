@@ -28,6 +28,7 @@ API keys and other secrets must never be committed to this repository, exposed i
 The registry starts fail-closed: newly discovered providers are quarantined as `BILLING_RISK` until official evidence and human approval are recorded.
 
 - [Project roadmap and current implementation status](docs/ROADMAP_AR.md)
+- [مسار الوكيل الاحتياطي عند غياب OpenHands](docs/AGENT_FAILOVER_AR.md)
 - [Council SSE orchestration endpoint and safety model](docs/COUNCIL_STREAMING_AR.md)
 
 - [Phase 1 free-only provider onboarding audit, evidence notes, and owner-side checklist](docs/PROVIDER_ONBOARDING_PHASE1.md)

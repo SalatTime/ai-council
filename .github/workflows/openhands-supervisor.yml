@@ -1,0 +1,178 @@
+name: AI Council OpenHands supervisor
+
+# A scheduled heartbeat on the default branch, an owner-triggered dispatch path,
+# and a branch-safe dry run that never calls the OpenHands API.
+# Real dispatch is only allowed on refs/heads/main.
+#
+# Activation is owner-controlled: GitHub evaluates `schedule` and `issue_comment`
+# only from the repository default branch (`main`). This file must be merged to
+# `main` before either trigger can fire. Until then, only a manual dry run is
+# available, and `mode=dispatch` is refused on any ref other than `main`.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run makes no OpenHands API calls; dispatch is allowed only on main"
+        type: choice
+        options:
+          - dry-run
+          - dispatch
+        default: dry-run
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  actions: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: openhands-supervisor-ai-council
+  cancel-in-progress: false
+
+jobs:
+  supervise:
+    name: Supervise one bounded task
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      (
+        github.event_name == 'workflow_dispatch' &&
+        (
+          github.event.inputs.mode != 'dispatch' ||
+          github.ref == 'refs/heads/main'
+        )
+      ) ||
+      (
+        github.event_name == 'schedule' &&
+        github.ref == 'refs/heads/main'
+      ) ||
+      (
+        github.event_name == 'issue_comment' &&
+        github.ref == 'refs/heads/main' &&
+        github.event.comment.user.login == 'SalatTime' &&
+        github.event.comment.body == '/openhands-next'
+      )
+    steps:
+      - name: Debug context (no secrets)
+        run: |
+          echo "event=${{ github.event_name }}"
+          echo "ref=${{ github.ref }}"
+          echo "input_mode=${{ github.event.inputs.mode }}"
+
+      - name: Resolve mode and enforce the branch guard
+        id: mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ github.event.inputs.mode }}
+          REF: ${{ github.ref }}
+        run: |
+          mode="dispatch"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            mode="${INPUT_MODE:-dry-run}"
+          fi
+          if [ "$mode" != "dry-run" ] && [ "$mode" != "dispatch" ]; then
+            echo "::error::Unknown supervisor mode: $mode"
+            exit 1
+          fi
+          if [ "$mode" = "dispatch" ] && [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Real dispatch is only allowed on refs/heads/main. Use mode=dry-run on this branch."
+            exit 1
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" = "dry-run" ]; then
+            echo "dry_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dry_run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run supervisor dry run (no API calls)
+        id: dry_run
+        if: steps.mode.outputs.dry_run == 'true'
+        env:
+          OPENHANDS_SUPERVISOR_DRY_RUN: "true"
+          OPENHANDS_SUPERVISOR_ENABLED: ${{ vars.OPENHANDS_SUPERVISOR_ENABLED }}
+          OPENHANDS_FREE_BYOK_ACK: ${{ vars.OPENHANDS_FREE_BYOK_ACK }}
+          OPENHANDS_FREE_QUOTA_EXPIRES_AT: ${{ vars.OPENHANDS_FREE_QUOTA_EXPIRES_AT }}
+          OPENHANDS_FREE_PROFILE_NAME: ${{ vars.OPENHANDS_FREE_PROFILE_NAME }}
+          OPENHANDS_FREE_MODEL: ${{ vars.OPENHANDS_FREE_MODEL }}
+          GITHUB_REF: ${{ github.ref }}
+        run: node scripts/openhands-supervisor.mjs
+
+      - name: Run supervisor dispatch (real OpenHands task)
+        id: supervisor
+        if: steps.mode.outputs.dry_run == 'false'
+        env:
+          OPENHANDS_SUPERVISOR_DRY_RUN: "false"
+          OPENHANDS_SUPERVISOR_ENABLED: ${{ vars.OPENHANDS_SUPERVISOR_ENABLED }}
+          OPENHANDS_FREE_BYOK_ACK: ${{ vars.OPENHANDS_FREE_BYOK_ACK }}
+          OPENHANDS_FREE_QUOTA_EXPIRES_AT: ${{ vars.OPENHANDS_FREE_QUOTA_EXPIRES_AT }}
+          OPENHANDS_FREE_PROFILE_NAME: ${{ vars.OPENHANDS_FREE_PROFILE_NAME }}
+          OPENHANDS_FREE_MODEL: ${{ vars.OPENHANDS_FREE_MODEL }}
+          OPENHANDS_SUPERVISOR_MIN_LAUNCH_INTERVAL_MINUTES: ${{ vars.OPENHANDS_SUPERVISOR_MIN_LAUNCH_INTERVAL_MINUTES }}
+          OPENHANDS_API_KEY: ${{ secrets.OPENHANDS_API_KEY }}
+          OPENHANDS_API_BASE_URL: https://app.all-hands.dev
+          OPENHANDS_SUPERVISOR_REPOSITORY: SalatTime/ai-council
+          OPENHANDS_SUPERVISOR_TIMEOUT_MS: "15000"
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_REF: ${{ github.ref }}
+        run: node scripts/openhands-supervisor.mjs
+
+      - name: Upload launch marker
+        if: always() && steps.supervisor.outputs.launched == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.supervisor.outputs.marker_name }}
+          path: .openhands-supervisor/marker.txt
+          retention-days: 2
+          if-no-files-found: error
+          compression-level: 0
+
+      # The supervisor writes this sentinel before the POST and clears it only on
+      # a definitive outcome. `always()` therefore persists it even if the job is
+      # cancelled mid-request. `if-no-files-found: ignore` is required because a
+      # successful or rejected run deletes the file before this step.
+      #
+      # Durability limit: artifact retention is finite (30 days). A run blocked
+      # by an existing marker re-uploads a fresh one once it is older than 14
+      # days, so the block survives as long as the supervisor keeps running. A
+      # permanent, artifact-independent block would need an issues-write or
+      # contents-write scope; that is intentionally NOT enabled.
+      - name: Upload unknown-outcome marker
+        if: always() && steps.supervisor.outputs.unknown_marker_name != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.supervisor.outputs.unknown_marker_name }}
+          path: .openhands-supervisor/unknown.txt
+          retention-days: 30
+          if-no-files-found: ignore
+          compression-level: 0
+
+      - name: Report status
+        if: always()
+        env:
+          STATUS: ${{ steps.supervisor.outputs.status || steps.dry_run.outputs.status || 'UNKNOWN' }}
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          echo "Supervisor mode: $MODE"
+          echo "Supervisor status: $STATUS"
+          case "$STATUS" in
+            BLOCKED_*)
+              echo "::warning title=Supervisor blocked::$STATUS — see the job summary and docs/OPENHANDS_SUPERVISOR_SETUP_AR.md"
+              ;;
+            DRY_RUN_WOULD_BLOCK)
+              echo "::warning title=Supervisor dry run would block::$STATUS — see the job summary"
+              ;;
+          esac
